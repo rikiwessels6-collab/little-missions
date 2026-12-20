@@ -81,6 +81,7 @@ struct ReadAloudButton: View {
 }
 
 /// Words for reading plans and jobs aloud.
+@MainActor
 enum ReadAloudText {
     static func jobs(_ store: MissionStore, part: DayPart, dateKey: String) -> String {
         let tiles = store.tiles(for: part)
