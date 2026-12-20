@@ -16,6 +16,7 @@ struct JobsBoardView: View {
     @State private var active: ActiveScreen?
     @State private var missionTile: RoutineTile?
     @State private var kickPart: DayPart?
+    @State private var fact: ScienceFact?
 
     private var tiles: [RoutineTile] { store.tiles(for: part) }
 
@@ -28,7 +29,12 @@ struct JobsBoardView: View {
                     EnergyBar(dateKey: dateKey) {
                         active = .spoonCheck(nil)
                     } rest: {
-                        active = .rest(nil, store.settings.calmPassMinutes)
+                        active = .calmCorner
+                    }
+                    HStack {
+                        ReadAloudButton(text: { ReadAloudText.jobs(store, part: part, dateKey: dateKey) })
+                        Spacer()
+                        BraveTryButton()
                     }
                     if tiles.isEmpty {
                         InfoCard(icon: part.icon, text: "There are no \(part.label.lowercased()) jobs today.")
@@ -45,10 +51,19 @@ struct JobsBoardView: View {
                         .id(part)
                         .transition(.opacity.combined(with: .scale(scale: 0.97)))
                     }
+                    if part == .bedtime {
+                        TomorrowPreviewCard()
+                    }
                 }
                 .padding()
             }
             .animation(.spring(response: 0.45, dampingFraction: 0.8), value: part)
+            .sheet(item: $fact) { fact in
+                FactSheet(fact: fact)
+                    .environmentObject(store)
+                    .environment(\.palette, palette)
+                    .tint(palette.primary)
+            }
             .fullScreenCover(item: $kickPart) { kicked in
                 KickGameView(bonusKey: "\(dateKey)-kick-\(kicked.rawValue)")
                     .environmentObject(store)
@@ -63,6 +78,9 @@ struct JobsBoardView: View {
                 } kick: {
                     partDone = nil
                     kickPart = done
+                } showFact: {
+                    partDone = nil
+                    fact = ScienceFacts.fact(store.unlockFact(for: done, dateKey: dateKey))
                 }
                 .transition(.opacity.combined(with: .scale(scale: 0.9)))
                 .zIndex(1)
@@ -81,6 +99,8 @@ struct JobsBoardView: View {
                     CalmSpaceView(minutes: minutes) {}
                 case .spoonCheck:
                     SpoonCheckView(moment: momentNow) { _ in }
+                case .calmCorner:
+                    CalmCornerView()
                 }
             }
             .environmentObject(store)
@@ -296,6 +316,7 @@ struct PartDoneOverlay: View {
     let part: DayPart
     let close: () -> Void
     let kick: () -> Void
+    let showFact: () -> Void
     @Environment(\.effects) private var effects
     @Environment(\.palette) private var palette
     @State private var pop = false
@@ -318,6 +339,11 @@ struct PartDoneOverlay: View {
                 .buttonStyle(BigButtonStyle(color: .orange, height: 70))
                 .frame(maxWidth: 360)
                 .gentleWobble()
+                Button(action: showFact) {
+                    Label("Unlock a science fact", systemImage: "atom")
+                }
+                .buttonStyle(BigButtonStyle(color: .purple, height: 64))
+                .frame(maxWidth: 360)
                 Button("Back to my jobs", action: close)
                     .font(.title3)
             }

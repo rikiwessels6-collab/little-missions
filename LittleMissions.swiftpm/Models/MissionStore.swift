@@ -368,6 +368,66 @@ final class MissionStore: ObservableObject {
         return true
     }
 
+    // MARK: Brave tries
+
+    var braveTryCount: Int { data.braveTries.count }
+
+    var recentBraveTries: [BraveTry] { data.braveTries.sorted { $0.date > $1.date } }
+
+    func recordBraveTry(_ what: String) {
+        change { $0.braveTries.append(BraveTry(date: Date(), what: what)) }
+        awardStar("Brave try: \(what)", amount: 2)
+        onTick?("a brave try (\(what))")
+    }
+
+    // MARK: Feelings
+
+    func recordFeeling(_ feeling: Feeling) {
+        change { $0.feelingChecks.append(FeelingCheck(date: Date(), feeling: feeling)) }
+    }
+
+    var recentFeelings: [FeelingCheck] { data.feelingChecks.sorted { $0.date > $1.date } }
+
+    // MARK: Cheers from home
+
+    var cheerSenders: [String] { data.cheerSenders }
+
+    var unseenCheer: CheerNote? {
+        data.cheers.filter { !$0.seen }.sorted { $0.date < $1.date }.first
+    }
+
+    var recentCheers: [CheerNote] { data.cheers.sorted { $0.date > $1.date } }
+
+    func sendCheer(from: String, text: String) {
+        let clean = String(text.trimmingCharacters(in: .whitespacesAndNewlines).prefix(140))
+        guard !clean.isEmpty, data.cheerSenders.contains(from) else { return }
+        change { $0.cheers.append(CheerNote(from: from, text: clean, date: Date())) }
+    }
+
+    func markCheerSeen(_ id: UUID) {
+        change { d in
+            if let index = d.cheers.firstIndex(where: { $0.id == id }) { d.cheers[index].seen = true }
+        }
+    }
+
+    func setCheerSenders(_ names: [String]) {
+        change { $0.cheerSenders = names }
+    }
+
+    // MARK: Science facts
+
+    var unlockedFacts: [Int] { data.unlockedFacts }
+
+    /// Unlocks today's fact for a part of the day. Returns its number.
+    @discardableResult
+    func unlockFact(for part: DayPart, dateKey: String) -> Int {
+        let number = ScienceFacts.number(for: part, dateKey: dateKey)
+        if !data.unlockedFacts.contains(number) {
+            change { $0.unlockedFacts.append(number) }
+        }
+        return number
+    }
+
     // MARK: Rewards
 
     var rewards: [Reward] { data.rewards.sorted { $0.cost < $1.cost } }

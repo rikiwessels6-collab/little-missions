@@ -72,6 +72,13 @@ struct HomeView: View {
             .background(Theme.pageBackground)
             .toolbar(.hidden, for: .navigationBar)
         }
+            if let cheer = store.unseenCheer, levelUp == nil {
+                CheerPopup(cheer: cheer) {
+                    withAnimation(.easeOut(duration: 0.25)) { store.markCheerSeen(cheer.id) }
+                }
+                .transition(.opacity.combined(with: .scale(scale: 0.9)))
+                .zIndex(3)
+            }
             if let level = levelUp {
                 LevelUpOverlay(level: level) {
                     withAnimation(.easeOut(duration: 0.25)) { levelUp = nil }

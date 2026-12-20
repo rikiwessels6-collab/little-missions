@@ -40,6 +40,22 @@ enum SyncMerge {
         let checkIDs = Set(result.spoonChecks.map(\.id))
         result.spoonChecks += other.spoonChecks.filter { !checkIDs.contains($0.id) }
 
+        // Brave tries, feelings and facts: combine.
+        let braveIDs = Set(result.braveTries.map(\.id))
+        result.braveTries += other.braveTries.filter { !braveIDs.contains($0.id) }
+        let feelingIDs = Set(result.feelingChecks.map(\.id))
+        result.feelingChecks += other.feelingChecks.filter { !feelingIDs.contains($0.id) }
+        result.unlockedFacts += other.unlockedFacts.filter { !result.unlockedFacts.contains($0) }
+
+        // Cheers: combine, and a cheer seen on either device stays seen.
+        for cheer in other.cheers {
+            if let index = result.cheers.firstIndex(where: { $0.id == cheer.id }) {
+                result.cheers[index].seen = result.cheers[index].seen || cheer.seen
+            } else {
+                result.cheers.append(cheer)
+            }
+        }
+
         // Keep this device's own settings.
         var settings = result.settings
         settings.parentPIN = local.settings.parentPIN
@@ -51,6 +67,7 @@ enum SyncMerge {
         settings.celebrationStyle = local.settings.celebrationStyle
         settings.seenLevelStars = local.settings.seenLevelStars
         settings.sport = local.settings.sport
+        settings.readAloudOn = local.settings.readAloudOn
         result.settings = settings
 
         result.lastEdit = max(local.lastEdit, remote.lastEdit)

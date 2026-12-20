@@ -5,12 +5,14 @@ enum ActiveScreen: Identifiable {
     case mission(PlanItem, Mission)
     case rest(PlanItem?, Int)
     case spoonCheck(PlanItem?)
+    case calmCorner
 
     var id: String {
         switch self {
         case .mission(let item, _): return "mission-\(item.id)"
         case .rest(let item, _): return "rest-\(item?.id.uuidString ?? "pass")"
         case .spoonCheck(let item): return "spoon-\(item?.id.uuidString ?? "now")"
+        case .calmCorner: return "calm-corner"
         }
     }
 }
@@ -72,6 +74,8 @@ struct BoardView: View {
                     SpoonCheckView(moment: item?.spoonMoment ?? .other) { _ in
                         if let item { store.setDone(true, itemID: item.id, dateKey: dateKey) }
                     }
+                case .calmCorner:
+                    CalmCornerView()
                 }
             }
             .environmentObject(store)
@@ -115,17 +119,25 @@ struct BoardView: View {
                 active = .rest(nil, store.settings.calmPassMinutes)
             }
             Button {
-                active = .rest(nil, store.settings.calmPassMinutes)
+                active = .calmCorner
             } label: {
                 Label("I need a rest", systemImage: "leaf.fill")
             }
             .buttonStyle(BigButtonStyle(color: Theme.calm, height: 64))
+            HStack {
+                ReadAloudButton(text: { ReadAloudText.plan(store, dateKey: dateKey) })
+                Spacer()
+            }
         } else {
             let changes = store.changes(for: dateKey)
             if changes.isEmpty {
                 InfoCard(icon: "checkmark.seal.fill", text: "Tomorrow is a normal \(DateKey.dayName(for: dateKey)).")
             } else {
                 ChangeBanner(title: "Tomorrow is different", items: changes, action: nil)
+            }
+            HStack {
+                ReadAloudButton(text: { ReadAloudText.tomorrow(store) })
+                Spacer()
             }
         }
     }

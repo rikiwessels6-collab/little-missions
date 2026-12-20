@@ -223,6 +223,58 @@ struct Reward: Identifiable, Codable, Hashable {
     var cost: Int
 }
 
+// MARK: - Brave tries, feelings and cheers
+
+/// "I tried something new." Counts whether or not it went well.
+struct BraveTry: Identifiable, Codable, Hashable {
+    var id = UUID()
+    var date: Date
+    var what: String
+}
+
+enum Feeling: String, Codable, CaseIterable, Identifiable {
+    case happy, okay, worried, cross, tired, sad
+
+    var id: String { rawValue }
+
+    var face: String {
+        switch self {
+        case .happy: return "😊"
+        case .okay: return "🙂"
+        case .worried: return "😟"
+        case .cross: return "😠"
+        case .tired: return "🥱"
+        case .sad: return "😢"
+        }
+    }
+
+    var label: String {
+        switch self {
+        case .happy: return "Happy"
+        case .okay: return "Okay"
+        case .worried: return "Worried"
+        case .cross: return "Cross"
+        case .tired: return "Tired"
+        case .sad: return "Sad"
+        }
+    }
+}
+
+struct FeelingCheck: Identifiable, Codable, Hashable {
+    var id = UUID()
+    var date: Date
+    var feeling: Feeling
+}
+
+/// A short kind note from family that pops up on the child's board.
+struct CheerNote: Identifiable, Codable, Hashable {
+    var id = UUID()
+    var from: String
+    var text: String
+    var date: Date
+    var seen: Bool = false
+}
+
 // MARK: - Settings
 
 enum EffectsLevel: String, Codable, CaseIterable, Identifiable {
@@ -367,6 +419,7 @@ struct AppSettings: Codable, Hashable {
     /// A picture the parent added from Photos, shown as the team badge.
     var badgePhotoID: String? = nil
     var sport: Sport = .afl
+    var readAloudOn: Bool = true
     /// The highest ladder step this device has celebrated.
     var seenLevelStars: Int = 0
 
@@ -391,6 +444,7 @@ struct AppSettings: Codable, Hashable {
         badgePhotoID = try c.decodeIfPresent(String.self, forKey: .badgePhotoID)
         seenLevelStars = try c.decodeIfPresent(Int.self, forKey: .seenLevelStars) ?? 0
         sport = try c.decodeIfPresent(Sport.self, forKey: .sport) ?? d.sport
+        readAloudOn = try c.decodeIfPresent(Bool.self, forKey: .readAloudOn) ?? d.readAloudOn
     }
 }
 
@@ -409,6 +463,13 @@ struct AppData: Codable, Equatable {
     var tiles: [RoutineTile] = []
     /// Tiles done on each date, keyed "yyyy-MM-dd".
     var tilesDone: [String: [UUID]] = [:]
+    var braveTries: [BraveTry] = []
+    var feelingChecks: [FeelingCheck] = []
+    var cheers: [CheerNote] = []
+    /// Names a parent has approved to send cheers.
+    var cheerSenders: [String] = ["Mum", "Dad"]
+    /// Science facts the child has unlocked (by number).
+    var unlockedFacts: [Int] = []
     /// When anything was last changed on this device. Used when syncing.
     var lastEdit: Date = .distantPast
 
@@ -426,6 +487,11 @@ struct AppData: Codable, Equatable {
         tiles = try c.decodeIfPresent([RoutineTile].self, forKey: .tiles) ?? []
         tilesDone = try c.decodeIfPresent([String: [UUID]].self, forKey: .tilesDone) ?? [:]
         lastEdit = try c.decodeIfPresent(Date.self, forKey: .lastEdit) ?? .distantPast
+        braveTries = try c.decodeIfPresent([BraveTry].self, forKey: .braveTries) ?? []
+        feelingChecks = try c.decodeIfPresent([FeelingCheck].self, forKey: .feelingChecks) ?? []
+        cheers = try c.decodeIfPresent([CheerNote].self, forKey: .cheers) ?? []
+        cheerSenders = try c.decodeIfPresent([String].self, forKey: .cheerSenders) ?? ["Mum", "Dad"]
+        unlockedFacts = try c.decodeIfPresent([Int].self, forKey: .unlockedFacts) ?? []
     }
 }
 

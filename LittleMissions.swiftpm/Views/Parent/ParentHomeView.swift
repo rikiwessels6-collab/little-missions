@@ -95,12 +95,36 @@ struct ParentHomeView: View {
                     }
                 }
 
-                Section("Energy") {
+                Section("Energy and feelings") {
                     NavigationLink {
                         SpoonHistoryView()
                     } label: {
                         Label("Spoon checks", systemImage: "chart.xyaxis.line")
                     }
+                    NavigationLink {
+                        FeelingsAndBraveView()
+                    } label: {
+                        Label("Feelings and brave tries", systemImage: "face.smiling")
+                    }
+                }
+
+                Section {
+                    NavigationLink {
+                        SendCheerView()
+                    } label: {
+                        Label("Send a cheer", systemImage: "heart.text.square.fill")
+                    }
+                    if !CloudSync.isAvailable {
+                        NavigationLink {
+                            Form { CheerSendersEditor() }.navigationTitle("Who can send cheers")
+                        } label: {
+                            Label("Who can send cheers", systemImage: "person.crop.circle.badge.checkmark")
+                        }
+                    }
+                } header: {
+                    Text("Cheers from home")
+                } footer: {
+                    Text("A short kind note that pops up on the board.")
                 }
 
                 Section {

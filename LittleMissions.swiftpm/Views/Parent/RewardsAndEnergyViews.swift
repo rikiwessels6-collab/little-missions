@@ -166,3 +166,48 @@ struct SpoonHistoryView: View {
         }
     }
 }
+
+// MARK: - Feelings and brave tries
+
+struct FeelingsAndBraveView: View {
+    @EnvironmentObject private var store: MissionStore
+
+    var body: some View {
+        List {
+            Section {
+                if store.recentFeelings.isEmpty {
+                    Text("No feelings checks yet. They come from the calm corner.")
+                        .foregroundStyle(.secondary)
+                }
+                ForEach(store.recentFeelings.prefix(60)) { check in
+                    HStack {
+                        Text(check.feeling.face).font(.title2)
+                        Text(check.feeling.label)
+                        Spacer()
+                        Text(check.date.formatted(.dateTime.weekday(.abbreviated).hour().minute()))
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            } header: {
+                Text("Feelings")
+            } footer: {
+                Text("From the calm corner. Patterns by time of day can help plan rests.")
+            }
+
+            Section("Brave tries") {
+                if store.recentBraveTries.isEmpty {
+                    Text("No brave tries yet.").foregroundStyle(.secondary)
+                }
+                ForEach(store.recentBraveTries.prefix(60)) { brave in
+                    HStack {
+                        Text("🏅")
+                        Text(brave.what)
+                        Spacer()
+                        Text(brave.date.formatted(.dateTime.day().month())).foregroundStyle(.secondary)
+                    }
+                }
+            }
+        }
+        .navigationTitle("Feelings and brave tries")
+    }
+}

@@ -90,6 +90,7 @@ struct ParentSettingsView: View {
                 }
                 Toggle("Sounds", isOn: $settings.soundsOn)
                 Toggle("Vibration", isOn: $settings.hapticsOn)
+                Toggle("Read it to me buttons", isOn: $settings.readAloudOn)
             } header: {
                 Text("Fun effects")
             } footer: {

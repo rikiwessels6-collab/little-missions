@@ -32,6 +32,7 @@ struct FamilySharingView: View {
                 }
 
             case .child:
+                CheerSendersEditor()
                 Section {
                     if let url = sync.shareURL {
                         VStack(spacing: 14) {

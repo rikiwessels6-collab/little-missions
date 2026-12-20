@@ -67,6 +67,10 @@ struct ParentPhoneHomeView: View {
                     }
                 }
 
+                Section {
+                    NavigationLink { SendCheerView() } label: { Label("Send a cheer", systemImage: "heart.text.square.fill") }
+                }
+
                 Section("Change things") {
                     NavigationLink { JobBoardEditorView() } label: { Label("Job board", systemImage: "square.grid.2x2.fill") }
                     NavigationLink {

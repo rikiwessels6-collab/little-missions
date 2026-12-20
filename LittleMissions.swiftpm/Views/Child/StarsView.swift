@@ -14,6 +14,8 @@ struct StarsView: View {
                 VStack(spacing: 24) {
                     totalCard
                     SeasonLadderView()
+                    BadgesCard()
+                    MyFactsView()
                     MyStylePicker()
                     ladder
                     recent
@@ -311,5 +313,40 @@ struct LevelUpOverlay: View {
             withAnimation(.spring(response: 0.55, dampingFraction: 0.5).delay(0.2)) { pop = true }
         }
         .softHaptic(.success, trigger: pop, enabled: effects.hapticsOn)
+    }
+}
+
+/// Brave try badges earned.
+struct BadgesCard: View {
+    @EnvironmentObject private var store: MissionStore
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text("My brave tries").font(.title2.bold())
+                Spacer()
+                BraveTryButton()
+            }
+            if store.braveTryCount == 0 {
+                Text("Tried something new? Tap the button to earn a brave try badge.")
+                    .foregroundStyle(.secondary)
+            } else {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 12) {
+                        ForEach(store.recentBraveTries) { brave in
+                            VStack(spacing: 4) {
+                                Text("🏅").font(.system(size: 40))
+                                Text(brave.what).font(.caption.weight(.semibold))
+                                    .lineLimit(2).multilineTextAlignment(.center)
+                                Text(brave.date.formatted(.dateTime.day().month())).font(.caption2).foregroundStyle(.secondary)
+                            }
+                            .frame(width: 96)
+                        }
+                    }
+                }
+            }
+        }
+        .padding(18)
+        .background(Theme.cardBackground, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
     }
 }
