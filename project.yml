@@ -1,0 +1,72 @@
+# XcodeGen project for the TestFlight build of Little Missions.
+# It uses the same Swift files as LittleMissions.swiftpm, and adds the
+# iCloud and push permissions that family sharing needs.
+# GitHub Actions generates the Xcode project; no Mac is needed.
+name: LittleMissions
+
+options:
+  bundleIdPrefix: com.boundaryline
+  deploymentTarget:
+    iOS: "17.0"
+  createIntermediateGroups: true
+
+settings:
+  base:
+    SWIFT_VERSION: "5.9"
+    MARKETING_VERSION: "0.1"
+    CURRENT_PROJECT_VERSION: "1"
+
+targets:
+  LittleMissions:
+    type: application
+    platform: iOS
+    sources:
+      - path: LittleMissions.swiftpm
+        excludes:
+          - Package.swift
+          - "**/.DS_Store"
+      - path: Xcode/Assets.xcassets
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.boundaryline.littlemissions
+        PRODUCT_NAME: Little Missions
+        TARGETED_DEVICE_FAMILY: "1,2"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        CODE_SIGN_ENTITLEMENTS: Xcode/LittleMissions.entitlements
+        GENERATE_INFOPLIST_FILE: NO
+        INFOPLIST_FILE: Xcode/Info.plist
+    info:
+      path: Xcode/Info.plist
+      properties:
+        CFBundleDisplayName: Little Missions
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UILaunchScreen: {}
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UIBackgroundModes:
+          - remote-notification
+        # Lets the app open family share links.
+        CKSharingSupported: true
+        # Turns family sharing on in this build (it stays off in Swift Playgrounds).
+        LMCloudSyncEnabled: true
+        LMCloudContainer: iCloud.com.boundaryline.littlemissions
+        NSPhotoLibraryUsageDescription: >-
+          Little Missions uses photos you pick for job tiles and the team badge.
+          They stay on this device.
+        ITSAppUsesNonExemptEncryption: false
+
+schemes:
+  LittleMissions:
+    build:
+      targets:
+        LittleMissions: all

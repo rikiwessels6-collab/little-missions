@@ -16,7 +16,7 @@ let package = Package(
         .iOSApplication(
             name: "Little Missions",
             targets: ["AppModule"],
-            bundleIdentifier: "com.boundarylineapps.littlemissions",
+            bundleIdentifier: "com.boundaryline.littlemissions",
             displayVersion: "0.1",
             bundleVersion: "1",
             appIcon: .placeholder(icon: .rocket),

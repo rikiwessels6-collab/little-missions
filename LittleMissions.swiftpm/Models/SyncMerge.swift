@@ -1,0 +1,66 @@
+import Foundation
+
+/// Joins this device's data with another device's copy.
+///
+/// The copy edited most recently wins for plans, jobs, missions and rewards.
+/// Things that only ever get added (ticks, stars, spoon checks) are combined,
+/// so a tick on the iPad is never lost when a parent edits at the same time.
+/// Settings that belong to one device (sounds, colours, PIN, badge photo) stay
+/// as they are on this device.
+enum SyncMerge {
+    static func merge(local: AppData, remote: AppData) -> AppData {
+        let localIsNewer = local.lastEdit >= remote.lastEdit
+        var result = localIsNewer ? local : remote
+        let other = localIsNewer ? remote : local
+
+        // Ticks on the job board: combine both.
+        for (key, ids) in other.tilesDone {
+            let mine = result.tilesDone[key] ?? []
+            result.tilesDone[key] = mine + ids.filter { !mine.contains($0) }
+        }
+
+        // Plan items done on either device stay done.
+        for (key, otherPlan) in other.days {
+            guard var plan = result.days[key] else {
+                result.days[key] = otherPlan
+                continue
+            }
+            for item in otherPlan.items where item.isDone {
+                if let index = plan.items.firstIndex(where: { $0.id == item.id }), !plan.items[index].isDone {
+                    plan.items[index].isDone = true
+                    plan.items[index].doneAt = item.doneAt
+                }
+            }
+            result.days[key] = plan
+        }
+
+        // Stars and spoon checks: combine by id.
+        let starIDs = Set(result.starEvents.map(\.id))
+        result.starEvents += other.starEvents.filter { !starIDs.contains($0.id) }
+        let checkIDs = Set(result.spoonChecks.map(\.id))
+        result.spoonChecks += other.spoonChecks.filter { !checkIDs.contains($0.id) }
+
+        // Keep this device's own settings.
+        var settings = result.settings
+        settings.parentPIN = local.settings.parentPIN
+        settings.effects = local.settings.effects
+        settings.soundsOn = local.settings.soundsOn
+        settings.hapticsOn = local.settings.hapticsOn
+        settings.badgePhotoID = local.settings.badgePhotoID
+        settings.colorTheme = local.settings.colorTheme
+        settings.celebrationStyle = local.settings.celebrationStyle
+        result.settings = settings
+
+        result.lastEdit = max(local.lastEdit, remote.lastEdit)
+        return result
+    }
+
+    /// The copy that is sent to the family: photos stay on each device,
+    /// and the parent PIN is never shared.
+    static func shareable(_ data: AppData) -> AppData {
+        var copy = data
+        copy.settings.parentPIN = nil
+        copy.settings.badgePhotoID = nil
+        return copy
+    }
+}

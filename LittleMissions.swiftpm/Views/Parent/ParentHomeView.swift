@@ -4,10 +4,38 @@ import SwiftUI
 struct ParentHomeView: View {
     @EnvironmentObject private var store: MissionStore
     @Environment(\.dismiss) private var dismiss
+    /// True when shown inside another navigation stack (on a parent's phone).
+    var embedded = false
 
     var body: some View {
-        NavigationStack {
+        if embedded {
+            list
+        } else {
+            NavigationStack {
+                list
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("Done") { dismiss() }
+                        }
+                    }
+            }
+        }
+    }
+
+    private var list: some View {
             List {
+                if CloudSync.isAvailable {
+                    Section {
+                        NavigationLink {
+                            FamilySharingView()
+                        } label: {
+                            Label("Family sharing", systemImage: "person.2.fill")
+                        }
+                    } footer: {
+                        Text("Link parents' phones so you can change jobs from your phone and get an alert when a job is ticked off.")
+                    }
+                }
+
                 Section {
                     NavigationLink {
                         JobBoardEditorView()
@@ -84,11 +112,5 @@ struct ParentHomeView: View {
                 }
             }
             .navigationTitle("Parent mode")
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }
-                }
-            }
-        }
     }
 }

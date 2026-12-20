@@ -47,8 +47,8 @@ jobs:
           xcrun simctl install "$DEVICE" "$APP"
           mkdir -p ../screenshots
           for tab in jobs today tomorrow; do
-            xcrun simctl terminate "$DEVICE" com.boundarylineapps.littlemissions || true
-            xcrun simctl launch "$DEVICE" com.boundarylineapps.littlemissions -startTab "$tab"
+            xcrun simctl terminate "$DEVICE" com.boundaryline.littlemissions || true
+            xcrun simctl launch "$DEVICE" com.boundaryline.littlemissions -startTab "$tab"
             sleep 6
             xcrun simctl io "$DEVICE" screenshot "../screenshots/$tab.png"
           done
@@ -62,3 +62,22 @@ jobs:
         with:
           name: screenshots
           path: screenshots/
+
+  xcode-app:
+    # The TestFlight version: same code, with iCloud family sharing switched on.
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Build for the iOS Simulator (unsigned)
+        shell: bash
+        run: |
+          xcodebuild build -project LittleMissions.xcodeproj -scheme LittleMissions \
+            -destination 'generic/platform=iOS Simulator' \
+            CODE_SIGNING_ALLOWED=NO 2>&1 | tail -40

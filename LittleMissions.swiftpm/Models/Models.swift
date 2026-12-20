@@ -1,4 +1,5 @@
 import Foundation
+import CryptoKit
 
 // MARK: - Missions
 
@@ -170,7 +171,26 @@ struct PlanItem: Identifiable, Codable, Hashable {
         return copy
     }
 
+    /// A copy for a date's plan, with an id that is the same on every device.
+    func copy(forDate dateKey: String) -> PlanItem {
+        var copy = freshCopy()
+        copy.id = UUID.derived(from: "\(dateKey)/\(id.uuidString)")
+        return copy
+    }
+
     var timeText: String { TimeFormat.text(for: minuteOfDay) }
+}
+
+extension UUID {
+    /// A UUID made from text: the same text always gives the same UUID.
+    static func derived(from text: String) -> UUID {
+        let digest = SHA256.hash(data: Data(text.utf8))
+        var bytes = Array(digest.prefix(16))
+        bytes[6] = (bytes[6] & 0x0F) | 0x50
+        bytes[8] = (bytes[8] & 0x3F) | 0x80
+        return UUID(uuid: (bytes[0], bytes[1], bytes[2], bytes[3], bytes[4], bytes[5], bytes[6], bytes[7],
+                           bytes[8], bytes[9], bytes[10], bytes[11], bytes[12], bytes[13], bytes[14], bytes[15]))
+    }
 }
 
 struct DayPlan: Codable, Hashable {
@@ -295,7 +315,7 @@ struct AppSettings: Codable, Hashable {
 
 // MARK: - Everything saved on the device
 
-struct AppData: Codable {
+struct AppData: Codable, Equatable {
     var settings = AppSettings()
     var missions: [Mission] = []
     /// Weekday plans, keyed "1" (Sunday) to "7" (Saturday), as in Calendar.
@@ -308,6 +328,8 @@ struct AppData: Codable {
     var tiles: [RoutineTile] = []
     /// Tiles done on each date, keyed "yyyy-MM-dd".
     var tilesDone: [String: [UUID]] = [:]
+    /// When anything was last changed on this device. Used when syncing.
+    var lastEdit: Date = .distantPast
 
     init() {}
 
@@ -322,6 +344,7 @@ struct AppData: Codable {
         rewards = try c.decodeIfPresent([Reward].self, forKey: .rewards) ?? []
         tiles = try c.decodeIfPresent([RoutineTile].self, forKey: .tiles) ?? []
         tilesDone = try c.decodeIfPresent([String: [UUID]].self, forKey: .tilesDone) ?? [:]
+        lastEdit = try c.decodeIfPresent(Date.self, forKey: .lastEdit) ?? .distantPast
     }
 }
 

@@ -13,6 +13,11 @@ final class MissionStore: ObservableObject {
     private let fileURL: URL
     private var pendingSave: Task<Void, Never>?
 
+    /// Called after any change made on this device (used by family sync).
+    var onLocalChange: (() -> Void)?
+    /// Called when the child ticks something off, with a short description.
+    var onTick: ((String) -> Void)?
+
     init() {
         let folder = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -29,8 +34,19 @@ final class MissionStore: ObservableObject {
 
     // MARK: Saving
 
-    private func change(_ edit: (inout AppData) -> Void) {
+    /// `isEdit` is false for automatic changes (like making today's plan),
+    /// so they do not win over a real edit made on another device.
+    private func change(isEdit: Bool = true, _ edit: (inout AppData) -> Void) {
         edit(&data)
+        if isEdit { data.lastEdit = Date() }
+        scheduleSave()
+        onLocalChange?()
+    }
+
+    /// Replaces the data with a version merged with another device's copy.
+    func applySynced(_ merged: AppData) {
+        guard merged != data else { return }
+        data = merged
         scheduleSave()
     }
 
@@ -66,15 +82,16 @@ final class MissionStore: ObservableObject {
             let key = DateKey.key(for: date)
             if data.days[key] == nil {
                 let template = data.templates[DateKey.weekdayKey(for: date)] ?? []
-                let items = template.map { $0.freshCopy() }
-                change { $0.days[key] = DayPlan(dateKey: key, items: Self.sorted(items)) }
+                // Same ids on every device, so ticks match up when syncing.
+                let items = template.map { $0.copy(forDate: key) }
+                change(isEdit: false) { $0.days[key] = DayPlan(dateKey: key, items: Self.sorted(items)) }
             }
         }
         // Keep the file small: drop plans older than 60 days.
         let cutoff = DateKey.key(for: calendar.date(byAdding: .day, value: -60, to: Date()) ?? Date())
         let old = data.days.keys.filter { $0 < cutoff }
         if !old.isEmpty {
-            change { d in old.forEach { d.days.removeValue(forKey: $0) } }
+            change(isEdit: false) { d in old.forEach { d.days.removeValue(forKey: $0) } }
         }
     }
 
@@ -101,6 +118,10 @@ final class MissionStore: ObservableObject {
     }
 
     func setDone(_ done: Bool, itemID: UUID, dateKey: String) {
+        if done, let item = items(for: dateKey).first(where: { $0.id == itemID }), !item.isDone,
+           item.kind == .mission || item.kind == .activity {
+            onTick?(item.title)
+        }
         change { d in
             guard var plan = d.days[dateKey],
                   let index = plan.items.firstIndex(where: { $0.id == itemID }) else { return }
@@ -235,6 +256,7 @@ final class MissionStore: ObservableObject {
         }
         if done {
             awardStar("You did \(tile.title)", key: "\(dateKey)-tile-\(tile.id)")
+            onTick?(tile.title)
         }
         let nowPartDone = isPartDone(tile.part, dateKey: dateKey)
         // Tick the matching job board item on the plan.

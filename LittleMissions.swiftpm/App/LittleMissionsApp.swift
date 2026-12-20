@@ -2,20 +2,32 @@ import SwiftUI
 
 @main
 struct LittleMissionsApp: App {
+    @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @StateObject private var store = MissionStore()
+    @ObservedObject private var sync = CloudSync.shared
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some Scene {
         WindowGroup {
-            HomeView()
-                .environmentObject(store)
-                .onChange(of: scenePhase) { _, phase in
-                    if phase == .active {
-                        store.ensureUpcomingPlans()
-                    } else if phase == .background {
-                        store.saveNow()
-                    }
+            Group {
+                if sync.role == .parent {
+                    // A parent's phone opens straight to the parent view.
+                    ParentPhoneHomeView()
+                } else {
+                    HomeView()
                 }
+            }
+            .environmentObject(store)
+            .environmentObject(sync)
+            .onAppear { sync.attach(store) }
+            .onChange(of: scenePhase) { _, phase in
+                if phase == .active {
+                    store.ensureUpcomingPlans()
+                    sync.syncNow()
+                } else if phase == .background {
+                    store.saveNow()
+                }
+            }
         }
     }
 }

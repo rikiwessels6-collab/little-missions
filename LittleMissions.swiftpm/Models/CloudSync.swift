@@ -1,0 +1,397 @@
+import Foundation
+import CloudKit
+import UserNotifications
+import UIKit
+
+/// Links the child's iPad with parents' phones through iCloud.
+///
+/// The child's iPad owns a private iCloud zone holding the board, and shares
+/// that zone with a link (shown as a QR code). Parents who open the link join
+/// the share. Every device keeps its own copy and merges changes.
+///
+/// Only works in the TestFlight / Xcode build, which has the iCloud and push
+/// permissions. In Swift Playgrounds it stays switched off.
+@MainActor
+final class CloudSync: ObservableObject {
+    static let shared = CloudSync()
+
+    enum Role: String, Codable {
+        case off
+        case child
+        case parent
+    }
+
+    enum Status: Equatable {
+        case idle
+        case working(String)
+        case failed(String)
+    }
+
+    @Published private(set) var role: Role
+    @Published private(set) var status: Status = .idle
+    @Published private(set) var lastSynced: Date?
+    @Published private(set) var shareURL: URL?
+    @Published private(set) var notificationsAllowed = false
+
+    /// True only in builds that have the iCloud permission (set in Info.plist).
+    static var isAvailable: Bool {
+        Bundle.main.object(forInfoDictionaryKey: "LMCloudSyncEnabled") as? Bool == true
+    }
+
+    private static var containerID: String {
+        Bundle.main.object(forInfoDictionaryKey: "LMCloudContainer") as? String
+            ?? "iCloud.com.boundaryline.littlemissions"
+    }
+
+    private lazy var container = CKContainer(identifier: Self.containerID)
+    private weak var store: MissionStore?
+    private var pushTask: Task<Void, Never>?
+    private var isApplyingRemote = false
+    private var queue: Task<Void, Never>?
+
+    private let zoneName = "Family"
+    private let boardRecordName = "board"
+    private let defaults = UserDefaults.standard
+
+    private init() {
+        role = Role(rawValue: UserDefaults.standard.string(forKey: "sync.role") ?? "") ?? .off
+        if let url = UserDefaults.standard.string(forKey: "sync.shareURL") {
+            shareURL = URL(string: url)
+        }
+        if let date = UserDefaults.standard.object(forKey: "sync.lastSynced") as? Date {
+            lastSynced = date
+        }
+    }
+
+    // MARK: Setup
+
+    func attach(_ store: MissionStore) {
+        self.store = store
+        guard Self.isAvailable else { return }
+        store.onLocalChange = { [weak self] in self?.schedulePush() }
+        store.onTick = { [weak self] title in self?.recordTick(title) }
+        if role != .off {
+            UIApplication.shared.registerForRemoteNotifications()
+            Task { await refreshNotificationPermission() }
+            syncNow()
+        }
+    }
+
+    private var zoneID: CKRecordZone.ID? {
+        switch role {
+        case .off:
+            return nil
+        case .child:
+            return CKRecordZone.ID(zoneName: zoneName, ownerName: CKCurrentUserDefaultName)
+        case .parent:
+            guard let name = defaults.string(forKey: "sync.zoneName"),
+                  let owner = defaults.string(forKey: "sync.zoneOwner") else { return nil }
+            return CKRecordZone.ID(zoneName: name, ownerName: owner)
+        }
+    }
+
+    private var database: CKDatabase {
+        role == .parent ? container.sharedCloudDatabase : container.privateCloudDatabase
+    }
+
+    private func setRole(_ newRole: Role) {
+        role = newRole
+        defaults.set(newRole.rawValue, forKey: "sync.role")
+    }
+
+    // MARK: Child iPad: start and stop sharing
+
+    /// Creates the family zone and a share link. Shown as a QR code.
+    func startSharing() {
+        guard Self.isAvailable, let store else { return }
+        enqueue("Setting up sharing…") { [self] in
+            try await self.checkAccount()
+            let zoneID = CKRecordZone.ID(zoneName: self.zoneName, ownerName: CKCurrentUserDefaultName)
+            let db = self.container.privateCloudDatabase
+            _ = try await db.modifyRecordZones(saving: [CKRecordZone(zoneID: zoneID)], deleting: [])
+
+            // Save the board first, then share the whole zone.
+            let board = try self.boardRecord(from: store.data, zoneID: zoneID)
+            _ = try await db.modifyRecords(saving: [board], deleting: [], savePolicy: .changedKeys)
+
+            let share = CKShare(recordZoneID: zoneID)
+            share[CKShare.SystemFieldKey.title] = "\(store.settings.childName)'s Little Missions" as CKRecordValue
+            share.publicPermission = .readWrite
+            let result = try await db.modifyRecords(saving: [share], deleting: [], savePolicy: .changedKeys)
+            var url = share.url
+            if case .success(let saved)? = result.saveResults[share.recordID], let savedShare = saved as? CKShare {
+                url = savedShare.url
+            }
+            self.setRole(.child)
+            self.shareURL = url
+            self.defaults.set(url?.absoluteString, forKey: "sync.shareURL")
+            try await self.subscribeToChanges()
+            UIApplication.shared.registerForRemoteNotifications()
+        }
+    }
+
+    /// Stops sharing. Parents' phones lose access. The iPad keeps its data.
+    func stopSharing() {
+        guard role == .child, let zoneID else { return }
+        enqueue("Stopping sharing…") { [self] in
+            let shareID = CKRecord.ID(recordName: CKRecordNameZoneWideShare, zoneID: zoneID)
+            _ = try? await self.container.privateCloudDatabase.modifyRecords(saving: [], deleting: [shareID])
+            self.setRole(.off)
+            self.shareURL = nil
+            self.defaults.removeObject(forKey: "sync.shareURL")
+        }
+    }
+
+    // MARK: Parent phone: join and leave
+
+    /// Called when a parent opens the share link and iOS hands it to the app.
+    func accept(_ metadata: CKShare.Metadata) {
+        guard Self.isAvailable else { return }
+        enqueue("Joining…") { [self] in
+            _ = try await self.container.accept(metadata)
+            let zoneID = metadata.share.recordID.zoneID
+            self.defaults.set(zoneID.zoneName, forKey: "sync.zoneName")
+            self.defaults.set(zoneID.ownerName, forKey: "sync.zoneOwner")
+            self.defaults.set(Date(), forKey: "sync.lastTickSeen")
+            self.setRole(.parent)
+            try await self.subscribeToChanges()
+            UIApplication.shared.registerForRemoteNotifications()
+            await self.requestNotificationPermission()
+            try await self.pullAndMerge(replaceLocal: true)
+        }
+    }
+
+    /// Leaves the family share on this phone.
+    func leave() {
+        guard role == .parent, let zoneID else { return }
+        enqueue("Unlinking…") { [self] in
+            let shareID = CKRecord.ID(recordName: CKRecordNameZoneWideShare, zoneID: zoneID)
+            _ = try? await self.container.sharedCloudDatabase.modifyRecords(saving: [], deleting: [shareID])
+            self.setRole(.off)
+            self.defaults.removeObject(forKey: "sync.zoneName")
+            self.defaults.removeObject(forKey: "sync.zoneOwner")
+        }
+    }
+
+    // MARK: Syncing
+
+    /// Fetches the latest board, merges it, and sends the merged copy back.
+    func syncNow() {
+        guard Self.isAvailable, role != .off else { return }
+        enqueue(nil) { [self] in
+            try await self.pullAndMerge(replaceLocal: false)
+            try await self.pushBoard()
+        }
+    }
+
+    /// Used when a silent push arrives. Returns when the fetch is finished.
+    func handleRemoteNotification() async {
+        guard Self.isAvailable, role != .off else { return }
+        do {
+            try await pullAndMerge(replaceLocal: false)
+        } catch {
+            status = .failed(Self.describe(error))
+        }
+    }
+
+    private func schedulePush() {
+        guard role != .off, !isApplyingRemote else { return }
+        pushTask?.cancel()
+        pushTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 2_000_000_000)
+            guard !Task.isCancelled else { return }
+            self?.syncNow()
+        }
+    }
+
+    private func pullAndMerge(replaceLocal: Bool) async throws {
+        guard let zoneID, let store else { return }
+        let token = loadToken()
+        let changes = try await database.recordZoneChanges(inZoneWith: zoneID, since: token)
+        var newTicks: [(String, Date)] = []
+        for (_, result) in changes.modificationResultsByID {
+            guard case .success(let modification) = result else { continue }
+            let record = modification.record
+            if record.recordType == "Board", let raw = record["json"] as? Data,
+               let remote = try? JSONDecoder.app.decode(AppData.self, from: raw) {
+                let merged = replaceLocal
+                    ? SyncMerge.merge(local: Self.keepingLocalSettings(store.data, into: remote), remote: remote)
+                    : SyncMerge.merge(local: store.data, remote: remote)
+                isApplyingRemote = true
+                store.applySynced(merged)
+                isApplyingRemote = false
+            } else if record.recordType == "Tick",
+                      let title = record["title"] as? String,
+                      let date = record["date"] as? Date {
+                newTicks.append((title, date))
+            }
+        }
+        saveToken(changes.changeToken)
+        if changes.moreComing {
+            try await pullAndMerge(replaceLocal: false)
+        }
+        notifyAboutTicks(newTicks)
+        markSynced()
+    }
+
+    private func pushBoard() async throws {
+        guard let zoneID, let store else { return }
+        let record = try boardRecord(from: store.data, zoneID: zoneID)
+        _ = try await database.modifyRecords(saving: [record], deleting: [], savePolicy: .changedKeys)
+        markSynced()
+    }
+
+    private func boardRecord(from data: AppData, zoneID: CKRecordZone.ID) throws -> CKRecord {
+        let record = CKRecord(recordType: "Board", recordID: CKRecord.ID(recordName: boardRecordName, zoneID: zoneID))
+        record["json"] = try JSONEncoder.app.encode(SyncMerge.shareable(data)) as CKRecordValue
+        record["updated"] = Date() as CKRecordValue
+        return record
+    }
+
+    /// When a phone joins, its own starter data should not replace the child's board.
+    private static func keepingLocalSettings(_ local: AppData, into remote: AppData) -> AppData {
+        var copy = remote
+        copy.settings = local.settings
+        copy.lastEdit = .distantPast
+        return copy
+    }
+
+    // MARK: Ticks and notifications
+
+    /// On the child's iPad, each tick is saved so parents' phones can be told.
+    private func recordTick(_ title: String) {
+        guard role == .child, let zoneID else { return }
+        let record = CKRecord(recordType: "Tick", recordID: CKRecord.ID(recordName: UUID().uuidString, zoneID: zoneID))
+        record["title"] = title as CKRecordValue
+        record["date"] = Date() as CKRecordValue
+        let db = container.privateCloudDatabase
+        Task {
+            _ = try? await db.modifyRecords(saving: [record], deleting: [], savePolicy: .allKeys)
+            await self.removeOldTicks()
+        }
+    }
+
+    private func removeOldTicks() async {
+        let key = "sync.lastTickCleanup"
+        if let last = defaults.object(forKey: key) as? Date, Date().timeIntervalSince(last) < 86_400 { return }
+        defaults.set(Date(), forKey: key)
+        guard let zoneID else { return }
+        let cutoff = Date().addingTimeInterval(-7 * 86_400)
+        // Look through the zone without a query, so no extra iCloud set-up is needed.
+        guard let changes = try? await container.privateCloudDatabase.recordZoneChanges(inZoneWith: zoneID, since: nil) else { return }
+        let old = changes.modificationResultsByID.compactMap { id, result -> CKRecord.ID? in
+            guard case .success(let m) = result, m.record.recordType == "Tick",
+                  let date = m.record["date"] as? Date, date < cutoff else { return nil }
+            return id
+        }
+        if !old.isEmpty {
+            _ = try? await container.privateCloudDatabase.modifyRecords(saving: [], deleting: old)
+        }
+    }
+
+    private func notifyAboutTicks(_ ticks: [(String, Date)]) {
+        guard role == .parent, !ticks.isEmpty else { return }
+        let lastSeen = defaults.object(forKey: "sync.lastTickSeen") as? Date ?? .distantPast
+        let fresh = ticks.filter { $0.1 > lastSeen }.sorted { $0.1 < $1.1 }
+        guard let newest = fresh.last else { return }
+        defaults.set(newest.1, forKey: "sync.lastTickSeen")
+        let name = store?.settings.childName ?? "Your child"
+        for tick in fresh.suffix(5) {
+            let content = UNMutableNotificationContent()
+            content.title = "Little Missions"
+            content.body = "\(name) ticked off \(tick.0)."
+            content.sound = .default
+            let request = UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil)
+            UNUserNotificationCenter.current().add(request)
+        }
+    }
+
+    func requestNotificationPermission() async {
+        let granted = (try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge])) ?? false
+        notificationsAllowed = granted
+    }
+
+    func refreshNotificationPermission() async {
+        let settings = await UNUserNotificationCenter.current().notificationSettings()
+        notificationsAllowed = settings.authorizationStatus == .authorized
+    }
+
+    /// Silent pushes when anything in the family zone changes.
+    private func subscribeToChanges() async throws {
+        let id = role == .parent ? "shared-changes" : "private-changes"
+        let subscription = CKDatabaseSubscription(subscriptionID: id)
+        let info = CKSubscription.NotificationInfo()
+        info.shouldSendContentAvailable = true
+        subscription.notificationInfo = info
+        _ = try await database.modifySubscriptions(saving: [subscription], deleting: [])
+    }
+
+    // MARK: Helpers
+
+    private func checkAccount() async throws {
+        let status = try await container.accountStatus()
+        guard status == .available else {
+            throw SyncError.noAccount
+        }
+    }
+
+    private func enqueue(_ label: String?, _ work: @escaping @MainActor () async throws -> Void) {
+        let previous = queue
+        queue = Task { [weak self] in
+            await previous?.value
+            guard let self else { return }
+            if let label { self.status = .working(label) }
+            do {
+                try await work()
+                self.status = .idle
+            } catch {
+                self.status = .failed(Self.describe(error))
+            }
+        }
+    }
+
+    private func markSynced() {
+        lastSynced = Date()
+        defaults.set(lastSynced, forKey: "sync.lastSynced")
+    }
+
+    private var tokenKey: String { "sync.token.\(role.rawValue)" }
+
+    private func loadToken() -> CKServerChangeToken? {
+        guard let raw = defaults.data(forKey: tokenKey) else { return nil }
+        return try? NSKeyedUnarchiver.unarchivedObject(ofClass: CKServerChangeToken.self, from: raw)
+    }
+
+    private func saveToken(_ token: CKServerChangeToken) {
+        if let raw = try? NSKeyedArchiver.archivedData(withRootObject: token, requiringSecureCoding: true) {
+            defaults.set(raw, forKey: tokenKey)
+        }
+    }
+
+    enum SyncError: LocalizedError {
+        case noAccount
+
+        var errorDescription: String? {
+            switch self {
+            case .noAccount: return "Sign in to iCloud in the Settings app on this device, then try again."
+            }
+        }
+    }
+
+    static func describe(_ error: Error) -> String {
+        if let ck = error as? CKError {
+            switch ck.code {
+            case .networkUnavailable, .networkFailure: return "No internet right now. It will try again later."
+            case .notAuthenticated: return "Sign in to iCloud in the Settings app on this device."
+            case .quotaExceeded: return "iCloud storage is full."
+            case .zoneNotFound, .userDeletedZone, .unknownItem: return "The family link has been removed. Set it up again."
+            case .changeTokenExpired:
+                UserDefaults.standard.removeObject(forKey: "sync.token.child")
+                UserDefaults.standard.removeObject(forKey: "sync.token.parent")
+                return "Sync needs a fresh start. It will try again."
+            default: return ck.localizedDescription
+            }
+        }
+        return error.localizedDescription
+    }
+}
