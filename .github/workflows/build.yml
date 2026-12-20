@@ -1,0 +1,34 @@
+name: Build check
+
+on:
+  push:
+    branches: ["claude/**", "main"]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Xcode version
+        run: xcodebuild -version
+
+      - name: Type-check the app code for iPad and iPhone
+        shell: bash
+        working-directory: LittleMissions.swiftpm
+        run: |
+          SDK=$(xcrun --sdk iphonesimulator --show-sdk-path)
+          find . -name '*.swift' ! -name Package.swift -print0 \
+            | xargs -0 xcrun swiftc -typecheck -parse-as-library -swift-version 5 \
+                -sdk "$SDK" -target arm64-apple-ios17.0-simulator
+
+      - name: Build the Swift Playgrounds app package
+        shell: bash
+        working-directory: LittleMissions.swiftpm
+        run: |
+          xcodebuild -list
+          xcodebuild build -scheme "Little Missions" \
+            -destination 'generic/platform=iOS Simulator' \
+            CODE_SIGNING_ALLOWED=NO 2>&1 | tail -80

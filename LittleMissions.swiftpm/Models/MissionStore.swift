@@ -1,0 +1,388 @@
+import Foundation
+import SwiftUI
+
+/// Holds everything the app knows and saves it to a file on this device.
+/// No accounts, no internet.
+@MainActor
+final class MissionStore: ObservableObject {
+    @Published private(set) var data: AppData
+
+    /// Bumps when the child earns a star, so views can celebrate.
+    @Published var starPulse: Int = 0
+
+    private let fileURL: URL
+    private var pendingSave: Task<Void, Never>?
+
+    init() {
+        let folder = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        fileURL = folder.appendingPathComponent("little-missions.json")
+
+        if let raw = try? Data(contentsOf: fileURL),
+           let decoded = try? JSONDecoder.app.decode(AppData.self, from: raw) {
+            data = decoded
+        } else {
+            data = SampleData.makeAppData()
+        }
+        ensureUpcomingPlans()
+    }
+
+    // MARK: Saving
+
+    private func change(_ edit: (inout AppData) -> Void) {
+        edit(&data)
+        scheduleSave()
+    }
+
+    private func scheduleSave() {
+        pendingSave?.cancel()
+        pendingSave = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 400_000_000)
+            guard !Task.isCancelled else { return }
+            self?.saveNow()
+        }
+    }
+
+    func saveNow() {
+        guard let raw = try? JSONEncoder.app.encode(data) else { return }
+        try? raw.write(to: fileURL, options: [.atomic])
+    }
+
+    // MARK: Settings
+
+    var settings: AppSettings { data.settings }
+
+    func updateSettings(_ settings: AppSettings) {
+        change { $0.settings = settings }
+    }
+
+    // MARK: Day plans
+
+    /// Makes sure today and tomorrow have plans, copied from the weekday plan.
+    func ensureUpcomingPlans() {
+        let calendar = Calendar.current
+        for offset in 0...1 {
+            guard let date = calendar.date(byAdding: .day, value: offset, to: Date()) else { continue }
+            let key = DateKey.key(for: date)
+            if data.days[key] == nil {
+                let template = data.templates[DateKey.weekdayKey(for: date)] ?? []
+                let items = template.map { $0.freshCopy() }
+                change { $0.days[key] = DayPlan(dateKey: key, items: Self.sorted(items)) }
+            }
+        }
+        // Keep the file small: drop plans older than 60 days.
+        let cutoff = DateKey.key(for: calendar.date(byAdding: .day, value: -60, to: Date()) ?? Date())
+        let old = data.days.keys.filter { $0 < cutoff }
+        if !old.isEmpty {
+            change { d in old.forEach { d.days.removeValue(forKey: $0) } }
+        }
+    }
+
+    func items(for dateKey: String) -> [PlanItem] {
+        data.days[dateKey]?.items ?? []
+    }
+
+    func templateItems(for weekdayKey: String) -> [PlanItem] {
+        data.templates[weekdayKey] ?? []
+    }
+
+    func changes(for dateKey: String) -> [PlanItem] {
+        items(for: dateKey).filter { $0.isChange }
+    }
+
+    /// The first thing on today's plan that is not done yet.
+    func nowItem(for dateKey: String) -> PlanItem? {
+        items(for: dateKey).first { !$0.isDone }
+    }
+
+    func thenItem(for dateKey: String) -> PlanItem? {
+        let open = items(for: dateKey).filter { !$0.isDone }
+        return open.count > 1 ? open[1] : nil
+    }
+
+    func setDone(_ done: Bool, itemID: UUID, dateKey: String) {
+        change { d in
+            guard var plan = d.days[dateKey],
+                  let index = plan.items.firstIndex(where: { $0.id == itemID }) else { return }
+            plan.items[index].isDone = done
+            plan.items[index].doneAt = done ? Date() : nil
+            d.days[dateKey] = plan
+        }
+    }
+
+    /// Saves an item into a date plan (dateKey) or a weekday plan (weekdayKey).
+    func saveItem(_ item: PlanItem, in target: PlanTarget) {
+        change { d in
+            var items = Self.items(in: target, data: d)
+            if let index = items.firstIndex(where: { $0.id == item.id }) {
+                items[index] = item
+            } else {
+                items.append(item)
+            }
+            Self.setItems(Self.sorted(items), in: target, data: &d)
+        }
+    }
+
+    func deleteItems(_ ids: Set<UUID>, in target: PlanTarget) {
+        change { d in
+            let items = Self.items(in: target, data: d).filter { !ids.contains($0.id) }
+            Self.setItems(items, in: target, data: &d)
+        }
+    }
+
+    func items(in target: PlanTarget) -> [PlanItem] {
+        Self.items(in: target, data: data)
+    }
+
+    /// Replaces a date's plan with a fresh copy of its weekday plan.
+    func resetFromTemplate(dateKey: String) {
+        guard let date = DateKey.date(for: dateKey) else { return }
+        let template = data.templates[DateKey.weekdayKey(for: date)] ?? []
+        change { $0.days[dateKey] = DayPlan(dateKey: dateKey, items: Self.sorted(template.map { $0.freshCopy() })) }
+    }
+
+    /// Copies one weekday plan to other weekdays.
+    func copyTemplate(from weekdayKey: String, to others: [String]) {
+        let source = data.templates[weekdayKey] ?? []
+        change { d in
+            for key in others where key != weekdayKey {
+                d.templates[key] = source.map { $0.freshCopy() }
+            }
+        }
+    }
+
+    private static func items(in target: PlanTarget, data: AppData) -> [PlanItem] {
+        switch target {
+        case .date(let key): return data.days[key]?.items ?? []
+        case .weekday(let key): return data.templates[key] ?? []
+        }
+    }
+
+    private static func setItems(_ items: [PlanItem], in target: PlanTarget, data: inout AppData) {
+        switch target {
+        case .date(let key): data.days[key] = DayPlan(dateKey: key, items: items)
+        case .weekday(let key): data.templates[key] = items
+        }
+    }
+
+    static func sorted(_ items: [PlanItem]) -> [PlanItem] {
+        items.enumerated()
+            .sorted { a, b in
+                a.element.minuteOfDay == b.element.minuteOfDay
+                    ? a.offset < b.offset
+                    : a.element.minuteOfDay < b.element.minuteOfDay
+            }
+            .map { $0.element }
+    }
+
+    // MARK: Missions
+
+    var missions: [Mission] { data.missions }
+
+    func mission(id: UUID?) -> Mission? {
+        guard let id else { return nil }
+        return data.missions.first { $0.id == id }
+    }
+
+    func saveMission(_ mission: Mission) {
+        change { d in
+            if let index = d.missions.firstIndex(where: { $0.id == mission.id }) {
+                d.missions[index] = mission
+            } else {
+                d.missions.append(mission)
+            }
+        }
+    }
+
+    func deleteMission(id: UUID) {
+        let photos = mission(id: id)?.steps.compactMap { $0.photoID } ?? []
+        photos.forEach { PhotoStore.delete($0) }
+        change { $0.missions.removeAll { $0.id == id } }
+    }
+
+    // MARK: Job board
+
+    func tiles(for part: DayPart, on date: Date = Date()) -> [RoutineTile] {
+        data.tiles.filter { $0.part == part && $0.shows(on: date) }
+    }
+
+    func allTiles(for part: DayPart) -> [RoutineTile] {
+        data.tiles.filter { $0.part == part }
+    }
+
+    func isTileDone(_ id: UUID, dateKey: String) -> Bool {
+        data.tilesDone[dateKey]?.contains(id) ?? false
+    }
+
+    func doneCount(for part: DayPart, dateKey: String) -> Int {
+        tiles(for: part).filter { isTileDone($0.id, dateKey: dateKey) }.count
+    }
+
+    func isPartDone(_ part: DayPart, dateKey: String) -> Bool {
+        let list = tiles(for: part)
+        return !list.isEmpty && list.allSatisfy { isTileDone($0.id, dateKey: dateKey) }
+    }
+
+    /// Marks a tile done or not done. Returns true if that finished the whole part of the day.
+    @discardableResult
+    func setTile(_ tile: RoutineTile, done: Bool, dateKey: String) -> Bool {
+        let wasPartDone = isPartDone(tile.part, dateKey: dateKey)
+        change { d in
+            var ids = d.tilesDone[dateKey] ?? []
+            ids.removeAll { $0 == tile.id }
+            if done { ids.append(tile.id) }
+            d.tilesDone[dateKey] = ids
+        }
+        if done {
+            awardStar("You did \(tile.title)", key: "\(dateKey)-tile-\(tile.id)")
+        }
+        let nowPartDone = isPartDone(tile.part, dateKey: dateKey)
+        // Tick the matching job board item on the plan.
+        if nowPartDone != wasPartDone {
+            for item in items(for: dateKey) where item.kind == .jobs && item.jobPart == tile.part {
+                setDone(nowPartDone, itemID: item.id, dateKey: dateKey)
+            }
+        }
+        return nowPartDone && !wasPartDone
+    }
+
+    func saveTile(_ tile: RoutineTile) {
+        change { d in
+            if let index = d.tiles.firstIndex(where: { $0.id == tile.id }) {
+                if d.tiles[index].photoID != tile.photoID { PhotoStore.delete(d.tiles[index].photoID) }
+                d.tiles[index] = tile
+            } else {
+                d.tiles.append(tile)
+            }
+        }
+    }
+
+    func deleteTiles(_ ids: [UUID]) {
+        data.tiles.filter { ids.contains($0.id) }.forEach { PhotoStore.delete($0.photoID) }
+        change { $0.tiles.removeAll { ids.contains($0.id) } }
+    }
+
+    /// Reorders tiles within one part of the day.
+    func moveTiles(in part: DayPart, from offsets: IndexSet, to destination: Int) {
+        change { d in
+            var partTiles = d.tiles.filter { $0.part == part }
+            partTiles.move(fromOffsets: offsets, toOffset: destination)
+            let others = d.tiles.filter { $0.part != part }
+            d.tiles = others + partTiles
+        }
+    }
+
+    // MARK: Spoons
+
+    func recordSpoonCheck(spoons: Int, moment: SpoonMoment) {
+        change { $0.spoonChecks.append(SpoonCheck(date: Date(), moment: moment, spoons: spoons)) }
+    }
+
+    func latestSpoonCheck(on dateKey: String) -> SpoonCheck? {
+        data.spoonChecks
+            .filter { DateKey.key(for: $0.date) == dateKey }
+            .max { $0.date < $1.date }
+    }
+
+    /// Spoons left: the latest check, minus what finished activities used,
+    /// plus one for each rest finished since then.
+    func spoonsLeft(on dateKey: String) -> Int? {
+        guard let check = latestSpoonCheck(on: dateKey) else { return nil }
+        var spoons = check.spoons
+        for item in items(for: dateKey) where item.isDone {
+            guard let doneAt = item.doneAt, doneAt > check.date else { continue }
+            switch item.kind {
+            case .rest: spoons += 1
+            case .spoonCheck: break
+            default: spoons -= item.spoonCost
+            }
+        }
+        return min(max(spoons, 0), data.settings.maxSpoons)
+    }
+
+    var recentSpoonChecks: [SpoonCheck] {
+        data.spoonChecks.sorted { $0.date > $1.date }
+    }
+
+    func clearSpoonHistory() {
+        change { $0.spoonChecks.removeAll() }
+    }
+
+    // MARK: Stars
+
+    var starTotal: Int { data.starEvents.reduce(0) { $0 + $1.amount } }
+
+    var recentStars: [StarEvent] {
+        Array(data.starEvents.sorted { $0.date > $1.date }.prefix(30))
+    }
+
+    /// Adds a star. If a key is given, it is only added once.
+    @discardableResult
+    func awardStar(_ reason: String, amount: Int = 1, key: String? = nil) -> Bool {
+        if let key, data.starEvents.contains(where: { $0.key == key }) { return false }
+        change { $0.starEvents.append(StarEvent(date: Date(), reason: reason, amount: amount, key: key)) }
+        if amount > 0 { starPulse += 1 }
+        return true
+    }
+
+    // MARK: Rewards
+
+    var rewards: [Reward] { data.rewards.sorted { $0.cost < $1.cost } }
+
+    var nextReward: Reward? {
+        rewards.first { $0.cost > starTotal } ?? rewards.last
+    }
+
+    func saveReward(_ reward: Reward) {
+        change { d in
+            if let index = d.rewards.firstIndex(where: { $0.id == reward.id }) {
+                d.rewards[index] = reward
+            } else {
+                d.rewards.append(reward)
+            }
+        }
+    }
+
+    func deleteReward(id: UUID) {
+        change { $0.rewards.removeAll { $0.id == id } }
+    }
+
+    func giveReward(_ reward: Reward) {
+        change { $0.starEvents.append(StarEvent(date: Date(), reason: "Swapped for \(reward.title)", amount: -reward.cost)) }
+    }
+
+    // MARK: Start again
+
+    func resetEverything() {
+        PhotoStore.deleteAll()
+        data = SampleData.makeAppData()
+        ensureUpcomingPlans()
+        saveNow()
+    }
+}
+
+enum PlanTarget: Hashable {
+    case date(String)
+    case weekday(String)
+
+    var isDate: Bool {
+        if case .date = self { return true }
+        return false
+    }
+}
+
+extension JSONEncoder {
+    static var app: JSONEncoder {
+        let e = JSONEncoder()
+        e.dateEncodingStrategy = .iso8601
+        return e
+    }
+}
+
+extension JSONDecoder {
+    static var app: JSONDecoder {
+        let d = JSONDecoder()
+        d.dateDecodingStrategy = .iso8601
+        return d
+    }
+}

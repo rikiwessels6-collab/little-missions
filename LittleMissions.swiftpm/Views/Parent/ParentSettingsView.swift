@@ -1,0 +1,186 @@
+import SwiftUI
+import PhotosUI
+
+struct ParentSettingsView: View {
+    @EnvironmentObject private var store: MissionStore
+    @State private var settings = AppSettings()
+    @State private var loaded = false
+    @State private var newPIN = ""
+    @State private var newCheer = ""
+    @State private var newIdea = ""
+    @State private var badgeItem: PhotosPickerItem?
+    @State private var confirmReset = false
+
+    /// Quick picks for team cheers. Shown as plain words only.
+    private let cheerPresets = ["Go Lions!", "Broncos win!", "What a goal!", "Try time!"]
+
+    var body: some View {
+        Form {
+            Section("Child") {
+                TextField("Name", text: $settings.childName)
+            }
+
+            Section {
+                Picker("Colours", selection: $settings.colorTheme) {
+                    ForEach(ColorTheme.allCases) { Text($0.label).tag($0) }
+                }
+                Picker("Celebrations", selection: $settings.celebrationStyle) {
+                    ForEach(CelebrationStyle.allCases) { Text($0.label).tag($0) }
+                }
+            } header: {
+                Text("Look")
+            } footer: {
+                Text("Your child can also change these on the My stars screen.")
+            }
+
+            Section {
+                ForEach(settings.teamCheers, id: \.self) { cheer in
+                    Text(cheer)
+                }
+                .onDelete { settings.teamCheers.remove(atOffsets: $0) }
+                HStack {
+                    TextField("Add a cheer", text: $newCheer)
+                    Button("Add") { addCheer(newCheer); newCheer = "" }
+                        .buttonStyle(.borderless)
+                        .disabled(newCheer.trimmingCharacters(in: .whitespaces).isEmpty)
+                }
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack {
+                        ForEach(cheerPresets.filter { !settings.teamCheers.contains($0) }, id: \.self) { preset in
+                            Button(preset) { addCheer(preset) }
+                                .buttonStyle(.bordered)
+                                .buttonBorderShape(.capsule)
+                        }
+                    }
+                }
+            } header: {
+                Text("Team cheers")
+            } footer: {
+                Text("Shown in footy celebrations, for example after a goal.")
+            }
+
+            Section {
+                HStack {
+                    if let image = PhotoStore.image(settings.badgePhotoID) {
+                        Image(uiImage: image)
+                            .resizable()
+                            .scaledToFill()
+                            .frame(width: 56, height: 56)
+                            .clipShape(Circle())
+                    }
+                    PhotosPicker(selection: $badgeItem, matching: .images) {
+                        Label(settings.badgePhotoID == nil ? "Add a badge photo" : "Change badge photo", systemImage: "photo")
+                    }
+                }
+                if settings.badgePhotoID != nil {
+                    Button("Remove badge photo", role: .destructive) {
+                        PhotoStore.delete(settings.badgePhotoID)
+                        settings.badgePhotoID = nil
+                    }
+                }
+            } header: {
+                Text("Team badge")
+            } footer: {
+                Text("A picture from your Photos, like a badge or your child in their jersey. It shows on the main screen and in goal celebrations. It stays on this iPad.")
+            }
+
+            Section {
+                Picker("Animations", selection: $settings.effects) {
+                    ForEach(EffectsLevel.allCases) { Text($0.label).tag($0) }
+                }
+                Toggle("Sounds", isOn: $settings.soundsOn)
+                Toggle("Vibration", isOn: $settings.hapticsOn)
+            } header: {
+                Text("Fun effects")
+            } footer: {
+                Text("Full fun has confetti. Calm keeps the gentle movements without confetti. Off has no animations. Sounds are off to start with.")
+            }
+
+            Section("Energy") {
+                Stepper("Spoons in a full day: \(settings.maxSpoons)", value: $settings.maxSpoons, in: 3...10)
+                Stepper("\"I need a rest\" lasts \(settings.calmPassMinutes) minutes", value: $settings.calmPassMinutes, in: 2...30)
+            }
+
+            Section {
+                Stepper("Block length: \(settings.blockMinutes) minutes", value: $settings.blockMinutes, in: 3...15)
+                Stepper("Movement break: \(settings.breakMinutes) minutes", value: $settings.breakMinutes, in: 1...10)
+            } header: {
+                Text("Short blocks")
+            } footer: {
+                Text("5 to 8 minute blocks, with a movement break between them, work well for many children.")
+            }
+
+            Section("Movement break ideas") {
+                ForEach(settings.movementIdeas, id: \.self) { Text($0) }
+                    .onDelete { settings.movementIdeas.remove(atOffsets: $0) }
+                HStack {
+                    TextField("Add an idea", text: $newIdea)
+                    Button("Add") {
+                        let idea = newIdea.trimmingCharacters(in: .whitespaces)
+                        if !idea.isEmpty { settings.movementIdeas.append(idea) }
+                        newIdea = ""
+                    }
+                    .buttonStyle(.borderless)
+                }
+            }
+
+            Section {
+                if settings.parentPIN?.isEmpty == false {
+                    Text("A PIN is set.")
+                    Button("Remove PIN", role: .destructive) { settings.parentPIN = nil }
+                } else {
+                    SecureField("New 4-digit PIN", text: $newPIN)
+                        .keyboardType(.numberPad)
+                    Button("Set PIN") {
+                        settings.parentPIN = newPIN
+                        newPIN = ""
+                    }
+                    .disabled(newPIN.count != 4 || !newPIN.allSatisfy(\.isNumber))
+                }
+            } header: {
+                Text("Parent mode")
+            } footer: {
+                Text("Parent mode always needs the lock held for 3 seconds. A PIN is optional.")
+            }
+
+            Section {
+                Button("Start again with the starter plans", role: .destructive) { confirmReset = true }
+            } footer: {
+                Text("Removes all your missions, plans, stars and photos from this app.")
+            }
+        }
+        .navigationTitle("Settings")
+        .onAppear {
+            if !loaded {
+                settings = store.settings
+                loaded = true
+            }
+        }
+        .onChange(of: settings) { _, value in
+            store.updateSettings(value)
+        }
+        .onChange(of: badgeItem) { _, item in
+            guard let item else { return }
+            Task {
+                if let data = try? await item.loadTransferable(type: Data.self),
+                   let id = PhotoStore.save(data) {
+                    PhotoStore.delete(settings.badgePhotoID)
+                    settings.badgePhotoID = id
+                }
+                badgeItem = nil
+            }
+        }
+        .confirmationDialog("Start again? This removes everything you have set up.", isPresented: $confirmReset, titleVisibility: .visible) {
+            Button("Start again", role: .destructive) {
+                store.resetEverything()
+                settings = store.settings
+            }
+        }
+    }
+
+    private func addCheer(_ text: String) {
+        let cheer = text.trimmingCharacters(in: .whitespaces)
+        guard !cheer.isEmpty, !settings.teamCheers.contains(cheer) else { return }
+        settings.teamCheers.append(cheer)
+    }
+}

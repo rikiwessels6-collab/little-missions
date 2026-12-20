@@ -1,0 +1,94 @@
+import SwiftUI
+
+/// Parent mode: change plans, missions, rewards and settings.
+struct ParentHomeView: View {
+    @EnvironmentObject private var store: MissionStore
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    NavigationLink {
+                        JobBoardEditorView()
+                    } label: {
+                        Label("Job board", systemImage: "square.grid.2x2.fill")
+                    }
+                } footer: {
+                    Text("The picture tiles your child taps when a job is done. Add your own photos and change the order.")
+                }
+
+                Section {
+                    NavigationLink {
+                        PlanEditorView(target: .date(DateKey.today), title: "Today (\(DateKey.dayName(for: DateKey.today)))")
+                    } label: {
+                        Label("Today's plan", systemImage: "calendar")
+                    }
+                    NavigationLink {
+                        PlanEditorView(target: .date(DateKey.tomorrow), title: "Tomorrow (\(DateKey.dayName(for: DateKey.tomorrow)))")
+                    } label: {
+                        Label("Tomorrow's plan", systemImage: "calendar.badge.clock")
+                    }
+                } header: {
+                    Text("Plans")
+                } footer: {
+                    Text("Changes you make here only affect that day. Turn on \"This is a change\" on an item to warn your child ahead of time.")
+                }
+
+                Section {
+                    ForEach(DateKey.weekdayNames, id: \.key) { day in
+                        NavigationLink {
+                            PlanEditorView(target: .weekday(day.key), title: "Every \(day.name)")
+                        } label: {
+                            HStack {
+                                Text(day.name)
+                                Spacer()
+                                Text("\(store.templateItems(for: day.key).count) items")
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                } header: {
+                    Text("Usual week")
+                } footer: {
+                    Text("Each new day starts as a copy of its usual weekday plan.")
+                }
+
+                Section("Missions and rewards") {
+                    NavigationLink {
+                        MissionsListView()
+                    } label: {
+                        Label("Missions", systemImage: "flag.checkered")
+                    }
+                    NavigationLink {
+                        RewardsEditorView()
+                    } label: {
+                        Label("Rewards and stars", systemImage: "star.fill")
+                    }
+                }
+
+                Section("Energy") {
+                    NavigationLink {
+                        SpoonHistoryView()
+                    } label: {
+                        Label("Spoon checks", systemImage: "chart.xyaxis.line")
+                    }
+                }
+
+                Section {
+                    NavigationLink {
+                        ParentSettingsView()
+                    } label: {
+                        Label("Settings", systemImage: "gearshape.fill")
+                    }
+                }
+            }
+            .navigationTitle("Parent mode")
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { dismiss() }
+                }
+            }
+        }
+    }
+}
