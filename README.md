@@ -10,7 +10,9 @@ A calm, fun daily routine app for kids, by Boundary Line Apps. Built in SwiftUI 
 - **Spoon check:** a simple energy check with spoons at set times. Rest is built into the plan, and "I need a rest" opens a calm breathing space.
 - **Effort stars:** stars for having a go, each finished block and each job. Stars are never taken away. Parents set rewards to swap them for.
 - **Short blocks:** 5 to 8 minute timers with a movement break between them.
-- **Fun:** confetti, bouncy ticks, flying stars and a footy goal celebration, with colour themes. A parent setting tones effects down or off.
+- **Fun:** Boots the buddy reacts and cheers, confetti, bouncy ticks and flying stars, a kick-for-goal game after each part of the day, and a season ladder that unlocks new celebrations (goal, fireworks, trophy, rocket). Pick AFL footy, rugby league or soccer, and colours. A parent setting tones effects down or off.
+- **Extras:** tomorrow's plan in pictures at bedtime, "Read it to me" buttons, brave try badges, a calm corner (feelings faces, breathing, "go jump"), a science fact or experiment unlocked after each part of the day, and cheers from home.
+- **Family sharing (TestFlight build):** link parents' phones with a QR code, change jobs from a phone, get an alert when a job is ticked off, and send cheers. See [docs/TESTFLIGHT.md](docs/TESTFLIGHT.md).
 - **Parent mode:** hold the lock for 3 seconds (and an optional PIN) to edit the job board, plans, missions, rewards and settings.
 
 ## Open it in Swift Playgrounds on iPad
@@ -18,6 +20,8 @@ A calm, fun daily routine app for kids, by Boundary Line Apps. Built in SwiftUI 
 1. Download `LittleMissions.swiftpm` (as a zip) to the Files app and unzip it.
 2. Tap `LittleMissions.swiftpm`. It opens in Swift Playgrounds.
 3. Tap the Run button.
+
+Family sharing needs iCloud, so it only works in the TestFlight build. In Swift Playgrounds it is switched off and everything else works.
 
 ## Project layout
 
@@ -28,4 +32,6 @@ A calm, fun daily routine app for kids, by Boundary Line Apps. Built in SwiftUI 
 - `Views/Parent/`: parent mode.
 - `Views/Shared/`: theme, celebrations and pickers.
 
-A GitHub Actions check type-checks and builds the package for the iOS Simulator on each push.
+- `project.yml` and `Xcode/`: the TestFlight build, made with XcodeGen from the same Swift files, with iCloud and push permissions.
+
+A GitHub Actions check builds both versions for the iOS Simulator on each push and takes iPad screenshots. The TestFlight upload only runs when started by hand.
