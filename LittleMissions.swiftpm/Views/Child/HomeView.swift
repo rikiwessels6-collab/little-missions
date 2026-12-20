@@ -19,6 +19,7 @@ struct HomeView: View {
     @State private var todayKey = DateKey.today
     @State private var showParent = false
     @State private var showStars = false
+    @State private var levelUp: SeasonLevel?
 
     private let minuteTimer = Timer.publish(every: 60, on: .main, in: .common).autoconnect()
 
@@ -33,10 +34,12 @@ struct HomeView: View {
         Palette(theme: store.settings.colorTheme,
                 celebration: store.settings.celebrationStyle,
                 cheers: store.settings.teamCheers,
-                badgePhotoID: store.settings.badgePhotoID)
+                badgePhotoID: store.settings.badgePhotoID,
+                sport: store.settings.sport)
     }
 
     var body: some View {
+        ZStack {
         NavigationStack {
             VStack(spacing: 16) {
                 header
@@ -68,6 +71,23 @@ struct HomeView: View {
             .padding(.top, 8)
             .background(Theme.pageBackground)
             .toolbar(.hidden, for: .navigationBar)
+        }
+            if let level = levelUp {
+                LevelUpOverlay(level: level) {
+                    withAnimation(.easeOut(duration: 0.25)) { levelUp = nil }
+                }
+                .transition(.opacity.combined(with: .scale(scale: 0.9)))
+                .zIndex(2)
+            }
+        }
+        .onChange(of: store.starsEarned) { _, _ in
+            if let level = store.unseenLevel {
+                store.markLevelSeen()
+                // Let the tick celebration finish first.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 2.8) {
+                    withAnimation(.spring(response: 0.5, dampingFraction: 0.7)) { levelUp = level }
+                }
+            }
         }
         .environment(\.effects, effects)
         .environment(\.palette, palette)

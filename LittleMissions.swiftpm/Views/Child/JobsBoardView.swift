@@ -15,6 +15,7 @@ struct JobsBoardView: View {
     @State private var partDone: DayPart?
     @State private var active: ActiveScreen?
     @State private var missionTile: RoutineTile?
+    @State private var kickPart: DayPart?
 
     private var tiles: [RoutineTile] { store.tiles(for: part) }
 
@@ -22,6 +23,7 @@ struct JobsBoardView: View {
         ZStack {
             ScrollView {
                 VStack(spacing: 18) {
+                    BuddyStrip(part: part, dateKey: dateKey)
                     PartPicker(part: $part, dateKey: dateKey)
                     EnergyBar(dateKey: dateKey) {
                         active = .spoonCheck(nil)
@@ -47,10 +49,20 @@ struct JobsBoardView: View {
                 .padding()
             }
             .animation(.spring(response: 0.45, dampingFraction: 0.8), value: part)
+            .fullScreenCover(item: $kickPart) { kicked in
+                KickGameView(bonusKey: "\(dateKey)-kick-\(kicked.rawValue)")
+                    .environmentObject(store)
+                    .environment(\.effects, effects)
+                    .environment(\.palette, palette)
+                    .tint(palette.primary)
+            }
 
             if let done = partDone {
                 PartDoneOverlay(part: done) {
                     withAnimation(.easeOut(duration: 0.25)) { partDone = nil }
+                } kick: {
+                    partDone = nil
+                    kickPart = done
                 }
                 .transition(.opacity.combined(with: .scale(scale: 0.9)))
                 .zIndex(1)
@@ -283,6 +295,7 @@ struct EnergyBar: View {
 struct PartDoneOverlay: View {
     let part: DayPart
     let close: () -> Void
+    let kick: () -> Void
     @Environment(\.effects) private var effects
     @Environment(\.palette) private var palette
     @State private var pop = false
@@ -295,22 +308,18 @@ struct PartDoneOverlay: View {
                 ConfettiBurst(pieceCount: 120, duration: 2.6).ignoresSafeArea()
             }
             VStack(spacing: 20) {
-                if palette.isFooty {
-                    FootyGoal(size: 220)
-                } else {
-                    Image(systemName: "trophy.fill")
-                        .font(.system(size: 110))
-                        .foregroundStyle(palette.highlight)
-                        .shadow(color: palette.highlight.opacity(0.6), radius: 14)
-                        .scaleEffect(pop ? 1 : 0.2)
-                        .rotationEffect(.degrees(pop ? 0 : -25))
-                }
+                CelebrationArt(size: 220)
                 Text("All your \(part.label.lowercased()) jobs are done.")
                     .font(.largeTitle.bold())
                     .multilineTextAlignment(.center)
+                Button(action: kick) {
+                    Label("Kick for goal!", systemImage: "figure.soccer")
+                }
+                .buttonStyle(BigButtonStyle(color: .orange, height: 70))
+                .frame(maxWidth: 360)
+                .gentleWobble()
                 Button("Back to my jobs", action: close)
-                    .buttonStyle(BigButtonStyle(height: 64))
-                    .frame(maxWidth: 360)
+                    .font(.title3)
             }
             .padding(32)
             .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 36, style: .continuous))

@@ -299,27 +299,7 @@ struct FinishedView: View {
             }
             VStack(spacing: 24) {
                 Spacer()
-                if palette.isFooty {
-                    FootyGoal(size: 240)
-                } else {
-                    ZStack {
-                        ForEach(0..<5, id: \.self) { i in
-                            Image(systemName: "star.fill")
-                                .font(.system(size: 34))
-                                .foregroundStyle(palette.highlight)
-                                .offset(y: pop ? -110 : 0)
-                                .rotationEffect(.degrees(Double(i) * 72))
-                                .opacity(pop ? 1 : 0)
-                        }
-                        Image(systemName: "star.fill")
-                            .font(.system(size: 130))
-                            .foregroundStyle(palette.highlight)
-                            .shadow(color: palette.highlight.opacity(0.5), radius: 16)
-                            .scaleEffect(pop ? 1 : 0.2)
-                            .rotationEffect(.degrees(pop ? 0 : -90))
-                    }
-                    .frame(height: 280)
-                }
+                CelebrationArt(size: 240)
                 Text("You finished \(title).")
                     .font(.largeTitle.bold())
                     .multilineTextAlignment(.center)

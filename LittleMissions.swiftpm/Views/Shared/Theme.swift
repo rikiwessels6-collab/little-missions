@@ -21,6 +21,7 @@ struct Palette {
     var celebration: CelebrationStyle
     var cheers: [String] = []
     var badgePhotoID: String? = nil
+    var sport: Sport = .afl
 
     /// One of the parent's team cheers, or nil if none are set.
     var randomCheer: String? { cheers.randomElement() }
@@ -149,6 +150,7 @@ struct BigButtonStyle: ButtonStyle {
     var color: Color? = nil
     var height: CGFloat = 76
     @Environment(\.palette) private var palette
+    @Environment(\.effects) private var effects
 
     func makeBody(configuration: Configuration) -> some View {
         let color = self.color ?? palette.primary
@@ -160,15 +162,24 @@ struct BigButtonStyle: ButtonStyle {
             .shadow(color: color.opacity(0.35), radius: configuration.isPressed ? 2 : 8, y: configuration.isPressed ? 1 : 5)
             .scaleEffect(configuration.isPressed ? 0.95 : 1)
             .animation(.spring(response: 0.25, dampingFraction: 0.55), value: configuration.isPressed)
+            .sensoryFeedback(trigger: configuration.isPressed) { _, pressed in
+                pressed && effects.hapticsOn ? .impact(weight: .light) : nil
+            }
     }
 }
 
 /// Makes any card feel squishy when pressed.
 struct SquishyButtonStyle: ButtonStyle {
+    @Environment(\.effects) private var effects
+
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .scaleEffect(configuration.isPressed ? 0.96 : 1)
-            .animation(.spring(response: 0.25, dampingFraction: 0.55), value: configuration.isPressed)
+            .scaleEffect(configuration.isPressed ? 0.94 : 1)
+            .brightness(configuration.isPressed ? -0.03 : 0)
+            .animation(.spring(response: 0.25, dampingFraction: 0.5), value: configuration.isPressed)
+            .sensoryFeedback(trigger: configuration.isPressed) { _, pressed in
+                pressed && effects.hapticsOn ? .impact(weight: .light) : nil
+            }
     }
 }
 

@@ -49,6 +49,8 @@ enum SyncMerge {
         settings.badgePhotoID = local.settings.badgePhotoID
         settings.colorTheme = local.settings.colorTheme
         settings.celebrationStyle = local.settings.celebrationStyle
+        settings.seenLevelStars = local.settings.seenLevelStars
+        settings.sport = local.settings.sport
         result.settings = settings
 
         result.lastEdit = max(local.lastEdit, remote.lastEdit)

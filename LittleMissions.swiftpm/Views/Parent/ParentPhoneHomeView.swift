@@ -8,7 +8,8 @@ struct ParentPhoneHomeView: View {
 
     private var palette: Palette {
         Palette(theme: store.settings.colorTheme, celebration: store.settings.celebrationStyle,
-                cheers: store.settings.teamCheers, badgePhotoID: store.settings.badgePhotoID)
+                cheers: store.settings.teamCheers, badgePhotoID: store.settings.badgePhotoID,
+                sport: store.settings.sport)
     }
 
     var body: some View {

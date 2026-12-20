@@ -233,17 +233,8 @@ struct FootyGoal: View {
 
     var body: some View {
         ZStack {
-            // Two uprights and a crossbar.
-            HStack(spacing: size * 0.38) {
-                RoundedRectangle(cornerRadius: 4).fill(palette.highlight)
-                    .frame(width: 10, height: size * 0.9)
-                RoundedRectangle(cornerRadius: 4).fill(palette.highlight)
-                    .frame(width: 10, height: size * 0.9)
-            }
-            RoundedRectangle(cornerRadius: 4).fill(palette.highlight)
-                .frame(width: size * 0.38 + 20, height: 10)
-                .offset(y: size * 0.12)
-            Text("🏉")
+            GoalPosts(sport: palette.sport, size: size)
+            Text(palette.sport.ball)
                 .font(.system(size: size * 0.2))
                 .modifier(KickArc(progress: kick, width: size, height: size))
 
@@ -325,13 +316,13 @@ struct FootyTry: View {
                 Rectangle()
                     .fill(palette.highlight)
                     .frame(width: size * 1.4, height: 6)
-                Text("🏉")
+                Text(palette.sport.ball)
                     .font(.system(size: size * 0.45))
                     .rotationEffect(.degrees(dive ? 90 : 20))
                     .offset(x: dive ? 0 : -size * 0.6, y: dive ? -4 : -size * 0.45)
             }
             .frame(height: size * 0.8)
-            Text("TRY!")
+            Text(palette.sport == .soccer ? "GOAL!" : "TRY!")
                 .font(.system(size: size * 0.28, weight: .black, design: .rounded))
                 .foregroundStyle(palette.primary)
                 .scaleEffect(dive ? 1 : 0.2)
@@ -348,5 +339,229 @@ struct FootyTry: View {
             withAnimation(.spring(response: 0.55, dampingFraction: 0.6)) { dive = true }
         }
         .accessibilityLabel("Try")
+    }
+}
+
+// MARK: - More celebrations, unlocked on the season ladder
+
+/// Picks the celebration the child chose.
+struct CelebrationArt: View {
+    var size: CGFloat = 240
+    @Environment(\.palette) private var palette
+
+    var body: some View {
+        switch palette.celebration {
+        case .stars: StarBurstArt(size: size)
+        case .footy: FootyGoal(size: size)
+        case .fireworks: FireworksArt(size: size)
+        case .trophy: TrophyLift(size: size)
+        case .rocket: RocketLaunch(size: size)
+        }
+    }
+}
+
+/// A big star that spins in, with small stars spreading out.
+struct StarBurstArt: View {
+    var size: CGFloat = 240
+    @Environment(\.effects) private var effects
+    @Environment(\.palette) private var palette
+    @State private var pop = false
+
+    var body: some View {
+        ZStack {
+            ForEach(0..<5, id: \.self) { i in
+                Image(systemName: "star.fill")
+                    .font(.system(size: size * 0.14))
+                    .foregroundStyle(palette.highlight)
+                    .offset(y: pop ? -size * 0.46 : 0)
+                    .rotationEffect(.degrees(Double(i) * 72))
+                    .opacity(pop ? 1 : 0)
+            }
+            Image(systemName: "star.fill")
+                .font(.system(size: size * 0.54))
+                .foregroundStyle(palette.highlight)
+                .shadow(color: palette.highlight.opacity(0.5), radius: 16)
+                .scaleEffect(pop ? 1 : 0.2)
+                .rotationEffect(.degrees(pop ? 0 : -90))
+        }
+        .frame(width: size, height: size * 1.15)
+        .onAppear {
+            guard effects.animates else { pop = true; return }
+            withAnimation(.spring(response: 0.6, dampingFraction: 0.5)) { pop = true }
+        }
+    }
+}
+
+/// Soft fireworks: dots spread out slowly and fade. No flashing.
+struct FireworksArt: View {
+    var size: CGFloat = 240
+    @Environment(\.effects) private var effects
+    @Environment(\.palette) private var palette
+    @State private var start = Date()
+
+    private struct Burst { let x: Double; let y: Double; let delay: Double; let color: Color }
+    @State private var bursts: [Burst] = []
+
+    var body: some View {
+        TimelineView(.animation(paused: !effects.animates)) { timeline in
+            Canvas { context, canvasSize in
+                let t = effects.animates ? timeline.date.timeIntervalSince(start) : 1.0
+                for burst in bursts {
+                    let local = t - burst.delay
+                    guard local > 0, local < 1.8 else { continue }
+                    let progress = local / 1.8
+                    let radius = (1 - pow(1 - progress, 3)) * canvasSize.width * 0.28
+                    var c = context
+                    c.opacity = progress < 0.6 ? 1 : max(0, 1 - (progress - 0.6) / 0.4)
+                    let centre = CGPoint(x: burst.x * canvasSize.width, y: burst.y * canvasSize.height)
+                    for k in 0..<14 {
+                        let angle = Double(k) / 14 * 2 * .pi
+                        let p = CGPoint(x: centre.x + cos(angle) * radius,
+                                        y: centre.y + sin(angle) * radius + progress * 12)
+                        c.fill(Path(ellipseIn: CGRect(x: p.x - 4, y: p.y - 4, width: 8, height: 8)),
+                               with: .color(burst.color))
+                    }
+                }
+            }
+        }
+        .frame(width: size, height: size * 1.15)
+        .overlay(Text("🎆").font(.system(size: size * 0.3)))
+        .onAppear {
+            start = Date()
+            bursts = (0..<5).map { i in
+                Burst(x: Double.random(in: 0.25...0.75), y: Double.random(in: 0.2...0.6),
+                      delay: Double(i) * 0.35, color: palette.confetti[i % palette.confetti.count])
+            }
+        }
+        .accessibilityLabel("Fireworks")
+    }
+}
+
+/// A trophy rises up and gives a little shake.
+struct TrophyLift: View {
+    var size: CGFloat = 240
+    @Environment(\.effects) private var effects
+    @Environment(\.palette) private var palette
+    @State private var up = false
+    @State private var shake = false
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Image(systemName: "trophy.fill")
+                .font(.system(size: size * 0.5))
+                .foregroundStyle(palette.highlight)
+                .shadow(color: palette.highlight.opacity(0.5), radius: 14)
+                .rotationEffect(.degrees(shake ? 8 : -8))
+                .offset(y: up ? 0 : size * 0.4)
+                .opacity(up ? 1 : 0)
+            HStack(spacing: size * 0.18) {
+                Text("🙌").font(.system(size: size * 0.18))
+                Text("🙌").font(.system(size: size * 0.18))
+            }
+            .offset(y: up ? -size * 0.02 : size * 0.2)
+        }
+        .frame(width: size, height: size * 1.15)
+        .onAppear {
+            guard effects.animates else { up = true; return }
+            withAnimation(.spring(response: 0.7, dampingFraction: 0.6)) { up = true }
+            withAnimation(.easeInOut(duration: 0.25).repeatCount(5, autoreverses: true).delay(0.6)) { shake = true }
+        }
+        .accessibilityLabel("Trophy")
+    }
+}
+
+/// A rocket takes off, leaving soft puffs of smoke.
+struct RocketLaunch: View {
+    var size: CGFloat = 240
+    @Environment(\.effects) private var effects
+    @State private var launched = false
+
+    var body: some View {
+        ZStack(alignment: .bottom) {
+            ForEach(0..<6, id: \.self) { i in
+                Circle()
+                    .fill(Color.gray.opacity(0.25))
+                    .frame(width: size * 0.16, height: size * 0.16)
+                    .offset(x: CGFloat(i - 3) * size * 0.06,
+                            y: launched ? -CGFloat(i) * size * 0.1 : 0)
+                    .scaleEffect(launched ? 1.4 : 0.3)
+                    .opacity(launched ? 0 : 0.9)
+            }
+            Text("🚀")
+                .font(.system(size: size * 0.4))
+                .rotationEffect(.degrees(-45))
+                .offset(y: launched ? -size * 0.75 : 0)
+        }
+        .frame(width: size, height: size * 1.15, alignment: .bottom)
+        .onAppear {
+            guard effects.animates else { launched = true; return }
+            withAnimation(.easeIn(duration: 1.3).delay(0.2)) { launched = true }
+        }
+        .accessibilityLabel("Rocket launch")
+    }
+}
+
+/// Original, simple goal shapes for each sport.
+struct GoalPosts: View {
+    let sport: Sport
+    var size: CGFloat = 240
+    @Environment(\.palette) private var palette
+
+    var body: some View {
+        switch sport {
+        case .afl:
+            // Two tall goal posts with a shorter post on each side.
+            HStack(alignment: .bottom, spacing: size * 0.12) {
+                post(height: size * 0.6)
+                post(height: size * 0.9)
+                post(height: size * 0.9)
+                post(height: size * 0.6)
+            }
+            .offset(y: size * 0.05)
+        case .league:
+            // H-shaped posts with a crossbar.
+            ZStack {
+                HStack(spacing: size * 0.38) {
+                    post(height: size * 0.9)
+                    post(height: size * 0.9)
+                }
+                RoundedRectangle(cornerRadius: 4).fill(palette.highlight)
+                    .frame(width: size * 0.38 + 20, height: 10)
+                    .offset(y: size * 0.12)
+            }
+        case .soccer:
+            // A goal frame with a net.
+            ZStack {
+                NetPattern()
+                    .stroke(Color.secondary.opacity(0.4), lineWidth: 1.5)
+                    .frame(width: size * 0.8, height: size * 0.42)
+                Rectangle()
+                    .stroke(Color.white, lineWidth: 10)
+                    .frame(width: size * 0.8, height: size * 0.42)
+                    .shadow(color: .black.opacity(0.2), radius: 2)
+            }
+            .offset(y: size * 0.02)
+        }
+    }
+
+    private func post(height: CGFloat) -> some View {
+        RoundedRectangle(cornerRadius: 4).fill(palette.highlight)
+            .frame(width: 10, height: height)
+    }
+}
+
+struct NetPattern: Shape {
+    func path(in rect: CGRect) -> Path {
+        var p = Path()
+        let step = rect.width / 12
+        var x = rect.minX
+        while x <= rect.maxX {
+            p.move(to: CGPoint(x: x, y: rect.minY)); p.addLine(to: CGPoint(x: x, y: rect.maxY)); x += step
+        }
+        var y = rect.minY
+        while y <= rect.maxY {
+            p.move(to: CGPoint(x: rect.minX, y: y)); p.addLine(to: CGPoint(x: rect.maxX, y: y)); y += step
+        }
+        return p
     }
 }

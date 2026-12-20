@@ -107,14 +107,19 @@ final class MissionStore: ObservableObject {
         items(for: dateKey).filter { $0.isChange }
     }
 
-    /// The first thing on today's plan that is not done yet.
+    /// What to show as "Now": the latest unfinished thing whose time has come,
+    /// or else the next unfinished thing. Earlier unfinished things are skipped
+    /// quietly, so the board never dwells on what was missed.
     func nowItem(for dateKey: String) -> PlanItem? {
-        items(for: dateKey).first { !$0.isDone }
+        let open = items(for: dateKey).filter { !$0.isDone }
+        guard dateKey == DateKey.today else { return open.first }
+        let minute = TimeFormat.minuteOfDay(from: Date())
+        return open.last { $0.minuteOfDay <= minute } ?? open.first
     }
 
     func thenItem(for dateKey: String) -> PlanItem? {
-        let open = items(for: dateKey).filter { !$0.isDone }
-        return open.count > 1 ? open[1] : nil
+        guard let now = nowItem(for: dateKey) else { return nil }
+        return items(for: dateKey).first { !$0.isDone && $0.minuteOfDay > now.minuteOfDay && $0.id != now.id }
     }
 
     func setDone(_ done: Bool, itemID: UUID, dateKey: String) {
@@ -333,6 +338,22 @@ final class MissionStore: ObservableObject {
     // MARK: Stars
 
     var starTotal: Int { data.starEvents.reduce(0) { $0 + $1.amount } }
+
+    /// All stars ever earned (swapping stars for rewards does not move you down the ladder).
+    var starsEarned: Int { data.starEvents.filter { $0.amount > 0 }.reduce(0) { $0 + $1.amount } }
+
+    /// A ladder step reached but not celebrated yet on this device.
+    var unseenLevel: SeasonLevel? {
+        let level = Season.level(for: starsEarned)
+        return level.stars > data.settings.seenLevelStars ? level : nil
+    }
+
+    func markLevelSeen() {
+        var s = data.settings
+        s.seenLevelStars = Season.level(for: starsEarned).stars
+        data.settings = s
+        scheduleSave()
+    }
 
     var recentStars: [StarEvent] {
         Array(data.starEvents.sorted { $0.date > $1.date }.prefix(30))

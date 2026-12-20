@@ -262,14 +262,90 @@ enum ColorTheme: String, Codable, CaseIterable, Identifiable {
 enum CelebrationStyle: String, Codable, CaseIterable, Identifiable {
     case stars
     case footy
+    case fireworks
+    case trophy
+    case rocket
 
     var id: String { rawValue }
 
     var label: String {
         switch self {
         case .stars: return "Stars"
-        case .footy: return "Footy"
+        case .footy: return "Footy goal"
+        case .fireworks: return "Fireworks"
+        case .trophy: return "Trophy lift"
+        case .rocket: return "Rocket launch"
         }
+    }
+
+    var emoji: String {
+        switch self {
+        case .stars: return "⭐️"
+        case .footy: return "🏉"
+        case .fireworks: return "🎆"
+        case .trophy: return "🏆"
+        case .rocket: return "🚀"
+        }
+    }
+}
+
+/// The child's favourite sport, for the buddy, goals and the kicking game.
+enum Sport: String, Codable, CaseIterable, Identifiable {
+    case afl
+    case league
+    case soccer
+
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .afl: return "AFL footy"
+        case .league: return "Rugby league"
+        case .soccer: return "Soccer"
+        }
+    }
+
+    var ball: String {
+        switch self {
+        case .afl, .league: return "🏉"
+        case .soccer: return "⚽️"
+        }
+    }
+}
+
+/// The season ladder: climbing it with effort stars unlocks new celebrations.
+struct SeasonLevel: Identifiable, Hashable {
+    let name: String
+    let icon: String
+    let stars: Int
+    let unlocks: CelebrationStyle?
+
+    var id: String { name }
+}
+
+enum Season {
+    static let levels: [SeasonLevel] = [
+        SeasonLevel(name: "Rookie", icon: "🌱", stars: 0, unlocks: nil),
+        SeasonLevel(name: "Junior", icon: "🥉", stars: 10, unlocks: .fireworks),
+        SeasonLevel(name: "Club player", icon: "🥈", stars: 30, unlocks: .trophy),
+        SeasonLevel(name: "Rep player", icon: "🥇", stars: 60, unlocks: .rocket),
+        SeasonLevel(name: "Star player", icon: "🌟", stars: 100, unlocks: nil),
+        SeasonLevel(name: "Captain", icon: "🎖️", stars: 150, unlocks: nil),
+        SeasonLevel(name: "Legend", icon: "👑", stars: 250, unlocks: nil)
+    ]
+
+    static func level(for earned: Int) -> SeasonLevel {
+        levels.last { earned >= $0.stars } ?? levels[0]
+    }
+
+    static func next(after earned: Int) -> SeasonLevel? {
+        levels.first { $0.stars > earned }
+    }
+
+    /// Stars and footy are open from the start; the rest unlock on the ladder.
+    static func isUnlocked(_ style: CelebrationStyle, earned: Int) -> Bool {
+        guard let level = levels.first(where: { $0.unlocks == style }) else { return true }
+        return earned >= level.stars
     }
 }
 
@@ -290,6 +366,9 @@ struct AppSettings: Codable, Hashable {
     var teamCheers: [String] = []
     /// A picture the parent added from Photos, shown as the team badge.
     var badgePhotoID: String? = nil
+    var sport: Sport = .afl
+    /// The highest ladder step this device has celebrated.
+    var seenLevelStars: Int = 0
 
     init() {}
 
@@ -310,6 +389,8 @@ struct AppSettings: Codable, Hashable {
         celebrationStyle = try c.decodeIfPresent(CelebrationStyle.self, forKey: .celebrationStyle) ?? d.celebrationStyle
         teamCheers = try c.decodeIfPresent([String].self, forKey: .teamCheers) ?? d.teamCheers
         badgePhotoID = try c.decodeIfPresent(String.self, forKey: .badgePhotoID)
+        seenLevelStars = try c.decodeIfPresent(Int.self, forKey: .seenLevelStars) ?? 0
+        sport = try c.decodeIfPresent(Sport.self, forKey: .sport) ?? d.sport
     }
 }
 
