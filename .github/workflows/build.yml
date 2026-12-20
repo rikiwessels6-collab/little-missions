@@ -52,6 +52,11 @@ jobs:
             sleep 6
             xcrun simctl io "$DEVICE" screenshot "../screenshots/$tab.png"
           done
+          # Small copies printed into the log, so they can be checked without downloads.
+          for f in ../screenshots/*.png; do
+            sips -Z 1000 -s format jpeg -s formatOptions 60 "$f" --out "${f%.png}.jpg" > /dev/null
+            echo "SHOT-BEGIN $(basename "$f")"; base64 -i "${f%.png}.jpg" | tr -d '\n'; echo; echo "SHOT-END"
+          done
 
       - uses: actions/upload-artifact@v4
         with:
