@@ -32,3 +32,28 @@ jobs:
           xcodebuild build -scheme "Little Missions" \
             -destination 'generic/platform=iOS Simulator' \
             CODE_SIGNING_ALLOWED=NO 2>&1 | tail -80
+
+      - name: Screenshots on an iPad simulator
+        shell: bash
+        working-directory: LittleMissions.swiftpm
+        run: |
+          DEVICE=$(xcrun simctl list devices available | grep -m1 -E "iPad Pro 13-inch|iPad Pro \(12.9-inch\)" | sed -E 's/^ *(.*) \(([0-9A-F-]{36})\).*/\2/')
+          echo "Device: $DEVICE"
+          xcodebuild build -scheme "Little Missions" -destination "id=$DEVICE" \
+            -derivedDataPath build CODE_SIGNING_ALLOWED=NO > /dev/null
+          APP=$(find build/Build/Products -maxdepth 2 -name "Little Missions.app" | head -1)
+          xcrun simctl boot "$DEVICE"
+          xcrun simctl bootstatus "$DEVICE" -b
+          xcrun simctl install "$DEVICE" "$APP"
+          mkdir -p ../screenshots
+          for tab in jobs today tomorrow; do
+            xcrun simctl terminate "$DEVICE" com.boundarylineapps.littlemissions || true
+            xcrun simctl launch "$DEVICE" com.boundarylineapps.littlemissions -startTab "$tab"
+            sleep 6
+            xcrun simctl io "$DEVICE" screenshot "../screenshots/$tab.png"
+          done
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: screenshots
+          path: screenshots/

@@ -73,6 +73,14 @@ struct HomeView: View {
         .environment(\.palette, palette)
         .tint(palette.primary)
         .animation(.easeInOut(duration: 0.4), value: store.settings.colorTheme)
+        .onAppear {
+            // Lets the automatic screenshot check open a tab: -startTab today
+            let args = ProcessInfo.processInfo.arguments
+            if let i = args.firstIndex(of: "-startTab"), i + 1 < args.count,
+               let tab = Day.allCases.first(where: { "\($0)" == args[i + 1] }) {
+                day = tab
+            }
+        }
         .onReceive(minuteTimer) { _ in
             if todayKey != DateKey.today {
                 todayKey = DateKey.today
