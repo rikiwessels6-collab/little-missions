@@ -72,8 +72,8 @@ struct PlayerAvatarView: View {
                 .offset(x: 8 * u, y: 30 * u)
             // Shorts
             RoundedRectangle(cornerRadius: 4 * u)
-                .fill(look.trim == .white ? look.main.opacity(0.85) : look.trim)
-                .frame(width: 30 * u, height: 12 * u)
+                .fill(look.shortsColor)
+                .frame(width: 28 * u, height: 12 * u)
                 .offset(y: 20 * u)
         }
     }
@@ -86,14 +86,11 @@ struct PlayerAvatarView: View {
 
     private func leg(boot: Color) -> some View {
         VStack(spacing: 0) {
-            Rectangle().fill(look.skinColor).frame(width: 8 * u, height: 8 * u)
-            // Socks in the jersey colours
-            VStack(spacing: 0) {
-                Rectangle().fill(look.main).frame(height: 4 * u)
-                Rectangle().fill(look.trim).frame(height: 2 * u)
-                Rectangle().fill(look.main).frame(height: 4 * u)
-            }
-            .frame(width: 9 * u)
+            Rectangle().fill(look.skinColor).frame(width: 7 * u, height: look.longSocks ? 5 * u : 11 * u)
+            // Long white footy socks, or short socks
+            Rectangle().fill(Color.white)
+                .frame(width: 8 * u, height: look.longSocks ? 13 * u : 5 * u)
+                .overlay(Rectangle().stroke(Color.black.opacity(0.08), lineWidth: 0.5))
             Capsule().fill(boot).frame(width: 13 * u, height: 5 * u)
                 .offset(x: 2 * u)
         }
@@ -102,21 +99,38 @@ struct PlayerAvatarView: View {
 
     private var body_: some View {
         ZStack {
-            RoundedRectangle(cornerRadius: 9 * u, style: .continuous)
-                .fill(look.main)
-                .frame(width: 38 * u, height: 34 * u)
-            // A chevron in the trim colour across the chest.
-            ChevronShape()
-                .fill(look.trim)
-                .frame(width: 38 * u, height: 12 * u)
-                .offset(y: -6 * u)
-            Text("\(look.number)")
-                .font(.system(size: 13 * u, weight: .black, design: .rounded))
-                .foregroundStyle(look.trim == look.main ? .white : look.trim)
-                .shadow(color: .black.opacity(0.25), radius: 0, x: 0.6 * u, y: 0.6 * u)
-                .offset(y: 7 * u)
-            // Collar
-            Capsule().fill(look.trim).frame(width: 14 * u, height: 3 * u).offset(y: -16 * u)
+            if look.outfit == .hoodie {
+                // The hood behind the neck.
+                Capsule().fill(PlayerLook.hoodieBrown.opacity(0.85)).frame(width: 22 * u, height: 8 * u).offset(y: -15 * u)
+            }
+            RoundedRectangle(cornerRadius: 8 * u, style: .continuous)
+                .fill(look.topColor)
+                .frame(width: 34 * u, height: 34 * u)
+            switch look.outfit {
+            case .footy:
+                // A gold chevron and a blue band, no logos.
+                ChevronShape()
+                    .fill(look.trim)
+                    .frame(width: 34 * u, height: 12 * u)
+                    .offset(y: -6 * u)
+                Rectangle().fill(look.accent).frame(width: 34 * u, height: 4 * u).offset(y: 13 * u)
+                Text("\(look.number)")
+                    .font(.system(size: 12 * u, weight: .black, design: .rounded))
+                    .foregroundStyle(look.trim == look.main ? .white : look.trim)
+                    .shadow(color: .black.opacity(0.25), radius: 0, x: 0.6 * u, y: 0.6 * u)
+                    .offset(y: 5 * u)
+                Capsule().fill(look.trim).frame(width: 12 * u, height: 3 * u).offset(y: -16 * u)
+            case .tee:
+                Capsule().fill(PlayerLook.teeGrey.opacity(0.7)).frame(width: 11 * u, height: 3 * u).offset(y: -16 * u)
+            case .hoodie:
+                RoundedRectangle(cornerRadius: 3 * u).fill(Color.black.opacity(0.12))
+                    .frame(width: 18 * u, height: 7 * u).offset(y: 9 * u)
+                HStack(spacing: 4 * u) {
+                    Capsule().fill(Color.white.opacity(0.8)).frame(width: 1.2 * u, height: 7 * u)
+                    Capsule().fill(Color.white.opacity(0.8)).frame(width: 1.2 * u, height: 7 * u)
+                }
+                .offset(y: -10 * u)
+            }
         }
         .offset(y: 2 * u)
     }
@@ -133,16 +147,17 @@ struct PlayerAvatarView: View {
         let left = angles.0
         let right = angles.1
         return ZStack {
-            arm(armband: false).rotationEffect(.degrees(left), anchor: .top).offset(x: -20 * u, y: -1 * u)
-            arm(armband: look.armband).rotationEffect(.degrees(right), anchor: .top).offset(x: 20 * u, y: -1 * u)
+            arm(armband: false).rotationEffect(.degrees(left), anchor: .top).offset(x: -18 * u, y: -1 * u)
+            arm(armband: look.armband).rotationEffect(.degrees(right), anchor: .top).offset(x: 18 * u, y: -1 * u)
         }
     }
 
     private func arm(armband: Bool) -> some View {
         VStack(spacing: 0) {
-            Rectangle().fill(look.main).frame(width: 9 * u, height: 8 * u)
+            Rectangle().fill(look.topColor).frame(width: 8 * u, height: 8 * u)
             ZStack {
-                Rectangle().fill(look.skinColor).frame(width: 7 * u, height: 12 * u)
+                Rectangle().fill(look.longSleeves ? look.sleeveColor : look.skinColor)
+                    .frame(width: look.longSleeves ? 7.5 * u : 6.5 * u, height: 12 * u)
                 if armband {
                     Rectangle().fill(Theme.gold).frame(width: 8 * u, height: 3.5 * u)
                         .overlay(Text("C").font(.system(size: 3 * u, weight: .black)))
@@ -164,6 +179,7 @@ struct PlayerAvatarView: View {
             faceShape.fill(look.skinColor)
                 .frame(width: faceWidth, height: 30 * u)
             if !look.headgear { hairView }
+            if !look.headgear { hatView }
             // Eyes
             HStack(spacing: 8 * u) {
                 eye
@@ -184,11 +200,12 @@ struct PlayerAvatarView: View {
                 }
                 .offset(y: 4 * u)
             }
-            // Smile
+            // A cheeky grin: closed and a little lopsided, opening up to cheer.
             SmileShape(open: pose == .cheer || pose == .dance)
                 .fill(Color(red: 0.55, green: 0.15, blue: 0.15))
-                .frame(width: 10 * u, height: pose == .cheer || pose == .dance ? 6 * u : 3.5 * u)
-                .offset(y: 8 * u)
+                .frame(width: 11 * u, height: pose == .cheer || pose == .dance ? 6 * u : 3.5 * u)
+                .rotationEffect(.degrees(pose == .cheer || pose == .dance ? 0 : -7))
+                .offset(x: 0.8 * u, y: 8 * u)
             if look.headgear { headgearView }
         }
         .offset(y: -32 * u)
@@ -230,8 +247,38 @@ struct PlayerAvatarView: View {
     }
 
     @ViewBuilder
+    private var hatView: some View {
+        switch look.hat {
+        case .none:
+            EmptyView()
+        case .cap:
+            ZStack {
+                HalfCapShape().fill(PlayerLook.navy).frame(width: faceWidth + 3 * u, height: 15 * u).offset(y: -11 * u)
+                Capsule().fill(PlayerLook.navy.opacity(0.9)).frame(width: 20 * u, height: 3.5 * u).offset(x: 5 * u, y: -4 * u)
+                Circle().fill(PlayerLook.navy).frame(width: 2.5 * u).offset(y: -18.5 * u)
+            }
+        case .beanie:
+            ZStack {
+                HalfCapShape().fill(PlayerLook.beanieBlue).frame(width: faceWidth + 3 * u, height: 17 * u).offset(y: -12 * u)
+                RoundedRectangle(cornerRadius: 2 * u).fill(PlayerLook.beanieBlue.opacity(0.8))
+                    .overlay(RoundedRectangle(cornerRadius: 2 * u).stroke(Color.white.opacity(0.4), lineWidth: 0.6 * u))
+                    .frame(width: faceWidth + 4 * u, height: 5 * u).offset(y: -5.5 * u)
+            }
+        }
+    }
+
+    @ViewBuilder
     private var hairView: some View {
         switch look.hairStyle {
+        case .tousled:
+            ZStack {
+                // Short sides, a longer messy top and a little fringe.
+                HalfCapShape().fill(look.hair).frame(width: faceWidth + 2 * u, height: 13 * u).offset(y: -10 * u)
+                if look.hat == .none {
+                    SpikesShape(count: 7).fill(look.hair).frame(width: faceWidth - 2 * u, height: 12 * u).offset(y: -15 * u)
+                }
+                FringeShape().fill(look.hair).frame(width: 16 * u, height: 6 * u).offset(x: -2 * u, y: -6 * u)
+            }
         case .short:
             HalfCapShape().fill(look.hair).frame(width: faceWidth + 2 * u, height: 14 * u).offset(y: -10 * u)
         case .buzz:
@@ -308,6 +355,19 @@ struct SpikesShape: Shape {
             p.addLine(to: CGPoint(x: rect.minX + step * CGFloat(i + 1), y: rect.maxY * 0.75))
         }
         p.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY))
+        p.closeSubpath()
+        return p
+    }
+}
+
+/// A short fringe that sweeps across the forehead.
+struct FringeShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        var p = Path()
+        p.move(to: CGPoint(x: rect.minX, y: rect.minY))
+        p.addLine(to: CGPoint(x: rect.maxX, y: rect.minY))
+        p.addQuadCurve(to: CGPoint(x: rect.minX + rect.width * 0.2, y: rect.maxY),
+                       control: CGPoint(x: rect.midX, y: rect.maxY * 0.4))
         p.closeSubpath()
         return p
     }

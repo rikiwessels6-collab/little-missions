@@ -4,10 +4,11 @@ import SwiftUI
 /// Drawn in the app from these choices. No photos are used.
 struct PlayerLook: Codable, Hashable {
     enum HairStyle: String, Codable, CaseIterable, Identifiable {
-        case short, spiky, curly, long, buzz, mohawk
+        case tousled, short, spiky, curly, long, buzz, mohawk
         var id: String { rawValue }
         var label: String {
             switch self {
+            case .tousled: return "Messy top"
             case .short: return "Short"
             case .spiky: return "Spiky"
             case .curly: return "Curly"
@@ -24,15 +25,44 @@ struct PlayerLook: Codable, Hashable {
         var label: String { rawValue.capitalized }
     }
 
-    var skin = 2
-    var hairColor = 1
-    var hairStyle: HairStyle = .short
-    var eyeColor = 0
-    var freckles = false
+    enum Outfit: String, Codable, CaseIterable, Identifiable {
+        case footy, tee, hoodie
+        var id: String { rawValue }
+        var label: String {
+            switch self {
+            case .footy: return "Footy jumper"
+            case .tee: return "Grey T-shirt"
+            case .hoodie: return "Brown hoodie"
+            }
+        }
+    }
+
+    enum Hat: String, Codable, CaseIterable, Identifiable {
+        case none, cap, beanie
+        var id: String { rawValue }
+        var label: String {
+            switch self {
+            case .none: return "No hat"
+            case .cap: return "Navy cap"
+            case .beanie: return "Blue beanie"
+            }
+        }
+    }
+
+    // Starts as a fair-skinned kid with messy brown hair, blue-grey eyes,
+    // freckles and a cheeky grin, in a maroon, blue and gold jumper.
+    var skin = 0
+    var hairColor = 2
+    var hairStyle: HairStyle = .tousled
+    var eyeColor = 1
+    var freckles = true
     var glasses = false
-    var face: FaceShape = .round
+    var face: FaceShape = .oval
+    var outfit: Outfit = .footy
+    var hat: Hat = .cap
     var jerseyMain = 0
     var jerseyTrim = 1
+    var jerseyAccent = 2
     var number = 7
     var backName = ""
     /// Gear, worn only once it is unlocked on the season ladder.
@@ -53,6 +83,9 @@ struct PlayerLook: Codable, Hashable {
         freckles = try c.decodeIfPresent(Bool.self, forKey: .freckles) ?? false
         glasses = try c.decodeIfPresent(Bool.self, forKey: .glasses) ?? false
         face = try c.decodeIfPresent(FaceShape.self, forKey: .face) ?? d.face
+        outfit = try c.decodeIfPresent(Outfit.self, forKey: .outfit) ?? d.outfit
+        hat = try c.decodeIfPresent(Hat.self, forKey: .hat) ?? d.hat
+        jerseyAccent = try c.decodeIfPresent(Int.self, forKey: .jerseyAccent) ?? d.jerseyAccent
         jerseyMain = try c.decodeIfPresent(Int.self, forKey: .jerseyMain) ?? d.jerseyMain
         jerseyTrim = try c.decodeIfPresent(Int.self, forKey: .jerseyTrim) ?? d.jerseyTrim
         number = try c.decodeIfPresent(Int.self, forKey: .number) ?? d.number
@@ -72,11 +105,12 @@ struct PlayerLook: Codable, Hashable {
     ]
     static let hairColors: [Color] = [
         Color(red: 0.1, green: 0.08, blue: 0.07), Color(red: 0.35, green: 0.22, blue: 0.12),
-        Color(red: 0.6, green: 0.4, blue: 0.2), Color(red: 0.93, green: 0.78, blue: 0.45),
+        Color(red: 0.56, green: 0.39, blue: 0.24), Color(red: 0.93, green: 0.78, blue: 0.45),
         Color(red: 0.75, green: 0.32, blue: 0.12), Color(red: 0.6, green: 0.6, blue: 0.62)
     ]
     static let eyeColors: [Color] = [
-        Color(red: 0.35, green: 0.22, blue: 0.12), Color(red: 0.2, green: 0.45, blue: 0.75),
+        Color(red: 0.35, green: 0.22, blue: 0.12), Color(red: 0.42, green: 0.55, blue: 0.64),
+        Color(red: 0.2, green: 0.45, blue: 0.75),
         Color(red: 0.3, green: 0.55, blue: 0.3), Color(red: 0.45, green: 0.45, blue: 0.4)
     ]
     static let jerseyColors: [Color] = [
@@ -90,6 +124,32 @@ struct PlayerLook: Codable, Hashable {
     var eyes: Color { Self.eyeColors[safe: eyeColor] }
     var main: Color { Self.jerseyColors[safe: jerseyMain] }
     var trim: Color { Self.jerseyColors[safe: jerseyTrim] }
+    var accent: Color { Self.jerseyColors[safe: jerseyAccent] }
+
+    static let navy = Color(red: 0.08, green: 0.14, blue: 0.32)
+    static let hoodieBrown = Color(red: 0.45, green: 0.3, blue: 0.2)
+    static let teeGrey = Color(red: 0.62, green: 0.63, blue: 0.65)
+    static let tan = Color(red: 0.8, green: 0.68, blue: 0.5)
+    static let beanieBlue = Color(red: 0.6, green: 0.78, blue: 0.92)
+
+    /// Top colour, sleeve colour, shorts colour and sock colour for the outfit.
+    var topColor: Color {
+        switch outfit {
+        case .footy: return main
+        case .tee: return Self.teeGrey
+        case .hoodie: return Self.hoodieBrown
+        }
+    }
+    var sleeveColor: Color {
+        switch outfit {
+        case .footy: return Self.navy      // a navy long-sleeve under the jumper
+        case .tee: return Self.teeGrey
+        case .hoodie: return Self.hoodieBrown
+        }
+    }
+    var longSleeves: Bool { outfit != .tee }
+    var shortsColor: Color { outfit == .tee ? Self.tan : .black }
+    var longSocks: Bool { outfit == .footy }
 
     // MARK: Gear unlocked on the ladder
 

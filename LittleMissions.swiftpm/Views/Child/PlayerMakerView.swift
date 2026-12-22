@@ -39,11 +39,17 @@ struct PlayerMakerView: View {
                         .toggleStyle(.button)
                         .font(.headline)
                     }
-                    group("Jersey") {
+                    group("Clothes") {
+                        chips(PlayerLook.Outfit.allCases, label: \.label, selection: $look.outfit)
+                        chips(PlayerLook.Hat.allCases, label: \.label, selection: $look.hat)
+                    }
+                    group("Footy jumper") {
                         Text("Main colour").font(.subheadline).foregroundStyle(.secondary)
                         swatches(PlayerLook.jerseyColors, selection: $look.jerseyMain)
-                        Text("Stripe colour").font(.subheadline).foregroundStyle(.secondary)
+                        Text("Chevron colour").font(.subheadline).foregroundStyle(.secondary)
                         swatches(PlayerLook.jerseyColors, selection: $look.jerseyTrim)
+                        Text("Band colour").font(.subheadline).foregroundStyle(.secondary)
+                        swatches(PlayerLook.jerseyColors, selection: $look.jerseyAccent)
                         Stepper("Number \(look.number)", value: $look.number, in: 1...99)
                             .font(.headline)
                         TextField("Name on the back", text: Binding(
