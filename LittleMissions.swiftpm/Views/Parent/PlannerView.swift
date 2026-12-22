@@ -360,6 +360,12 @@ struct EventEditor: View {
                             set: { event.minuteOfDay = TimeFormat.minuteOfDay(from: $0) }
                         ), displayedComponents: .hourAndMinute)
                     }
+                    if store.extras.kitLists {
+                        Picker("Packing list", selection: $event.kitListID) {
+                            Text("None").tag(UUID?.none)
+                            ForEach(store.kitLists) { Text("\($0.icon) \($0.name)").tag(UUID?.some($0.id)) }
+                        }
+                    }
                 }
             }
             .navigationTitle(event.title.isEmpty ? "New event" : event.title)

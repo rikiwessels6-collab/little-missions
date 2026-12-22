@@ -34,6 +34,18 @@ enum SyncMerge {
             result.days[key] = plan
         }
 
+        // Packing ticks and photo proofs: combine.
+        for (key, items) in other.kitPacked {
+            let mine = result.kitPacked[key] ?? []
+            result.kitPacked[key] = mine + items.filter { !mine.contains($0) }
+        }
+        for (key, proofs) in other.tileProofs {
+            result.tileProofs[key, default: [:]].merge(proofs) { mine, _ in mine }
+        }
+        let paidIDs = Set(result.moneyPaid.map(\.id))
+        result.moneyPaid += other.moneyPaid.filter { !paidIDs.contains($0.id) }
+        if result.moneyStart == nil { result.moneyStart = other.moneyStart }
+
         // Stars: combine by id.
         let starIDs = Set(result.starEvents.map(\.id))
         result.starEvents += other.starEvents.filter { !starIDs.contains($0.id) }

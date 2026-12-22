@@ -129,6 +129,8 @@ struct PlannerEvent: Identifiable, Codable, Hashable {
     /// Minutes after midnight, if it has a time.
     var minuteOfDay: Int? = nil
     var part: DayPart = .afterSchool
+    /// A packing list that goes with this event, like training kit.
+    var kitListID: UUID? = nil
 
     var timeText: String? { minuteOfDay.map { TimeFormat.text(for: $0) } }
 
@@ -191,6 +193,8 @@ struct RoutineTile: Identifiable, Codable, Hashable {
     var timerMinutes: Int? = nil
     /// A one-off tile made from a planner event (not saved as a tile).
     var isOneOff: Bool = false
+    /// The child takes a photo to show it's done (photo proof).
+    var needsPhoto: Bool = false
 
     func shows(on date: Date) -> Bool {
         guard schoolDaysOnly else { return true }
@@ -212,6 +216,7 @@ extension RoutineTile {
         board = try c.decodeIfPresent(TileBoard.self, forKey: .board) ?? .school
         timerMinutes = try c.decodeIfPresent(Int.self, forKey: .timerMinutes)
         isOneOff = try c.decodeIfPresent(Bool.self, forKey: .isOneOff) ?? false
+        needsPhoto = try c.decodeIfPresent(Bool.self, forKey: .needsPhoto) ?? false
     }
 }
 
@@ -832,6 +837,10 @@ struct AppSettings: Codable, Hashable {
     var rewardApproval: Bool = false
     /// Weekend board on Saturday and Sunday by itself (planner holidays always win).
     var autoBoards: Bool = true
+    /// Extra features that can be switched on and off.
+    var extras = ExtraFeatures()
+    /// Pocket money: cents for each star earned.
+    var centsPerStar: Int = 10
 
     func wakeMinute(for board: TileBoard) -> Int {
         wakeMinutes[board.rawValue] ?? board.defaultWakeMinute
@@ -872,6 +881,8 @@ struct AppSettings: Codable, Hashable {
         faceIDLock = try c.decodeIfPresent(Bool.self, forKey: .faceIDLock) ?? false
         rewardApproval = try c.decodeIfPresent(Bool.self, forKey: .rewardApproval) ?? false
         autoBoards = try c.decodeIfPresent(Bool.self, forKey: .autoBoards) ?? true
+        extras = try c.decodeIfPresent(ExtraFeatures.self, forKey: .extras) ?? ExtraFeatures()
+        centsPerStar = try c.decodeIfPresent(Int.self, forKey: .centsPerStar) ?? d.centsPerStar
     }
 }
 
@@ -903,6 +914,16 @@ struct AppData: Codable, Equatable {
     var unlockedFacts: [Int] = []
     /// When anything was last changed on this device. Used when syncing.
     var lastEdit: Date = .distantPast
+    /// Packing lists for training days, swimming days and so on.
+    var kitLists: [KitList] = KitList.starters
+    /// Items packed on each date, keyed "yyyy-MM-dd", as "listID:index".
+    var kitPacked: [String: [String]] = [:]
+    /// Photo proof: date key, then tile id, to the photo's id.
+    var tileProofs: [String: [String: String]] = [:]
+    /// Pocket money paid out.
+    var moneyPaid: [MoneyPayment] = []
+    /// Stars count towards pocket money from this date.
+    var moneyStart: Date? = nil
 
     init() {}
 
@@ -925,6 +946,11 @@ struct AppData: Codable, Equatable {
         cheers = try c.decodeIfPresent([CheerNote].self, forKey: .cheers) ?? []
         cheerSenders = try c.decodeIfPresent([String].self, forKey: .cheerSenders) ?? ["Mum", "Dad"]
         unlockedFacts = try c.decodeIfPresent([Int].self, forKey: .unlockedFacts) ?? []
+        kitLists = try c.decodeIfPresent([KitList].self, forKey: .kitLists) ?? KitList.starters
+        kitPacked = try c.decodeIfPresent([String: [String]].self, forKey: .kitPacked) ?? [:]
+        tileProofs = try c.decodeIfPresent([String: [String: String]].self, forKey: .tileProofs) ?? [:]
+        moneyPaid = try c.decodeIfPresent([MoneyPayment].self, forKey: .moneyPaid) ?? []
+        moneyStart = try c.decodeIfPresent(Date.self, forKey: .moneyStart)
     }
 }
 

@@ -120,6 +120,7 @@ struct TileEditorView: View {
                     if tile.board == .school {
                         Toggle("School days only (Monday to Friday)", isOn: $tile.schoolDaysOnly)
                     }
+                    Toggle("Take a photo to finish", isOn: $tile.needsPhoto)
                 }
 
                 Section {

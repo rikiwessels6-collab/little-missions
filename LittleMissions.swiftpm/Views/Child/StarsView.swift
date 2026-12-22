@@ -7,14 +7,30 @@ struct StarsView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.palette) private var palette
     @Environment(\.effects) private var effects
+    @State private var showWeek = false
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 24) {
                     totalCard
+                    if store.extras.weekReview {
+                        Button {
+                            showWeek = true
+                        } label: {
+                            Label("My week", systemImage: "play.rectangle.fill")
+                        }
+                        .buttonStyle(BigButtonStyle(color: palette.primary, height: 64))
+                        .frame(maxWidth: 420)
+                    }
+                    if store.extras.pocketMoney && store.settings.centsPerStar > 0 {
+                        PocketMoneyCard()
+                    }
                     MyPlayerCard()
                     RewardShopView()
+                    if store.extras.trophies {
+                        TrophyCabinetCard()
+                    }
                     SeasonLadderView()
                     BadgesCard()
                     MyFactsView()
@@ -26,6 +42,12 @@ struct StarsView: View {
                 .frame(maxWidth: .infinity)
             }
             .background(Theme.pageBackground)
+            .fullScreenCover(isPresented: $showWeek) {
+                WeekReviewView()
+                    .environmentObject(store)
+                    .environment(\.palette, palette)
+                    .environment(\.effects, effects)
+            }
             .navigationTitle("My stars")
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {

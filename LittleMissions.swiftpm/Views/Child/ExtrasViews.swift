@@ -32,6 +32,11 @@ struct TomorrowPreviewCard: View {
                         .font(.title3.weight(.semibold))
                 }
             }
+            ForEach(store.kitLists(on: key)) { list in
+                Label("Pack your \(list.name.lowercased()) tonight: \(list.items.joined(separator: ", ")).", systemImage: "bag.fill")
+                    .font(.headline)
+                    .foregroundStyle(.orange)
+            }
             if changes.isEmpty {
                 Text("It is a normal \(DateKey.dayName(for: key)).")
                     .font(.title3)

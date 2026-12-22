@@ -114,6 +114,19 @@ struct ParentSettingsView: View {
             }
 
             Section {
+                Toggle("More than one child", isOn: $settings.extras.profiles)
+                Toggle("Pocket money", isOn: $settings.extras.pocketMoney)
+                Toggle("Photo proof", isOn: $settings.extras.photoProof)
+                Toggle("Streaks and trophies", isOn: $settings.extras.trophies)
+                Toggle("Kit checklists", isOn: $settings.extras.kitLists)
+                Toggle("Week in review", isOn: $settings.extras.weekReview)
+            } header: {
+                Text("Extras")
+            } footer: {
+                Text("Switch off anything you don't use. Set them up under More: Children, Pocket money and Kit checklists. Photo proof is a switch on each job.")
+            }
+
+            Section {
                 Toggle("Rewards need my yes", isOn: $settings.rewardApproval)
             } header: {
                 Text("Reward shop")

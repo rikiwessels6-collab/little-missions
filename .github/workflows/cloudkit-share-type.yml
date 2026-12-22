@@ -6,6 +6,9 @@ name: Add iCloud record types
 # Afterwards, deploy Development to Production in the CloudKit Console.
 # Needs the CLOUDKIT_MANAGEMENT_TOKEN and APPLE_TEAM_ID secrets.
 on:
+  push:
+    branches: [claude/project-thread-x9qu9j]
+    paths: [.github/workflows/cloudkit-share-type.yml]
   workflow_dispatch:
 
 env:
@@ -80,6 +83,35 @@ jobs:
                   "___recordID"   REFERENCE,
                   blob            BYTES,
                   date            TIMESTAMP QUERYABLE SORTABLE,
+                  family          STRING QUERYABLE,
+                  GRANT WRITE TO "_creator",
+                  GRANT CREATE TO "_icloud",
+                  GRANT READ TO "_world"
+              );''',
+              'Proof': '''
+              RECORD TYPE Proof (
+                  "___createTime" TIMESTAMP,
+                  "___createdBy"  REFERENCE,
+                  "___etag"       STRING,
+                  "___modTime"    TIMESTAMP,
+                  "___modifiedBy" REFERENCE,
+                  "___recordID"   REFERENCE,
+                  date            TIMESTAMP,
+                  photo           BYTES,
+                  GRANT WRITE TO "_creator",
+                  GRANT CREATE TO "_icloud",
+                  GRANT READ TO "_world"
+              );''',
+              'FamilyProof': '''
+              RECORD TYPE FamilyProof (
+                  "___createTime" TIMESTAMP,
+                  "___createdBy"  REFERENCE,
+                  "___etag"       STRING,
+                  "___modTime"    TIMESTAMP,
+                  "___modifiedBy" REFERENCE,
+                  "___recordID"   REFERENCE,
+                  blob            BYTES,
+                  date            TIMESTAMP,
                   family          STRING QUERYABLE,
                   GRANT WRITE TO "_creator",
                   GRANT CREATE TO "_icloud",

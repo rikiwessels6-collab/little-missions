@@ -44,15 +44,7 @@ struct WorldScene: View {
         ZStack {
             LinearGradient(colors: [Color(red: 0.03, green: 0.03, blue: 0.12), Color(red: 0.15, green: 0.08, blue: 0.3)],
                            startPoint: .top, endPoint: .bottom)
-            Canvas { ctx, size in
-                for i in 0..<90 {
-                    let x = CGFloat((i * 97) % 1000) / 1000 * size.width
-                    let y = CGFloat((i * 53) % 1000) / 1000 * size.height
-                    let twinkle = 0.5 + 0.5 * sin(t * (1 + Double(i % 4) * 0.4) + Double(i))
-                    let r: CGFloat = i % 9 == 0 ? 2.4 : 1.3
-                    ctx.fill(Path(ellipseIn: CGRect(x: x, y: y, width: r, height: r)), with: .color(.white.opacity(0.3 + 0.6 * twinkle)))
-                }
-            }
+            Canvas { ctx, size in Self.drawStars(&ctx, size: size, t: t) }
             // Planets appear as jobs get done
             let planets: [(String, CGFloat, CGFloat, CGFloat)] = [("🪐", 0.18, 0.12, 70), ("🌕", 0.8, 0.08, 56), ("🌍", 0.65, 0.3, 60),
                                                                   ("☄️", 0.3, 0.32, 40), ("🌟", 0.9, 0.24, 34), ("🛸", 0.45, 0.16, 44)]
@@ -85,7 +77,7 @@ struct WorldScene: View {
                     .position(x: w * fx, y: h * 0.42)
                 Circle().fill(Color.white.opacity(0.55))
                     .frame(width: 40, height: 40)
-                    .position(x: w * fx + wave(6) * 6, y: h * 0.24 - CGFloat((t * 8).truncatingRemainder(dividingBy: 30)))
+                    .position(x: w * fx + wave(6) * 6, y: smokeY(h))
             }
             HillsShape().fill(Color(red: 0.3, green: 0.6, blue: 0.25))
                 .frame(width: w, height: h * 0.5).position(x: w / 2, y: h * 0.78)
@@ -103,6 +95,11 @@ struct WorldScene: View {
         }
     }
 
+    private func smokeY(_ h: CGFloat) -> CGFloat {
+        let drift: Double = (t * 8).truncatingRemainder(dividingBy: 30)
+        return h * 0.24 - CGFloat(drift)
+    }
+
     // MARK: Ocean
 
     private func sea(_ w: CGFloat, _ h: CGFloat) -> some View {
@@ -117,14 +114,7 @@ struct WorldScene: View {
                     .position(x: w * (0.15 + CGFloat(i) * 0.25) + wave(8, Double(i)) * 10, y: h * 0.4)
             }
             // Bubbles rising
-            Canvas { ctx, size in
-                for i in 0..<24 {
-                    let x = CGFloat((i * 131) % 100) / 100 * size.width + CGFloat(sin(t + Double(i))) * 6
-                    let y = size.height - CGFloat((t * (20 + Double(i % 5) * 6) + Double(i) * 40).truncatingRemainder(dividingBy: Double(size.height)))
-                    let r: CGFloat = 4 + CGFloat(i % 4) * 2
-                    ctx.stroke(Path(ellipseIn: CGRect(x: x, y: y, width: r, height: r)), with: .color(.white.opacity(0.5)), lineWidth: 1.2)
-                }
-            }
+            Canvas { ctx, size in Self.drawBubbles(&ctx, size: size, t: t) }
             // Sand, weed and treasure
             Rectangle().fill(Color(red: 0.95, green: 0.85, blue: 0.6)).frame(width: w, height: h * 0.14).position(x: w / 2, y: h * 0.93)
             ForEach(0..<6, id: \.self) { i in
@@ -134,15 +124,24 @@ struct WorldScene: View {
             }
             Text(progress >= 1 ? "💰" : "🧰").font(.system(size: 50)).position(x: w * 0.82, y: h * 0.88)
             // Fish join as jobs get done
-            let fish = ["🐠", "🐟", "🐡", "🐢", "🐙", "🐬", "🦀"]
-            ForEach(0..<count(fish.count), id: \.self) { i in
-                let span = Double(w) + 120
-                let x = (t * (18 + Double(i) * 4) + Double(i) * span / 7).truncatingRemainder(dividingBy: span) - 60
-                Text(fish[i]).font(.system(size: 40))
-                    .scaleEffect(x: -1, y: 1)
-                    .position(x: CGFloat(x), y: h * (0.15 + CGFloat(i % 4) * 0.14) + wave(2, Double(i)) * 8)
+            ForEach(0..<count(Self.fish.count), id: \.self) { i in
+                fishView(i, w: w, h: h)
             }
         }
+    }
+
+    private static let fish = ["🐠", "🐟", "🐡", "🐢", "🐙", "🐬", "🦀"]
+
+    private func fishView(_ i: Int, w: CGFloat, h: CGFloat) -> some View {
+        let span: Double = Double(w) + 120
+        let speed: Double = 18 + Double(i) * 4
+        let start: Double = Double(i) * span / 7
+        let x: Double = (t * speed + start).truncatingRemainder(dividingBy: span) - 60
+        let row: CGFloat = 0.15 + CGFloat(i % 4) * 0.14
+        let y: CGFloat = h * row + wave(2, Double(i)) * 8
+        return Text(Self.fish[i]).font(.system(size: 40))
+            .scaleEffect(x: -1, y: 1)
+            .position(x: CGFloat(x), y: y)
     }
 
     // MARK: Unicorns
@@ -170,14 +169,7 @@ struct WorldScene: View {
                 .frame(width: w, height: h * 0.45).position(x: w / 2, y: h * 0.8)
             Text("🦄").font(.system(size: 70))
                 .position(x: w * (0.15 + 0.6 * progress), y: h * 0.7 - abs(wave(0.8)) * 10)
-            Canvas { ctx, size in
-                for i in 0..<30 {
-                    let x = CGFloat((i * 71) % 100) / 100 * size.width
-                    let y = CGFloat((i * 37) % 100) / 100 * size.height * 0.7
-                    let glow = 0.5 + 0.5 * sin(t * 2 + Double(i))
-                    ctx.fill(Path(ellipseIn: CGRect(x: x, y: y, width: 3, height: 3)), with: .color(.white.opacity(glow)))
-                }
-            }
+            Canvas { ctx, size in Self.drawSparkles(&ctx, size: size, t: t) }
         }
     }
 
@@ -190,7 +182,7 @@ struct WorldScene: View {
             // Spotlights sweep; more come on as jobs get done
             ForEach(0..<count(4), id: \.self) { i in
                 SpotlightShape()
-                    .fill(LinearGradient(colors: [[palette.highlight, palette.secondary, .white, palette.primary][i].opacity(0.45), .clear],
+                    .fill(LinearGradient(colors: [spotColour(i).opacity(0.45), Color.clear],
                                          startPoint: .top, endPoint: .bottom))
                     .frame(width: w * 0.4, height: h * 0.85)
                     .rotationEffect(.degrees(Double(wave(4, Double(i) * 0.25)) * 18), anchor: .top)
@@ -214,21 +206,18 @@ struct WorldScene: View {
         }
     }
 
+    private func spotColour(_ i: Int) -> Color {
+        let colours: [Color] = [palette.highlight, palette.secondary, Color.white, palette.primary]
+        return colours[i % colours.count]
+    }
+
     // MARK: Art
 
     private func studio(_ w: CGFloat, _ h: CGFloat) -> some View {
         ZStack {
             Color(red: 0.98, green: 0.95, blue: 0.88)
             // Paint splats on the wall
-            Canvas { ctx, size in
-                let colours: [Color] = [.red, .orange, .yellow, .green, .blue, .purple, .pink]
-                for i in 0..<18 {
-                    let x = CGFloat((i * 89) % 100) / 100 * size.width
-                    let y = CGFloat((i * 47) % 100) / 100 * size.height * 0.8
-                    let r = CGFloat(10 + (i % 5) * 6)
-                    ctx.fill(Path(ellipseIn: CGRect(x: x, y: y, width: r, height: r * 0.8)), with: .color(colours[i % colours.count].opacity(0.18)))
-                }
-            }
+            Canvas { ctx, size in Self.drawSplats(&ctx, size: size) }
             // Frames fill with paintings as jobs get done
             let art = ["🌅", "🌻", "🐱", "🏠", "🌈", "🚀"]
             ForEach(0..<6, id: \.self) { i in
@@ -247,6 +236,51 @@ struct WorldScene: View {
             Text("🖌️").font(.system(size: 44))
                 .rotationEffect(.degrees(Double(wave(2)) * 10))
                 .position(x: w * 0.82, y: h * 0.84)
+        }
+    }
+}
+
+extension WorldScene {
+    static func drawBubbles(_ ctx: inout GraphicsContext, size: CGSize, t: Double) {
+        let height: Double = Double(max(size.height, 1))
+        for i in 0..<24 {
+            let wobble: CGFloat = CGFloat(sin(t + Double(i))) * 6
+            let x: CGFloat = CGFloat((i * 131) % 100) / 100 * size.width + wobble
+            let speed: Double = 20 + Double(i % 5) * 6
+            let rise: Double = (t * speed + Double(i) * 40).truncatingRemainder(dividingBy: height)
+            let y: CGFloat = size.height - CGFloat(rise)
+            let r: CGFloat = 4 + CGFloat(i % 4) * 2
+            ctx.stroke(Path(ellipseIn: CGRect(x: x, y: y, width: r, height: r)), with: .color(.white.opacity(0.5)), lineWidth: 1.2)
+        }
+    }
+
+    static func drawStars(_ ctx: inout GraphicsContext, size: CGSize, t: Double) {
+        for i in 0..<90 {
+            let x: CGFloat = CGFloat((i * 97) % 1000) / 1000 * size.width
+            let y: CGFloat = CGFloat((i * 53) % 1000) / 1000 * size.height
+            let speed: Double = 1 + Double(i % 4) * 0.4
+            let twinkle: Double = 0.5 + 0.5 * sin(t * speed + Double(i))
+            let r: CGFloat = i % 9 == 0 ? 2.4 : 1.3
+            ctx.fill(Path(ellipseIn: CGRect(x: x, y: y, width: r, height: r)), with: .color(.white.opacity(0.3 + 0.6 * twinkle)))
+        }
+    }
+
+    static func drawSparkles(_ ctx: inout GraphicsContext, size: CGSize, t: Double) {
+        for i in 0..<30 {
+            let x: CGFloat = CGFloat((i * 71) % 100) / 100 * size.width
+            let y: CGFloat = CGFloat((i * 37) % 100) / 100 * size.height * 0.7
+            let glow: Double = 0.5 + 0.5 * sin(t * 2 + Double(i))
+            ctx.fill(Path(ellipseIn: CGRect(x: x, y: y, width: 3, height: 3)), with: .color(.white.opacity(glow)))
+        }
+    }
+
+    static func drawSplats(_ ctx: inout GraphicsContext, size: CGSize) {
+        let colours: [Color] = [.red, .orange, .yellow, .green, .blue, .purple, .pink]
+        for i in 0..<18 {
+            let x: CGFloat = CGFloat((i * 89) % 100) / 100 * size.width
+            let y: CGFloat = CGFloat((i * 47) % 100) / 100 * size.height * 0.8
+            let r: CGFloat = CGFloat(10 + (i % 5) * 6)
+            ctx.fill(Path(ellipseIn: CGRect(x: x, y: y, width: r, height: r * 0.8)), with: .color(colours[i % colours.count].opacity(0.18)))
         }
     }
 }

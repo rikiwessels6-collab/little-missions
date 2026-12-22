@@ -70,6 +70,9 @@ targets:
           Little Missions uses photos you pick for job tiles and the team badge.
           They stay on this device.
         ITSAppUsesNonExemptEncryption: false
+        NSCameraUsageDescription: >-
+          Little Missions uses the camera when your child takes a photo to show
+          a job is done. Photos are shared only with your linked family.
         NSFaceIDUsageDescription: >-
           Little Missions can use Face ID so only a grown-up opens parent mode.
         # Family join codes: the QR code opens littlemissions://join/CODE.

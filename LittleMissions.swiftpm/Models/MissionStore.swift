@@ -10,33 +10,152 @@ final class MissionStore: ObservableObject {
     /// Bumps when the child earns a star, so views can celebrate.
     @Published var starPulse: Int = 0
 
-    private let fileURL: URL
+    private var fileURL: URL
     private var pendingSave: Task<Void, Never>?
+
+    /// The children on this device. Each has their own board, player and stars.
+    @Published private(set) var profiles: [ChildProfile] = []
+    /// The child whose board is showing.
+    @Published private(set) var profileID: String = ChildProfile.mainID
+    /// Called after switching child (used by family sync).
+    var onProfileSwitch: (() -> Void)?
 
     /// Called after any change made on this device (used by family sync).
     var onLocalChange: (() -> Void)?
     /// Called when the child ticks something off, with a short description.
     var onTick: ((String) -> Void)?
+    /// Called when the child adds a photo for a job (photo id, job title).
+    var onProof: ((String, String) -> Void)?
 
     init() {
+        let savedProfiles = Self.loadProfileList()
+        let active = UserDefaults.standard.string(forKey: "profiles.active") ?? ChildProfile.mainID
+        let id = savedProfiles.contains(where: { $0.id == active }) ? active : ChildProfile.mainID
+        profileID = id
+        fileURL = Self.fileURL(for: id)
+        data = Self.loadData(for: id) ?? SampleData.makeAppData()
+        profiles = savedProfiles.isEmpty ? [ChildProfile(id: ChildProfile.mainID, name: data.settings.childName)] : savedProfiles
+        ensureUpcomingPlans()
+    }
+
+    // MARK: Children
+
+    private static var folder: URL {
         let folder = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        fileURL = folder.appendingPathComponent("little-missions.json")
+        return folder
+    }
 
-        if let raw = try? Data(contentsOf: fileURL),
-           let decoded = try? JSONDecoder.app.decode(AppData.self, from: raw) {
-            data = Self.applyingLeagueDefault(Self.addingWeekendBoardIfNeeded(Self.addingHolidayBoardIfNeeded(Self.removingRetiredItems(decoded))))
-        } else {
-            data = SampleData.makeAppData()
+    static func fileURL(for profileID: String) -> URL {
+        profileID == ChildProfile.mainID
+            ? folder.appendingPathComponent("little-missions.json")
+            : folder.appendingPathComponent("little-missions-\(profileID).json")
+    }
+
+    static func loadData(for profileID: String) -> AppData? {
+        guard let raw = try? Data(contentsOf: fileURL(for: profileID)),
+              let decoded = try? JSONDecoder.app.decode(AppData.self, from: raw) else { return nil }
+        return applyingLeagueDefault(addingWeekendBoardIfNeeded(addingHolidayBoardIfNeeded(removingRetiredItems(decoded))))
+    }
+
+    private static func loadProfileList() -> [ChildProfile] {
+        guard let raw = UserDefaults.standard.data(forKey: "profiles.list"),
+              let list = try? JSONDecoder().decode([ChildProfile].self, from: raw) else { return [] }
+        return list
+    }
+
+    private func saveProfileList() {
+        if let raw = try? JSONEncoder().encode(profiles) {
+            UserDefaults.standard.set(raw, forKey: "profiles.list")
         }
+        UserDefaults.standard.set(profileID, forKey: "profiles.active")
+    }
+
+    var activeProfile: ChildProfile? { profiles.first { $0.id == profileID } }
+
+    /// Shows another child's board.
+    func switchProfile(to id: String) {
+        guard id != profileID, profiles.contains(where: { $0.id == id }) else { return }
+        saveNow()
+        profileID = id
+        fileURL = Self.fileURL(for: id)
+        data = Self.loadData(for: id) ?? {
+            var fresh = SampleData.makeAppData()
+            fresh.settings.childName = profiles.first { $0.id == id }?.name ?? "Child"
+            return fresh
+        }()
         ensureUpcomingPlans()
+        saveProfileList()
+        saveNow()
+        onProfileSwitch?()
+    }
+
+    /// Adds a child with the starter board. Returns the new id.
+    @discardableResult
+    func addProfile(name: String, icon: String = "🙂") -> String {
+        let id = UUID().uuidString
+        var fresh = SampleData.makeAppData()
+        fresh.settings.childName = name
+        fresh.settings.avatar = nil
+        fresh.lastEdit = Date()
+        if let raw = try? JSONEncoder.app.encode(fresh) {
+            try? raw.write(to: Self.fileURL(for: id), options: [.atomic])
+        }
+        profiles.append(ChildProfile(id: id, name: name, icon: icon))
+        saveProfileList()
+        onLocalChange?()
+        return id
+    }
+
+    func setProfileIcon(_ icon: String, for id: String) {
+        guard let index = profiles.firstIndex(where: { $0.id == id }) else { return }
+        profiles[index].icon = icon
+        saveProfileList()
+    }
+
+    /// Removes a child and their board from this device. The first child stays.
+    func removeProfile(_ id: String) {
+        guard id != ChildProfile.mainID else { return }
+        if id == profileID { switchProfile(to: ChildProfile.mainID) }
+        profiles.removeAll { $0.id == id }
+        try? FileManager.default.removeItem(at: Self.fileURL(for: id))
+        saveProfileList()
+    }
+
+    /// Another child's saved board (for sync). The active child's comes from `data`.
+    func storedData(for id: String) -> AppData? {
+        id == profileID ? data : Self.loadData(for: id)
+    }
+
+    /// A board for a child who isn't showing, merged with a copy from another device.
+    func mergeInactive(_ remote: AppData, for id: String) {
+        guard id != profileID else { return }
+        let merged = Self.loadData(for: id).map { SyncMerge.merge(local: $0, remote: remote) } ?? remote
+        if let raw = try? JSONEncoder.app.encode(merged) {
+            try? raw.write(to: Self.fileURL(for: id), options: [.atomic])
+        }
+        let name = merged.settings.childName
+        if let index = profiles.firstIndex(where: { $0.id == id }) {
+            if profiles[index].name != name { profiles[index].name = name; saveProfileList() }
+        } else {
+            profiles.append(ChildProfile(id: id, name: name))
+            saveProfileList()
+        }
+    }
+
+    /// Keeps the child's name on the profile list in step with settings.
+    private func syncProfileName() {
+        guard let index = profiles.firstIndex(where: { $0.id == profileID }),
+              profiles[index].name != data.settings.childName else { return }
+        profiles[index].name = data.settings.childName
+        saveProfileList()
     }
 
     // MARK: Saving
 
     /// `isEdit` is false for automatic changes (like making today's plan),
     /// so they do not win over a real edit made on another device.
-    private func change(isEdit: Bool = true, _ edit: (inout AppData) -> Void) {
+    func change(isEdit: Bool = true, _ edit: (inout AppData) -> Void) {
         edit(&data)
         if isEdit { data.lastEdit = Date() }
         scheduleSave()
@@ -63,6 +182,7 @@ final class MissionStore: ObservableObject {
     func saveNow() {
         guard let raw = try? JSONEncoder.app.encode(data) else { return }
         try? raw.write(to: fileURL, options: [.atomic])
+        syncProfileName()
     }
 
     /// Drops plan items of kinds the app no longer uses (like the old energy check).

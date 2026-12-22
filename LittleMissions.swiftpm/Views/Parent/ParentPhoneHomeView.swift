@@ -22,6 +22,15 @@ struct ParentPhoneHomeView: View {
                     }
                 }
 
+                if store.profiles.count > 1 {
+                    Section {
+                        Picker("Child", selection: Binding(get: { store.profileID }, set: { store.switchProfile(to: $0) })) {
+                            ForEach(store.profiles) { Text("\($0.icon) \($0.name)").tag($0.id) }
+                        }
+                        .pickerStyle(.segmented)
+                    }
+                }
+
                 Section {
                     HStack(spacing: 16) {
                         Image(systemName: "star.fill").foregroundStyle(palette.highlight)
@@ -58,6 +67,9 @@ struct ParentPhoneHomeView: View {
                                         IconView(icon: tile.icon, size: 24).frame(width: 34)
                                         Text(tile.title).foregroundStyle(.primary)
                                         Spacer()
+                                        if let proof = store.proofPhotoID(for: tile, dateKey: DateKey.today) {
+                                            ProofThumbnail(photoID: proof)
+                                        }
                                         Image(systemName: done ? "checkmark.circle.fill" : "circle")
                                             .foregroundStyle(done ? .green : .secondary)
                                             .font(.title3)

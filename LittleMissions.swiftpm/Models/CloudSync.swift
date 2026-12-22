@@ -62,7 +62,17 @@ final class CloudSync: ObservableObject {
     private var queue: Task<Void, Never>?
 
     private let zoneName = "Family"
-    private let boardRecordName = "board"
+
+    /// Each child's board has its own record. The first child keeps the old name.
+    private func boardRecordName(for profileID: String) -> String {
+        profileID == ChildProfile.mainID ? "board" : "board-\(profileID)"
+    }
+
+    private func profileID(fromBoardRecord name: String) -> String? {
+        if name == "board" { return ChildProfile.mainID }
+        guard name.hasPrefix("board-") else { return nil }
+        return String(name.dropFirst("board-".count))
+    }
     private let defaults = UserDefaults.standard
 
     private init() {
@@ -84,6 +94,8 @@ final class CloudSync: ObservableObject {
         guard Self.isAvailable else { return }
         store.onLocalChange = { [weak self] in self?.schedulePush() }
         store.onTick = { [weak self] title in self?.recordTick(title) }
+        store.onProof = { [weak self] photoID, _ in self?.uploadProof(photoID) }
+        store.onProfileSwitch = { [weak self] in self?.syncNow() }
         if role != .off {
             UIApplication.shared.registerForRemoteNotifications()
             Task { await refreshNotificationPermission() }
@@ -129,9 +141,12 @@ final class CloudSync: ObservableObject {
             let db = self.container.privateCloudDatabase
             _ = try await db.modifyRecordZones(saving: [CKRecordZone(zoneID: zoneID)], deleting: [])
 
-            // Save the board first, then share the whole zone.
-            let board = try self.boardRecord(from: store.data, zoneID: zoneID)
-            try await Self.save([board], in: db)
+            // Save every child's board first, then share the whole zone.
+            let boards = try store.profiles.compactMap { profile -> CKRecord? in
+                guard let data = store.storedData(for: profile.id) else { return nil }
+                return try self.boardRecord(from: data, profileID: profile.id, zoneID: zoneID)
+            }
+            try await Self.save(boards, in: db)
 
             self.setRole(.child)
             self.setMode(.share)
@@ -155,7 +170,7 @@ final class CloudSync: ObservableObject {
         } catch let error as CKError where error.code == .unknownItem || error.code == .zoneNotFound {
             if error.code == .zoneNotFound {
                 _ = try await db.modifyRecordZones(saving: [CKRecordZone(zoneID: zoneID)], deleting: [])
-                let board = try boardRecord(from: store.data, zoneID: zoneID)
+                let board = try boardRecord(from: store.data, profileID: store.profileID, zoneID: zoneID)
                 try await Self.save([board], in: db)
             }
             share = nil
@@ -298,12 +313,20 @@ final class CloudSync: ObservableObject {
             let record = modification.record
             if record.recordType == "Board", let raw = record["json"] as? Data,
                let remote = try? JSONDecoder.app.decode(AppData.self, from: raw) {
+                let owner = profileID(fromBoardRecord: record.recordID.recordName) ?? ChildProfile.mainID
+                if owner != store.profileID {
+                    store.mergeInactive(remote, for: owner)
+                    continue
+                }
                 let merged = replaceLocal
                     ? SyncMerge.merge(local: Self.keepingLocalSettings(store.data, into: remote), remote: remote)
                     : SyncMerge.merge(local: store.data, remote: remote)
                 isApplyingRemote = true
                 store.applySynced(merged)
                 isApplyingRemote = false
+            } else if record.recordType == "Proof", let jpeg = record["photo"] as? Data {
+                let id = String(record.recordID.recordName.dropFirst("proof-".count))
+                if !PhotoStore.exists(id) { PhotoStore.store(jpeg, id: id) }
             } else if record.recordType == "Tick",
                       let title = record["title"] as? String,
                       let date = record["date"] as? Date {
@@ -320,13 +343,13 @@ final class CloudSync: ObservableObject {
 
     private func pushBoard() async throws {
         guard let zoneID, let store else { return }
-        let record = try boardRecord(from: store.data, zoneID: zoneID)
+        let record = try boardRecord(from: store.data, profileID: store.profileID, zoneID: zoneID)
         try await Self.save([record], in: database)
         markSynced()
     }
 
-    private func boardRecord(from data: AppData, zoneID: CKRecordZone.ID) throws -> CKRecord {
-        let record = CKRecord(recordType: "Board", recordID: CKRecord.ID(recordName: boardRecordName, zoneID: zoneID))
+    private func boardRecord(from data: AppData, profileID: String, zoneID: CKRecordZone.ID) throws -> CKRecord {
+        let record = CKRecord(recordType: "Board", recordID: CKRecord.ID(recordName: boardRecordName(for: profileID), zoneID: zoneID))
         record["json"] = try JSONEncoder.app.encode(SyncMerge.shareable(data)) as CKRecordValue
         record["updated"] = Date() as CKRecordValue
         return record
@@ -350,7 +373,7 @@ final class CloudSync: ObservableObject {
         }
         guard role == .child, let zoneID else { return }
         let record = CKRecord(recordType: "Tick", recordID: CKRecord.ID(recordName: UUID().uuidString, zoneID: zoneID))
-        record["title"] = title as CKRecordValue
+        record["title"] = tickText(title) as CKRecordValue
         record["date"] = Date() as CKRecordValue
         let db = container.privateCloudDatabase
         Task {
@@ -368,7 +391,7 @@ final class CloudSync: ObservableObject {
         // Look through the zone without a query, so no extra iCloud set-up is needed.
         guard let changes = try? await container.privateCloudDatabase.recordZoneChanges(inZoneWith: zoneID, since: nil) else { return }
         let old = changes.modificationResultsByID.compactMap { id, result -> CKRecord.ID? in
-            guard case .success(let m) = result, m.record.recordType == "Tick",
+            guard case .success(let m) = result, m.record.recordType == "Tick" || m.record.recordType == "Proof",
                   let date = m.record["date"] as? Date, date < cutoff else { return nil }
             return id
         }
@@ -383,8 +406,11 @@ final class CloudSync: ObservableObject {
         let fresh = ticks.filter { $0.1 > lastSeen }.sorted { $0.1 < $1.1 }
         guard let newest = fresh.last else { return }
         defaults.set(newest.1, forKey: "sync.lastTickSeen")
-        let name = store?.settings.childName ?? "Your child"
-        for tick in fresh.suffix(5) {
+        for raw in fresh.suffix(5) {
+            // Ticks carry the child's name as "Name|what", so phones know which child.
+            let parts = raw.0.split(separator: "|", maxSplits: 1).map(String.init)
+            let name = parts.count == 2 ? parts[0] : (store?.settings.childName ?? "Your child")
+            let tick = (parts.count == 2 ? parts[1] : raw.0, raw.1)
             let content = UNMutableNotificationContent()
             content.title = "Little Missions"
             if tick.0.hasPrefix("asked to swap stars for ") {
@@ -474,8 +500,14 @@ final class CloudSync: ObservableObject {
 
     private var publicDB: CKDatabase { container.publicCloudDatabase }
 
-    private func boardID(for code: String) -> CKRecord.ID {
-        CKRecord.ID(recordName: "board-" + Self.familyID(for: code))
+    private func boardID(for code: String, profileID: String = ChildProfile.mainID) -> CKRecord.ID {
+        let base = "board-" + Self.familyID(for: code)
+        return CKRecord.ID(recordName: profileID == ChildProfile.mainID ? base : base + "-" + profileID)
+    }
+
+    /// "Name|what", so phones can say which child ticked a job.
+    private func tickText(_ title: String) -> String {
+        "\((store?.settings.childName ?? "").replacingOccurrences(of: "|", with: " "))|\(title)"
     }
 
     /// Child's iPad: start linking with a join code (or make a new one).
@@ -484,7 +516,9 @@ final class CloudSync: ObservableObject {
         enqueue("Making a family code…") { [self] in
             try await self.checkAccount()
             let code = Self.makeCode()
-            try await self.saveCodeBoard(code: code)
+            for profile in self.store?.profiles ?? [] {
+                try await self.saveCodeBoard(code: code, profileID: profile.id)
+            }
             if let old = self.familyCode, self.mode == .code, self.role == .child {
                 _ = try? await self.publicDB.modifyRecords(saving: [], deleting: [self.boardID(for: old)])
             }
@@ -534,10 +568,10 @@ final class CloudSync: ObservableObject {
         }
     }
 
-    private func fetchCodeBoard(code: String) async throws -> AppData {
+    private func fetchCodeBoard(code: String, profileID: String = ChildProfile.mainID) async throws -> AppData {
         let record: CKRecord
         do {
-            record = try await publicDB.record(for: boardID(for: code))
+            record = try await publicDB.record(for: boardID(for: code, profileID: profileID))
         } catch let error as CKError where error.code == .unknownItem {
             throw SyncError.wrongCode
         }
@@ -546,10 +580,12 @@ final class CloudSync: ObservableObject {
         return try JSONDecoder.app.decode(AppData.self, from: raw)
     }
 
-    private func saveCodeBoard(code: String) async throws {
+    private func saveCodeBoard(code: String, profileID: String? = nil) async throws {
         guard let store else { return }
-        let record = CKRecord(recordType: "FamilyBoard", recordID: boardID(for: code))
-        let raw = try JSONEncoder.app.encode(SyncMerge.shareable(store.data))
+        let id = profileID ?? store.profileID
+        guard let data = store.storedData(for: id) else { return }
+        let record = CKRecord(recordType: "FamilyBoard", recordID: boardID(for: code, profileID: id))
+        let raw = try JSONEncoder.app.encode(SyncMerge.shareable(data))
         record["family"] = Self.familyID(for: code) as CKRecordValue
         record["blob"] = try Self.lock(raw, code: code) as CKRecordValue
         record["updated"] = Date() as CKRecordValue
@@ -559,7 +595,20 @@ final class CloudSync: ObservableObject {
 
     private func codePull(replaceLocal: Bool) async throws {
         guard let code = familyCode, let store else { return }
-        let remote = try await fetchCodeBoard(code: code)
+        // Other children's boards (found by the family name), then this child's.
+        let base = "board-" + Self.familyID(for: code)
+        let query = CKQuery(recordType: "FamilyBoard", predicate: NSPredicate(format: "family == %@", Self.familyID(for: code)))
+        if let response = try? await publicDB.records(matching: query, resultsLimit: 20) {
+            for (id, result) in response.matchResults {
+                guard id.recordName.hasPrefix(base + "-"), case .success(let record) = result,
+                      let blob = record["blob"] as? Data,
+                      let raw = try? Self.unlock(blob, code: code),
+                      let other = try? JSONDecoder.app.decode(AppData.self, from: raw) else { continue }
+                let owner = String(id.recordName.dropFirst(base.count + 1))
+                if owner != store.profileID { store.mergeInactive(other, for: owner) }
+            }
+        }
+        let remote = try await fetchCodeBoard(code: code, profileID: store.profileID)
         let merged = replaceLocal
             ? SyncMerge.merge(local: Self.keepingLocalSettings(store.data, into: remote), remote: remote)
             : SyncMerge.merge(local: store.data, remote: remote)
@@ -580,7 +629,7 @@ final class CloudSync: ObservableObject {
         let record = CKRecord(recordType: "FamilyTick")
         record["family"] = Self.familyID(for: code) as CKRecordValue
         record["date"] = Date() as CKRecordValue
-        guard let blob = try? Self.lock(Data(title.utf8), code: code) else { return }
+        guard let blob = try? Self.lock(Data(tickText(title).utf8), code: code) else { return }
         record["blob"] = blob as CKRecordValue
         let db = publicDB
         Task { _ = try? await db.modifyRecords(saving: [record], deleting: [], savePolicy: .allKeys) }
@@ -621,6 +670,50 @@ final class CloudSync: ObservableObject {
             subs.append(ticks)
         }
         _ = try await publicDB.modifySubscriptions(saving: subs, deleting: [])
+    }
+
+    // MARK: Photo proof
+
+    /// Sends a job's proof photo so linked phones can see it.
+    private func uploadProof(_ photoID: String) {
+        guard Self.isAvailable, role == .child, let jpeg = PhotoStore.jpegData(photoID) else { return }
+        if mode == .code {
+            guard let code = familyCode, let blob = try? Self.lock(jpeg, code: code) else { return }
+            let record = CKRecord(recordType: "FamilyProof", recordID: CKRecord.ID(recordName: "proof-\(Self.familyID(for: code))-\(photoID)"))
+            record["family"] = Self.familyID(for: code) as CKRecordValue
+            record["blob"] = blob as CKRecordValue
+            record["date"] = Date() as CKRecordValue
+            let db = publicDB
+            Task { _ = try? await db.modifyRecords(saving: [record], deleting: [], savePolicy: .allKeys) }
+        } else if let zoneID {
+            let record = CKRecord(recordType: "Proof", recordID: CKRecord.ID(recordName: "proof-\(photoID)", zoneID: zoneID))
+            record["photo"] = jpeg as CKRecordValue
+            record["date"] = Date() as CKRecordValue
+            let db = container.privateCloudDatabase
+            Task { _ = try? await db.modifyRecords(saving: [record], deleting: [], savePolicy: .allKeys) }
+        }
+    }
+
+    /// Gets a proof photo from iCloud when this device doesn't have it yet.
+    func fetchProof(_ photoID: String) async -> Bool {
+        if PhotoStore.exists(photoID) { return true }
+        guard Self.isAvailable, role != .off else { return false }
+        do {
+            if mode == .code {
+                guard let code = familyCode else { return false }
+                let record = try await publicDB.record(for: CKRecord.ID(recordName: "proof-\(Self.familyID(for: code))-\(photoID)"))
+                guard let blob = record["blob"] as? Data else { return false }
+                PhotoStore.store(try Self.unlock(blob, code: code), id: photoID)
+            } else {
+                guard let zoneID else { return false }
+                let record = try await database.record(for: CKRecord.ID(recordName: "proof-\(photoID)", zoneID: zoneID))
+                guard let jpeg = record["photo"] as? Data else { return false }
+                PhotoStore.store(jpeg, id: photoID)
+            }
+            return true
+        } catch {
+            return false
+        }
     }
 
     // MARK: Helpers

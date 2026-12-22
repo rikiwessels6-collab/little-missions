@@ -104,6 +104,26 @@ struct ParentHomeView: View {
 
     private var moreList: some View {
             List {
+                Section {
+                    if store.extras.profiles {
+                        NavigationLink { ChildrenEditorView() } label: {
+                            Label("Children", systemImage: "person.2.crop.square.stack.fill")
+                        }
+                    }
+                    if store.extras.pocketMoney {
+                        NavigationLink { PocketMoneyEditorView() } label: {
+                            Label("Pocket money", systemImage: "dollarsign.circle.fill")
+                        }
+                    }
+                    if store.extras.kitLists {
+                        NavigationLink { KitListsEditorView() } label: {
+                            Label("Kit checklists", systemImage: "bag.fill")
+                        }
+                    }
+                } header: {
+                    Text("Extras")
+                }
+
                 if CloudSync.isAvailable {
                     Section {
                         NavigationLink {

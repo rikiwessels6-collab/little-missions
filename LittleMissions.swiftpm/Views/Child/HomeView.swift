@@ -169,9 +169,13 @@ struct HomeView: View {
     private var header: some View {
         HStack(alignment: .center, spacing: 16) {
             VStack(alignment: .leading, spacing: 2) {
-                Text("Hi \(store.settings.childName)")
-                    .font(.title3.weight(.semibold))
-                    .foregroundStyle(.secondary)
+                if store.extras.profiles && store.profiles.count > 1 {
+                    ProfileSwitcher()
+                } else {
+                    Text("Hi \(store.settings.childName)")
+                        .font(.title3.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                }
                 Text(day == .tomorrow ? DateKey.dayName(for: DateKey.tomorrow) : DateKey.dayName(for: todayKey))
                     .font(.largeTitle.bold())
                     .contentTransition(.numericText())

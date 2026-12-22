@@ -24,6 +24,8 @@ struct JobsBoardView: View {
     @State private var kickPart: DayPart?
     @State private var fact: ScienceFact?
     @Namespace private var tileSpace
+    @State private var proofTile: RoutineTile?
+    @State private var showWeek = false
 
     private var tiles: [RoutineTile] { store.tiles(for: part) }
 
@@ -41,6 +43,10 @@ struct JobsBoardView: View {
                     PartPicker(part: $part, dateKey: dateKey)
                     if part == .morning {
                         GamePlanButton()
+                    }
+                    StreakChip()
+                    ForEach(store.kitLists(on: dateKey).filter { $0.part == part }) { list in
+                        KitChecklistCard(list: list, dateKey: dateKey)
                     }
                     if !tiles.isEmpty {
                         FieldProgressCard(done: store.doneCount(for: part, dateKey: dateKey), total: tiles.count, part: part)
@@ -102,6 +108,15 @@ struct JobsBoardView: View {
                         .transition(.opacity.combined(with: .scale(scale: 0.97)))
                     }
                     if part == .bedtime {
+                        if store.extras.weekReview && Calendar.current.component(.weekday, from: Date()) == 6 {
+                            Button {
+                                showWeek = true
+                            } label: {
+                                Label("It's Friday! Watch my week", systemImage: "play.rectangle.fill")
+                            }
+                            .buttonStyle(BigButtonStyle(color: palette.primary, height: 64))
+                            .gentleWobble()
+                        }
                         TomorrowPreviewCard()
                     }
                 }
@@ -151,6 +166,21 @@ struct JobsBoardView: View {
         .background(LivingStadiumBackground(part: part, progress: progress))
         .celebration(trigger: celebrate, confetti: false, star: true)
         .softHaptic(.success, trigger: tileTick, enabled: effects.hapticsOn)
+        .fullScreenCover(isPresented: $showWeek) {
+            WeekReviewView()
+                .environmentObject(store)
+                .environment(\.palette, palette)
+                .environment(\.effects, effects)
+        }
+        .sheet(item: $proofTile) { tile in
+            ProofPromptView(tile: tile, dateKey: dateKey) { finishedPart in
+                afterDone(tile, finishedPart: finishedPart)
+            }
+            .environmentObject(store)
+            .environment(\.effects, effects)
+            .environment(\.palette, palette)
+            .presentationDetents([.large])
+        }
         .fullScreenCover(item: $timerTile, onDismiss: finishTimerTileIfNeeded) { tile in
             TileTimerView(tile: tile) {
                 timerFinished = tile
@@ -191,6 +221,10 @@ struct JobsBoardView: View {
             timerTile = tile
             return
         }
+        if tile.needsPhoto && store.extras.photoProof {
+            proofTile = tile
+            return
+        }
         markDone(tile)
     }
 
@@ -203,6 +237,11 @@ struct JobsBoardView: View {
 
     private func markDone(_ tile: RoutineTile) {
         let finishedPart = store.setTile(tile, done: true, dateKey: dateKey)
+        afterDone(tile, finishedPart: finishedPart)
+    }
+
+    /// Cheers, calls and the big moment after a tick.
+    private func afterDone(_ tile: RoutineTile, finishedPart: Bool) {
         tileTick += 1
         SoundCue.step.play(effects)
         celebrate += 1
@@ -304,6 +343,10 @@ struct JobTile: View {
                     Label("Today only", systemImage: "calendar")
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.orange)
+                } else if tile.needsPhoto && !done {
+                    Label("Snap a photo", systemImage: "camera.fill")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.blue)
                 } else if let minutes = tile.timerMinutes, !done {
                     Label("\(minutes) minute timer", systemImage: "timer")
                         .font(.caption.weight(.semibold))
