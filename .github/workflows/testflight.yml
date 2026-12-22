@@ -1,12 +1,15 @@
 name: Upload to TestFlight
 
-# Run manually only (from the GitHub Actions tab): GitHub → Actions → "Upload to TestFlight" → Run workflow.
+# One-off push trigger while PR #1 is open. Run manually only (from the GitHub Actions tab): GitHub → Actions → "Upload to TestFlight" → Run workflow.
 # Needs the one-off setup and repository secrets in docs/TESTFLIGHT.md.
 #
 # Apple's automatic signing can't set up an iCloud app with an API key, so
 # this signs by hand: it makes a short-lived distribution certificate and
 # App Store profile with the API key, signs and uploads, then deletes both.
 on:
+  push:
+    branches: [claude/project-thread-x9qu9j]
+    paths: [.github/workflows/testflight.yml]
   workflow_dispatch:
     inputs:
       cloudkit_environment:
