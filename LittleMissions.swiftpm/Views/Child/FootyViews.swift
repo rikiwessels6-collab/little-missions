@@ -25,6 +25,15 @@ struct FieldProgressCard: View {
                 Spacer()
                 if sport == .league {
                     tackleDots
+                } else if sport == .cricket {
+                    Text("\(Footy.runs(done: done, total: total))/50")
+                        .font(.title3.weight(.black))
+                        .monospacedDigit()
+                        .contentTransition(.numericText())
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 4)
+                        .foregroundStyle(.white)
+                        .background(palette.primary, in: Capsule())
                 } else if sport == .afl {
                     Text(quarterLabel)
                         .font(.subheadline.weight(.semibold))
@@ -57,6 +66,10 @@ struct FieldProgressCard: View {
         case .soccer:
             if finished { return "Goal!" }
             return done == 0 ? "Kick-off!" : "\(total - done) more to score"
+        case .cricket:
+            if finished { return "Fifty! Raise the bat!" }
+            if done == 0 { return "Padded up. Every job is runs!" }
+            return "\(50 - Footy.runs(done: done, total: total)) runs to your fifty"
         }
     }
 
@@ -140,6 +153,8 @@ struct FieldProgressCard: View {
                 NetPattern().stroke(Color.white.opacity(0.6), lineWidth: 1).padding(6)
                 RoundedRectangle(cornerRadius: 4).stroke(Color.white, lineWidth: 4).padding(4)
             }
+        case .cricket:
+            StumpsView(height: 48, falling: false)
         }
     }
 }
@@ -256,13 +271,17 @@ struct TryMomentStage: View {
             ZStack(alignment: .bottom) {
                 StadiumBackdrop(crowdFill: 1)
                 CameraFlashes()
-                // The try line
-                Rectangle().fill(.white.opacity(0.85))
-                    .frame(width: 4, height: 70)
-                    .position(x: w * 0.7, y: geo.size.height - 40)
+                // The try line, or the stumps in cricket
+                if palette.sport == .cricket {
+                    StumpsView(height: 50).position(x: w * 0.82, y: geo.size.height - 50)
+                } else {
+                    Rectangle().fill(.white.opacity(0.85))
+                        .frame(width: 4, height: 70)
+                        .position(x: w * 0.7, y: geo.size.height - 40)
+                }
                 PlayerFigure(mood: mood, size: 150)
-                    .rotationEffect(.degrees(phase == .scoring && palette.sport != .soccer ? 68 : 0), anchor: .bottom)
-                    .offset(y: phase == .scoring && palette.sport != .soccer ? 34 : 0)
+                    .rotationEffect(.degrees(phase == .scoring && dives ? 68 : 0), anchor: .bottom)
+                    .offset(y: phase == .scoring && dives ? 34 : 0)
                     .position(x: playerX(w), y: geo.size.height - 82)
                 Text(title)
                     .font(.system(size: phase == .cheering ? 64 : 20, weight: .black, design: .rounded))
@@ -284,10 +303,18 @@ struct TryMomentStage: View {
     private var mood: PlayerFigure.Mood {
         switch phase {
         case .waiting, .running: return .idle
-        case .scoring: return palette.sport == .soccer ? .kick : .idle
+        case .scoring:
+            switch palette.sport {
+            case .soccer: return .kick
+            case .cricket: return .wave
+            case .league, .afl: return .idle
+            }
         case .cheering: return .cheer
         }
     }
+
+    /// League and AFL players dive over the line; soccer kicks; cricket raises the bat.
+    private var dives: Bool { palette.sport == .league || palette.sport == .afl }
 
     private func playerX(_ w: CGFloat) -> CGFloat {
         switch phase {
@@ -330,5 +357,42 @@ private struct CameraFlashes: View {
             }
         }
         .allowsHitTesting(false)
+    }
+}
+
+// MARK: - Cricket stumps
+
+/// Three stumps and two bails. The bails fly off when `falling` is true.
+struct StumpsView: View {
+    var height: CGFloat = 60
+    var falling = false
+
+    var body: some View {
+        let stumpWidth = height * 0.09
+        ZStack(alignment: .bottom) {
+            HStack(spacing: height * 0.11) {
+                ForEach(0..<3, id: \.self) { i in
+                    RoundedRectangle(cornerRadius: stumpWidth / 2)
+                        .fill(LinearGradient(colors: [Color(red: 0.98, green: 0.93, blue: 0.8), Color(red: 0.85, green: 0.72, blue: 0.5)],
+                                             startPoint: .leading, endPoint: .trailing))
+                        .overlay(RoundedRectangle(cornerRadius: stumpWidth / 2).stroke(Color.black.opacity(0.35), lineWidth: 1))
+                        .frame(width: stumpWidth, height: height)
+                        .rotationEffect(.degrees(falling ? Double(i - 1) * 14 : 0), anchor: .bottom)
+                }
+            }
+            HStack(spacing: 2) {
+                ForEach(0..<2, id: \.self) { i in
+                    Capsule().fill(Color(red: 0.9, green: 0.8, blue: 0.6))
+                        .overlay(Capsule().stroke(Color.black.opacity(0.35), lineWidth: 0.8))
+                        .frame(width: height * 0.2, height: height * 0.06)
+                        .rotationEffect(.degrees(falling ? (i == 0 ? -60 : 75) : 0))
+                        .offset(x: falling ? (i == 0 ? -height * 0.3 : height * 0.35) : 0,
+                                y: falling ? -height * 0.35 : 0)
+                }
+            }
+            .offset(y: -height + height * 0.03)
+        }
+        .frame(height: height * 1.1, alignment: .bottom)
+        .accessibilityHidden(true)
     }
 }

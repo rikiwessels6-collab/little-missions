@@ -129,7 +129,7 @@ private struct PlayerDrawing: View {
             leg(angle: legAngles.right).position(x: 46 * u, y: 79 * u + 7 * u)
             // Shorts
             RoundedRectangle(cornerRadius: 5 * u, style: .continuous)
-                .fill(look.shortsColor.gradient)
+                .fill((cricketKit ? Self.cream : look.shortsColor).gradient)
                 .overlay(RoundedRectangle(cornerRadius: 5 * u, style: .continuous).stroke(outline, lineWidth: line))
                 .frame(width: 27 * u, height: 10 * u)
                 .position(x: 40 * u, y: 77 * u)
@@ -138,6 +138,23 @@ private struct PlayerDrawing: View {
 
     private func leg(angle: Double) -> some View {
         VStack(spacing: -1 * u) {
+            if cricketKit {
+                // Whites with batting pads
+                ZStack(alignment: .bottom) {
+                    Capsule().fill(Self.cream.gradient)
+                    RoundedRectangle(cornerRadius: 3 * u, style: .continuous)
+                        .fill(Color.white.gradient)
+                        .overlay(HStack(spacing: 1.4 * u) {
+                            ForEach(0..<3, id: \.self) { _ in
+                                Capsule().fill(Color.black.opacity(0.1)).frame(width: 0.8 * u)
+                            }
+                        }.padding(.vertical, 1.5 * u))
+                        .overlay(RoundedRectangle(cornerRadius: 3 * u, style: .continuous).stroke(outline, lineWidth: line))
+                        .frame(width: 9.5 * u, height: 10 * u)
+                }
+                .frame(width: 9.5 * u, height: 12 * u)
+                boot
+            } else {
             ZStack(alignment: .bottom) {
                 Capsule().fill(look.skinColor.gradient)
                 Capsule().fill(sockColor.gradient)
@@ -154,12 +171,15 @@ private struct PlayerDrawing: View {
             .frame(width: 7.5 * u, height: 12 * u)
             .overlay(Capsule().stroke(outline, lineWidth: line))
             boot
+            }
         }
         .frame(width: 13 * u, height: 16 * u, alignment: .top)
         .rotationEffect(.degrees(angle), anchor: .top)
     }
 
     private var inKit: Bool { look.outfit == .footy }
+    private var cricketKit: Bool { inKit && sport == .cricket }
+    static let cream = Color(red: 0.97, green: 0.95, blue: 0.88)
 
     private var sockColor: Color {
         guard inKit else { return .white }
@@ -167,6 +187,7 @@ private struct PlayerDrawing: View {
         case .league: return .white
         case .afl: return look.main
         case .soccer: return look.main
+        case .cricket: return .white
         }
     }
 
@@ -192,7 +213,7 @@ private struct PlayerDrawing: View {
                     .position(x: 40 * u, y: 52 * u)
             }
             TorsoShape()
-                .fill(look.topColor.gradient)
+                .fill((cricketKit ? Self.cream : look.topColor).gradient)
                 .overlay(kitPattern.clipShape(TorsoShape()))
                 .overlay(TorsoShape().stroke(outline, lineWidth: line))
                 .frame(width: 30 * u, height: 25 * u)
@@ -221,6 +242,16 @@ private struct PlayerDrawing: View {
                         Rectangle().fill(look.accent).frame(width: w, height: h * 0.1).position(x: w / 2, y: h * 0.84)
                         if back { backText(numberColour, w: w, h: h) } else {
                             number(numberColour).position(x: w / 2, y: h * 0.6)
+                        }
+                    case .cricket:
+                        // Whites with a coloured V collar and a band at the bottom
+                        VYokeShape().stroke(look.main, lineWidth: 1.6 * u).frame(width: w * 0.36, height: h * 0.3).position(x: w / 2, y: h * 0.15)
+                        Rectangle().fill(look.main.opacity(0.85)).frame(width: w, height: h * 0.06).position(x: w / 2, y: h * 0.9)
+                        if back { backText(look.main, w: w, h: h) } else {
+                            Text("\(look.number)")
+                                .font(.system(size: 6 * u, weight: .black, design: .rounded))
+                                .foregroundStyle(look.main)
+                                .position(x: w * 0.7, y: h * 0.42)
                         }
                     case .soccer:
                         Rectangle().fill(look.trim).frame(width: w * 0.08, height: h).position(x: w * 0.12, y: h / 2)
@@ -291,7 +322,7 @@ private struct PlayerDrawing: View {
                 Capsule().fill((sleeveLong ? sleeveColour : look.skinColor).gradient)
                 if !bare && !sleeveLong {
                     // Short sleeve in the top colour
-                    Capsule().fill(look.topColor.gradient).frame(height: 6 * u)
+                    Capsule().fill((cricketKit ? Self.cream : look.topColor).gradient).frame(height: 6 * u)
                 } else if look.outfit == .footy && sport == .league {
                     Capsule().fill(look.topColor.gradient).frame(height: 6 * u)
                 }
@@ -302,10 +333,13 @@ private struct PlayerDrawing: View {
             .frame(width: 7 * u, height: 15 * u)
             .clipShape(Capsule())
             .overlay(Capsule().stroke(outline, lineWidth: line))
-            // Hand
-            Circle().fill(look.skinColor.gradient)
+            // Hand (a batting glove in cricket whites)
+            Circle().fill((cricketKit ? Color.white : look.skinColor).gradient)
                 .overlay(Circle().stroke(outline, lineWidth: line))
                 .frame(width: 7.5 * u, height: 7.5 * u)
+                .overlay(alignment: .top) {
+                    if cricketKit && !left { bat.offset(y: 4 * u) }
+                }
         }
         .frame(width: 8 * u, height: 21 * u, alignment: .top)
         .rotationEffect(.degrees(angle), anchor: .top)
@@ -340,8 +374,12 @@ private struct PlayerDrawing: View {
                 face
             }
             if !look.headgear { hair }
-            if !look.headgear { hat }
-            if look.headgear { headgear }
+            if cricketKit {
+                helmet
+            } else {
+                if !look.headgear { hat }
+                if look.headgear { headgear }
+            }
         }
     }
 
@@ -458,7 +496,7 @@ private struct PlayerDrawing: View {
     @ViewBuilder
     private var hair: some View {
         let fill = look.hair.gradient
-        let hatOn = look.hat != .none
+        let hatOn = look.hat != .none || cricketKit
         switch look.hairStyle {
         case .tousled:
             TousledHairShape(spikes: hatOn ? 0.2 : 1)
@@ -547,6 +585,44 @@ private struct PlayerDrawing: View {
                 Circle().fill(Color.white.gradient)
                     .overlay(Circle().stroke(outline, lineWidth: line))
                     .frame(width: 7 * u).position(x: 40 * u, y: 1.5 * u)
+            }
+        }
+    }
+
+    /// A cricket bat, hanging from the batting glove.
+    private var bat: some View {
+        VStack(spacing: 0) {
+            Capsule().fill(Color(white: 0.15)).frame(width: 2.4 * u, height: 8 * u)
+            RoundedRectangle(cornerRadius: 2 * u, style: .continuous)
+                .fill(LinearGradient(colors: [Color(red: 0.96, green: 0.86, blue: 0.62), Color(red: 0.84, green: 0.68, blue: 0.42)],
+                                     startPoint: .leading, endPoint: .trailing))
+                .overlay(RoundedRectangle(cornerRadius: 2 * u, style: .continuous).stroke(outline, lineWidth: line))
+                .frame(width: 6 * u, height: 22 * u)
+        }
+        .rotationEffect(.degrees(-12), anchor: .top)
+    }
+
+    /// A cricket helmet with a peak and a light grille, so the face still shows.
+    private var helmet: some View {
+        ZStack {
+            CapDomeShape().fill(PlayerLook.navy.gradient)
+                .overlay(CapDomeShape().stroke(outline, lineWidth: line))
+                .frame(width: 50 * u, height: 22 * u)
+                .position(x: 40 * u, y: 11 * u)
+            Capsule().fill(PlayerLook.navy.gradient)
+                .overlay(Capsule().stroke(outline, lineWidth: line))
+                .frame(width: 44 * u, height: 4.5 * u)
+                .position(x: 40 * u, y: 22 * u)
+            // Grille: two thin bars across the chin, see-through
+            ForEach([44.0, 48.5], id: \.self) { y in
+                Capsule().fill(Color(white: 0.75).opacity(0.8))
+                    .frame(width: 30 * u, height: 1 * u)
+                    .position(x: 40 * u, y: y * u)
+            }
+            ForEach([-1.0, 1.0], id: \.self) { side in
+                Capsule().fill(Color(white: 0.75).opacity(0.8))
+                    .frame(width: 1 * u, height: 26 * u)
+                    .position(x: (40 + side * 17) * u, y: 36 * u)
             }
         }
     }

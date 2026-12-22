@@ -69,7 +69,7 @@ struct KickGameView: View {
 
                 if !finished {
                     // The ball
-                    Text(palette.sport.ball)
+                    Text(palette.sport.playBall)
                         .font(.system(size: ballSize(at: ballPosition, start: start)))
                         .rotationEffect(.degrees(ballSpin))
                         .position(ballPosition == .zero ? start : ballPosition)
@@ -129,7 +129,7 @@ struct KickGameView: View {
         HStack {
             HStack(spacing: 6) {
                 ForEach(0..<totalKicks, id: \.self) { i in
-                    Text(palette.sport.ball)
+                    Text(palette.sport.playBall)
                         .font(.title)
                         .opacity(i < kicksLeft ? 1 : 0.2)
                 }
@@ -149,6 +149,7 @@ struct KickGameView: View {
         case .afl: return "\(goals).\(behinds) (\(goals * 6 + behinds))"
         case .league: return "Points: \(goals * 2)"
         case .soccer: return "Goals: \(goals)"
+        case .cricket: return "Wickets: \(goals)"
         }
     }
 
@@ -159,9 +160,10 @@ struct KickGameView: View {
             case .league: return "CONVERTED!"
             case .afl: return "GOAL! 6 points"
             case .soccer: return "GOAL!"
+            case .cricket: return "BOWLED HIM!"
             }
         case .behind: return "BEHIND! 1 point"
-        case .miss: return palette.sport == .league ? "Just wide." : "Just missed."
+        case .miss: return palette.sport == .league ? "Just wide." : (palette.sport == .cricket ? "Past the off stump." : "Just missed.")
         }
     }
 
@@ -178,7 +180,7 @@ struct KickGameView: View {
                 Text("So close! Still on the board.").font(.title2)
             }
             if outcome == .miss {
-                Text("Have another kick.").font(.title2)
+                Text(palette.sport == .cricket ? "Bowl another one." : "Have another kick.").font(.title2)
             }
         }
         .padding(24)
@@ -207,6 +209,7 @@ struct KickGameView: View {
         case .league: return goals == 0 ? "Good kicking! The try still counts." : "You converted \(goals) of \(totalKicks)!"
         case .afl: return "Final score: \(goals).\(behinds) (\(goals * 6 + behinds))"
         case .soccer: return "You scored \(goals) goal\(goals == 1 ? "" : "s")."
+        case .cricket: return goals == 0 ? "Good bowling! The fifty still counts." : "You took \(goals) wicket\(goals == 1 ? "" : "s")!"
         }
     }
 
@@ -247,7 +250,7 @@ struct KickGameView: View {
             if offset < goalHalf { return .goal }
             if offset < behindHalf { return .behind }
             return .miss
-        case .league, .soccer:
+        case .league, .soccer, .cricket:
             return offset < goalWidth * 0.42 ? .goal : .miss
         }
     }

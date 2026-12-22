@@ -449,7 +449,7 @@ struct PartDoneOverlay: View {
                     PlayerOfMatchCard(sport: palette.sport, name: store.settings.childName, starsToday: starsToday)
                 }
                 Button(action: kick) {
-                    Label(Footy.kickButton(sport: palette.sport), systemImage: palette.sport == .soccer ? "figure.soccer" : (palette.sport == .afl ? "figure.australian.football" : "figure.rugby"))
+                    Label(Footy.kickButton(sport: palette.sport), systemImage: palette.sport.figureIcon)
                 }
                 .buttonStyle(BigButtonStyle(color: .orange, height: 70))
                 .frame(maxWidth: 360)

@@ -481,6 +481,7 @@ enum Sport: String, Codable, CaseIterable, Identifiable {
     case league
     case afl
     case soccer
+    case cricket
 
     var id: String { rawValue }
 
@@ -489,6 +490,7 @@ enum Sport: String, Codable, CaseIterable, Identifiable {
         case .league: return "Rugby league"
         case .afl: return "AFL"
         case .soccer: return "Soccer"
+        case .cricket: return "Cricket"
         }
     }
 
@@ -496,6 +498,19 @@ enum Sport: String, Codable, CaseIterable, Identifiable {
         switch self {
         case .afl, .league: return "🏉"
         case .soccer: return "⚽️"
+        case .cricket: return "🏏"
+        }
+    }
+
+    /// The ball in the kicking game.
+    var playBall: String { self == .cricket ? "🔴" : ball }
+
+    var figureIcon: String {
+        switch self {
+        case .league: return "figure.rugby"
+        case .afl: return "figure.australian.football"
+        case .soccer: return "figure.soccer"
+        case .cricket: return "figure.cricket"
         }
     }
 }
@@ -533,6 +548,9 @@ enum Season {
                      ("State team", "🌟"), ("Captain", "🎖️"), ("Premiers", "🏆")]
         case .soccer:
             return levels
+        case .cricket:
+            names = [("Backyard", "🌱"), ("Juniors", "🥉"), ("Second XI", "🥈"), ("First XI", "🥇"),
+                     ("State squad", "🌟"), ("Captain", "🎖️"), ("Champions", "🏆")]
         }
         return zip(levels, names).map { level, name in
             SeasonLevel(name: name.0, icon: name.1, stars: level.stars, unlocks: level.unlocks)

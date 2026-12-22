@@ -39,7 +39,7 @@ struct StarsView: View {
         let count = store.playerOfMatchCount
         switch store.settings.sport {
         case .afl: return "\(count * 3) votes this season, best on ground \(count) time\(count == 1 ? "" : "s")"
-        case .league, .soccer: return "Player of the match \(count) time\(count == 1 ? "" : "s")"
+        case .league, .soccer, .cricket: return "Player of the match \(count) time\(count == 1 ? "" : "s")"
         }
     }
 
@@ -145,7 +145,7 @@ struct MyStylePicker: View {
                         VStack(spacing: 6) {
                             Text(unlocked ? (style == .footy ? store.settings.sport.ball : style.emoji) : "🔒")
                                 .font(.system(size: 36))
-                            Text(style == .footy ? (store.settings.sport == .league ? "Try" : "Goal") : style.label)
+                            Text(style == .footy ? (store.settings.sport == .league ? "Try" : (store.settings.sport == .cricket ? "Six" : "Goal")) : style.label)
                                 .font(.subheadline.weight(selected ? .bold : .regular))
                             if !unlocked, let level = Season.levels(for: store.settings.sport).first(where: { $0.unlocks == style }) {
                                 Text("At \(level.name)")
@@ -238,7 +238,7 @@ struct SeasonLadderView: View {
                     .background(palette.primary.opacity(0.15), in: Capsule())
             }
             if Season.isGrandFinalWeek(earned) && sport != .soccer {
-                Label("It's Grand Final week! Keep earning stars to win the premiership.", systemImage: "flame.fill")
+                Label(sport == .cricket ? "It's Final week! Keep earning stars to lift the trophy." : "It's Grand Final week! Keep earning stars to win the premiership.", systemImage: "flame.fill")
                     .font(.headline)
                     .foregroundStyle(.orange)
                     .padding(12)
@@ -254,7 +254,7 @@ struct SeasonLadderView: View {
                         .foregroundStyle(.secondary)
                 }
             } else {
-                Text(sport == .soccer ? "You reached the top of the ladder!" : "Premiers! You won the whole season.").font(.headline)
+                Text(sport == .soccer ? "You reached the top of the ladder!" : (sport == .cricket ? "Champions! You won the whole season." : "Premiers! You won the whole season.")).font(.headline)
             }
             VStack(spacing: 0) {
                 ForEach(Season.levels(for: sport).reversed()) { level in

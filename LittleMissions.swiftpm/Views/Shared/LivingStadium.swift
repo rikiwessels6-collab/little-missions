@@ -145,6 +145,7 @@ struct LivingStadiumBackground: View {
                     Rectangle().fill(i % 2 == 0 ? Color.white.opacity(0.07) : .clear)
                 }
             }
+            FieldMarkings(sport: palette.sport, highlight: palette.highlight)
         }
         .frame(width: w, height: h - top)
         .position(x: w / 2, y: top + (h - top) / 2)
@@ -192,5 +193,92 @@ struct CloudShape: Shape {
         p.addEllipse(in: CGRect(x: r.minX + r.width * 0.25, y: r.minY, width: r.width * 0.45, height: r.height * 0.9))
         p.addEllipse(in: CGRect(x: r.minX + r.width * 0.5, y: r.minY + r.height * 0.25, width: r.width * 0.5, height: r.height * 0.75))
         return p
+    }
+}
+
+/// The ground for the chosen sport, seen from the stand: a league field with
+/// H posts, an AFL oval with goal and behind posts, a soccer pitch with a net,
+/// or a cricket oval with the pitch, stumps and a sight screen.
+struct FieldMarkings: View {
+    var sport: Sport
+    var highlight: Color
+
+    var body: some View {
+        GeometryReader { geo in
+            let w = geo.size.width, h = geo.size.height
+            let line = Color.white.opacity(0.75)
+            ZStack {
+                switch sport {
+                case .league:
+                    // Lines across the field, closer together towards the far end
+                    ForEach(0..<7, id: \.self) { i in
+                        let f = CGFloat(i) / 6
+                        Rectangle().fill(line).frame(width: w, height: 2)
+                            .position(x: w / 2, y: h * (0.04 + f * f * 0.9))
+                    }
+                    Rectangle().fill(line).frame(width: 3, height: h).position(x: w * 0.06, y: h / 2)
+                    Rectangle().fill(line).frame(width: 3, height: h).position(x: w * 0.94, y: h / 2)
+                    hPosts.frame(width: 90, height: 110).position(x: w / 2, y: -30)
+                case .afl:
+                    Ellipse().stroke(line, lineWidth: 3)
+                        .frame(width: w * 1.3, height: h * 1.5)
+                        .position(x: w / 2, y: h * 0.8)
+                    Rectangle().stroke(line, lineWidth: 2)
+                        .frame(width: w * 0.22, height: h * 0.18)
+                        .position(x: w / 2, y: h * 0.55)
+                    Circle().stroke(line, lineWidth: 2).frame(width: 50, height: 50).position(x: w / 2, y: h * 0.55)
+                    aflPosts.frame(width: 140, height: 120).position(x: w / 2, y: -34)
+                case .soccer:
+                    Rectangle().fill(line).frame(width: w, height: 2).position(x: w / 2, y: h * 0.5)
+                    Ellipse().stroke(line, lineWidth: 2).frame(width: w * 0.32, height: h * 0.22).position(x: w / 2, y: h * 0.5)
+                    Rectangle().stroke(line, lineWidth: 2).frame(width: w * 0.5, height: h * 0.14).position(x: w / 2, y: h * 0.07)
+                    soccerGoal.frame(width: 150, height: 56).position(x: w / 2, y: -20)
+                case .cricket:
+                    Ellipse().stroke(line, lineWidth: 3)
+                        .frame(width: w * 1.25, height: h * 1.4)
+                        .position(x: w / 2, y: h * 0.75)
+                    // The pitch, with stumps at each end
+                    RoundedRectangle(cornerRadius: 4)
+                        .fill(Color(red: 0.86, green: 0.78, blue: 0.56))
+                        .frame(width: 46, height: h * 0.62)
+                        .position(x: w / 2, y: h * 0.4)
+                    Rectangle().fill(line).frame(width: 70, height: 2).position(x: w / 2, y: h * 0.14)
+                    Rectangle().fill(line).frame(width: 70, height: 2).position(x: w / 2, y: h * 0.66)
+                    StumpsView(height: 26).position(x: w / 2, y: h * 0.1)
+                    StumpsView(height: 34).position(x: w / 2, y: h * 0.62)
+                    // Sight screen at the far end
+                    RoundedRectangle(cornerRadius: 3).fill(Color.white.opacity(0.92))
+                        .frame(width: 120, height: 46)
+                        .overlay(RoundedRectangle(cornerRadius: 3).stroke(Color.black.opacity(0.2), lineWidth: 1))
+                        .position(x: w / 2, y: -14)
+                }
+            }
+        }
+        .allowsHitTesting(false)
+    }
+
+    private func post(_ height: CGFloat) -> some View {
+        RoundedRectangle(cornerRadius: 2).fill(Color.white).frame(width: 5, height: height)
+            .overlay(alignment: .bottom) {
+                Rectangle().fill(highlight).frame(height: height * 0.18)
+            }
+    }
+
+    private var hPosts: some View {
+        ZStack(alignment: .bottom) {
+            HStack(spacing: 50) { post(110); post(110) }
+            Rectangle().fill(Color.white).frame(width: 58, height: 5).offset(y: -36)
+        }
+    }
+
+    private var aflPosts: some View {
+        HStack(alignment: .bottom, spacing: 22) { post(70); post(120); post(120); post(70) }
+    }
+
+    private var soccerGoal: some View {
+        ZStack {
+            NetPattern().stroke(Color.white.opacity(0.5), lineWidth: 1)
+            Rectangle().stroke(Color.white, lineWidth: 5)
+        }
     }
 }

@@ -62,7 +62,27 @@ enum Footy {
                 "\(name) dribbles past one!",
                 "\(name) moves it up the field."
             ].randomElement()!
+        case .cricket:
+            if finished { return [
+                "That's fifty for \(name)! Raise the bat!",
+                "\(name) brings up the fifty in style!",
+                "Fifty up! What an innings from \(name)!"
+            ].randomElement()! }
+            let runs = Footy.runs(done: done, total: total)
+            return [
+                "\(name) lofts it... that's SIX! \(runs) runs.",
+                "Cracking cover drive from \(name). FOUR! \(runs) runs.",
+                "\(name) pulls it to the fence! \(runs) runs.",
+                "Quick single, \(name) is running hard. \(runs) runs.",
+                "Straight down the ground from \(name)! \(runs) runs."
+            ].randomElement()!
         }
+    }
+
+    /// Runs on the board: each part of the day is an innings to fifty.
+    static func runs(done: Int, total: Int) -> Int {
+        guard total > 0 else { return 0 }
+        return min(50, Int((Double(done) / Double(total) * 50).rounded()))
     }
 
     // MARK: Finishing a part of the day
@@ -77,6 +97,7 @@ enum Footy {
             case .bedtime: return "FULL TIME!"
             }
         case .soccer: return "GOAL!"
+        case .cricket: return "FIFTY!"
         }
     }
 
@@ -88,6 +109,8 @@ enum Footy {
             return "The siren goes. All your \(partLabel.lowercased()) jobs are done."
         case .soccer:
             return "All your \(partLabel.lowercased()) jobs are done."
+        case .cricket:
+            return "Raise the bat! All your \(partLabel.lowercased()) jobs are done."
         }
     }
 
@@ -98,6 +121,7 @@ enum Footy {
         case .league: return "Kick the conversion!"
         case .afl: return "Kick for goal!"
         case .soccer: return "Take a penalty!"
+        case .cricket: return "Bowl at the stumps!"
         }
     }
 
@@ -106,6 +130,7 @@ enum Footy {
         case .league: return "Conversion kick"
         case .afl: return "Set shot for goal"
         case .soccer: return "Penalty kicks"
+        case .cricket: return "Hit the stumps"
         }
     }
 
@@ -116,6 +141,7 @@ enum Footy {
         case .league: return "Golden point!"
         case .afl: return "Before the siren!"
         case .soccer: return "Early goal!"
+        case .cricket: return "Quick fifty!"
         }
     }
 
@@ -123,7 +149,7 @@ enum Footy {
 
     static func awardTitle(sport: Sport) -> String {
         switch sport {
-        case .league, .soccer: return "Player of the match"
+        case .league, .soccer, .cricket: return "Player of the match"
         case .afl: return "Best on ground"
         }
     }
@@ -133,12 +159,14 @@ enum Footy {
         case .league: return "\(name) ran the whole game today. The crowd is on its feet!"
         case .afl: return "The umpires give \(name) 3 votes. Best on ground!"
         case .soccer: return "\(name) played a blinder today!"
+        case .cricket: return "A century for \(name)! Helmet off, bat raised, the crowd is on its feet!"
         }
     }
 
     static func awardIcon(sport: Sport) -> String {
         switch sport {
         case .league, .soccer: return "🏅"
+        case .cricket: return "💯"
         case .afl: return "🥇"
         }
     }
