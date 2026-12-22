@@ -218,9 +218,9 @@ struct ProofThumbnail: View {
         .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
         .onTapGesture { if image != nil { showBig = true } }
         .task(id: photoID) {
-            if PhotoStore.exists(photoID) || (await CloudSync.shared.fetchProof(photoID)) {
-                image = PhotoStore.image(photoID)
-            }
+            var have = PhotoStore.exists(photoID)
+            if !have { have = await CloudSync.shared.fetchProof(photoID) }
+            if have { image = PhotoStore.image(photoID) }
         }
         .sheet(isPresented: $showBig) {
             if let image {
