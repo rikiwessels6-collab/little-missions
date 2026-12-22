@@ -73,6 +73,7 @@ jobs:
             CODE_SIGNING_REQUIRED=NO \
             CURRENT_PROJECT_VERSION="${{ github.run_number }}"
           APP="$RUNNER_TEMP/LittleMissions.xcarchive/Products/Applications/Little Missions.app"
+          test -f "$APP/Little Missions" || { echo "::error::The archived app has no program inside."; ls -la "$APP"; exit 1; }
           sed "s/<key>com.apple.developer.icloud-container-identifiers/<key>com.apple.developer.team-identifier<\/key><string>${TEAM_ID}<\/string><key>application-identifier<\/key><string>${TEAM_ID}.com.boundaryline.littlemissions<\/string>\n\t<key>com.apple.developer.icloud-container-identifiers/" \
             Xcode/LittleMissions-TestFlight.entitlements > "$RUNNER_TEMP/app.entitlements"
           codesign --force --sign - --entitlements "$RUNNER_TEMP/app.entitlements" "$APP"

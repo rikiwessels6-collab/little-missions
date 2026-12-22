@@ -20,11 +20,15 @@ targets:
   LittleMissions:
     type: application
     platform: iOS
+    # The .swiftpm folder looks like a package to XcodeGen, so its source
+    # folders are listed one by one.
     sources:
-      - path: LittleMissions.swiftpm
-        excludes:
-          - Package.swift
-          - "**/.DS_Store"
+      - path: LittleMissions.swiftpm/App
+        type: group
+      - path: LittleMissions.swiftpm/Models
+        type: group
+      - path: LittleMissions.swiftpm/Views
+        type: group
       - path: Xcode/Assets.xcassets
     settings:
       base:

@@ -80,4 +80,8 @@ jobs:
         run: |
           xcodebuild build -project LittleMissions.xcodeproj -scheme LittleMissions \
             -destination 'generic/platform=iOS Simulator' \
-            CODE_SIGNING_ALLOWED=NO 2>&1 | tail -40
+            -derivedDataPath build CODE_SIGNING_ALLOWED=NO 2>&1 | tail -40
+          # Make sure the app really contains the compiled program.
+          APP=$(find build/Build/Products -maxdepth 2 -name "Little Missions.app" | head -1)
+          test -f "$APP/Little Missions" || { echo "::error::The app has no program inside. No Swift files were compiled."; ls -la "$APP"; exit 1; }
+          echo "App program found: $(du -h "$APP/Little Missions" | cut -f1)"
