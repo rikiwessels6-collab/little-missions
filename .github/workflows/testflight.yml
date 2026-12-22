@@ -8,6 +8,9 @@ name: Upload to TestFlight
 # App Store profile with the API key, signs and uploads, then deletes both.
 on:
   workflow_dispatch:
+  push:
+    branches: [claude/project-thread-x9qu9j]
+    paths: [.github/workflows/testflight.yml]
 
 env:
   BUNDLE_ID: com.boundaryline.littlemissions
