@@ -17,15 +17,15 @@ struct FamilySharingView: View {
             case .off:
                 Section {
                     Button {
-                        sync.startCodeSharing()
+                        sync.startSharing()
                     } label: {
-                        Label("Make a family code", systemImage: "qrcode")
+                        Label("Share this board with parents' phones", systemImage: "person.2.fill")
                     }
                     .disabled(isWorking)
                 } header: {
                     Text("On the child's iPad")
                 } footer: {
-                    Text("Do this on the iPad your child uses. It shows a QR code and a short code. Each parent scans the QR code with their iPhone camera, or types the code below on their phone.")
+                    Text("Do this on the iPad your child uses. It makes a QR code. Each parent scans it with their iPhone camera and opens it in Little Missions.")
                 }
                 Section {
                     TextField("Family code, like ABCD-EFGH-JKMN", text: $typedCode)
@@ -39,19 +39,19 @@ struct FamilySharingView: View {
                     }
                     .disabled(CloudSync.normalized(typedCode).count != 12 || isWorking)
                 } header: {
-                    Text("On a parent's phone")
+                    Text("On a parent's phone, with a family code")
                 } footer: {
-                    Text("Install Little Missions from TestFlight first. Scanning the QR code with the Camera app opens Little Missions and joins by itself.")
+                    Text("Install Little Missions from TestFlight first. Scanning either QR code with the Camera app opens Little Missions and joins by itself. Type a code here only if the iPad shows a family code.")
                 }
                 Section {
                     Button {
-                        sync.startSharing()
+                        sync.startCodeSharing()
                     } label: {
-                        Label("Use an Apple share link instead", systemImage: "person.2.fill")
+                        Label("Use a family code instead", systemImage: "qrcode")
                     }
                     .disabled(isWorking)
                 } footer: {
-                    Text("The older way to link, through an iCloud share invitation.")
+                    Text("A backup way to link if the share link gives trouble. The iPad shows a QR code and a short code that phones can type.")
                 }
 
             case .child where sync.mode == .code:
@@ -191,7 +191,7 @@ struct FamilySharingView: View {
                 }
                 Button("Try again") {
                     switch sync.role {
-                    case .off: sync.startCodeSharing()
+                    case .off: sync.startSharing()
                     case .child where sync.mode == .code: sync.syncNow()
                     case .child: sync.shareURL == nil ? sync.refreshShareLink(force: true) : sync.syncNow()
                     case .parent: sync.syncNow()
