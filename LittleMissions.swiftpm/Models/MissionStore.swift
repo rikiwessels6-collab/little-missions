@@ -25,7 +25,7 @@ final class MissionStore: ObservableObject {
 
         if let raw = try? Data(contentsOf: fileURL),
            let decoded = try? JSONDecoder.app.decode(AppData.self, from: raw) {
-            data = Self.addingHolidayBoardIfNeeded(Self.removingRetiredItems(decoded))
+            data = Self.applyingLeagueDefault(Self.addingHolidayBoardIfNeeded(Self.removingRetiredItems(decoded)))
         } else {
             data = SampleData.makeAppData()
         }
@@ -85,6 +85,16 @@ final class MissionStore: ObservableObject {
             d.tiles += SampleData.holidayTiles()
         }
         d.settings.holidayBoardSeeded = true
+        return d
+    }
+
+    /// Rugby league is the main sport now. Older saves that still had the
+    /// old AFL default switch once; a later pick of AFL stays.
+    static func applyingLeagueDefault(_ input: AppData) -> AppData {
+        var d = input
+        guard !d.settings.leagueDefaultApplied else { return d }
+        if d.settings.sport == .afl { d.settings.sport = .league }
+        d.settings.leagueDefaultApplied = true
         return d
     }
 
@@ -341,7 +351,7 @@ final class MissionStore: ObservableObject {
 
     /// A ladder step reached but not celebrated yet on this device.
     var unseenLevel: SeasonLevel? {
-        let level = Season.level(for: starsEarned)
+        let level = Season.level(for: starsEarned, sport: data.settings.sport)
         return level.stars > data.settings.seenLevelStars ? level : nil
     }
 
@@ -363,6 +373,57 @@ final class MissionStore: ObservableObject {
         change { $0.starEvents.append(StarEvent(date: Date(), reason: reason, amount: amount, key: key)) }
         if amount > 0 { starPulse += 1 }
         return true
+    }
+
+    // MARK: Footy bonuses
+
+    /// The time a part of the day counts as "early" until: the start of the
+    /// next thing on today's plan, or a usual time if the plan has none.
+    func goldenPointDeadline(for part: DayPart, dateKey: String) -> Int {
+        let list = items(for: dateKey).sorted { $0.minuteOfDay < $1.minuteOfDay }
+        if let index = list.firstIndex(where: { $0.kind == .jobs && $0.jobPart == part }),
+           index + 1 < list.count {
+            return list[index + 1].minuteOfDay
+        }
+        switch part {
+        case .morning: return 8 * 60 + 30
+        case .afterSchool: return 17 * 60 + 30
+        case .bedtime: return 20 * 60
+        }
+    }
+
+    /// A bonus star for finishing a part of the day before its deadline. Once a day each.
+    @discardableResult
+    func awardGoldenPointIfEarly(for part: DayPart, dateKey: String, now: Date = Date()) -> Bool {
+        guard dateKey == DateKey.today else { return false }
+        let comps = Calendar.current.dateComponents([.hour, .minute], from: now)
+        let minute = (comps.hour ?? 0) * 60 + (comps.minute ?? 0)
+        guard minute < goldenPointDeadline(for: part, dateKey: dateKey) else { return false }
+        return awardStar("\(Footy.goldenPointTitle(sport: data.settings.sport)) Finished \(part.label(on: activeBoard).lowercased()) jobs early",
+                         key: "\(dateKey)-golden-\(part.rawValue)")
+    }
+
+    /// All of today's parts with jobs are done.
+    func isWholeDayDone(dateKey: String) -> Bool {
+        let parts = DayPart.allCases.filter { !tiles(for: $0).isEmpty }
+        return !parts.isEmpty && parts.allSatisfy { isPartDone($0, dateKey: dateKey) }
+    }
+
+    /// The end-of-day award, given once a day. Returns true if given now.
+    @discardableResult
+    func awardPlayerOfMatch(dateKey: String) -> Bool {
+        awardStar("\(Footy.awardTitle(sport: data.settings.sport))", amount: 3, key: "\(dateKey)-potm")
+    }
+
+    /// How many end-of-day awards have been won.
+    var playerOfMatchCount: Int {
+        data.starEvents.filter { $0.key?.hasSuffix("-potm") ?? false }.count
+    }
+
+    /// Stars earned on one day.
+    func starsEarned(on dateKey: String) -> Int {
+        data.starEvents.filter { $0.amount > 0 && DateKey.key(for: $0.date) == dateKey && !($0.key?.hasPrefix("refund-") ?? false) }
+            .reduce(0) { $0 + $1.amount }
     }
 
     // MARK: Brave tries

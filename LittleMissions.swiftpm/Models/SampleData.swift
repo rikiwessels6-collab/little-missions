@@ -126,6 +126,7 @@ enum SampleData {
 
         data.tiles += holidayTiles()
         data.settings.holidayBoardSeeded = true
+        data.settings.leagueDefaultApplied = true
 
         data.rewards = [
             Reward(title: "Pick the movie", icon: "🎬", cost: 10),

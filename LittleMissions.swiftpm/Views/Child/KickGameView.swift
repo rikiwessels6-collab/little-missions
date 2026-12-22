@@ -13,14 +13,24 @@ struct KickGameView: View {
 
     private let totalKicks = 3
 
+    /// What a kick scored.
+    enum Outcome: Equatable {
+        case miss
+        case behind   // AFL: between a goal post and a behind post, 1 point
+        case goal     // a goal, a conversion or a penalty
+
+        var scored: Bool { self != .miss }
+    }
+
     enum Flight: Equatable {
         case ready
-        case flying(target: CGPoint, scored: Bool)
-        case result(scored: Bool)
+        case flying(target: CGPoint, outcome: Outcome)
+        case result(Outcome)
     }
 
     @State private var kicksLeft = 3
     @State private var goals = 0
+    @State private var behinds = 0
     @State private var flight: Flight = .ready
     @State private var drag: CGSize = .zero
     @State private var ballPosition: CGPoint = .zero
@@ -46,8 +56,8 @@ struct KickGameView: View {
                     .ignoresSafeArea()
                 Stripes().fill(Color.white.opacity(0.08)).ignoresSafeArea()
 
-                GoalPosts(sport: palette.sport, size: goalWidth * 1.4)
-                    .frame(width: goalWidth * 1.4, height: goalWidth)
+                GoalPosts(sport: palette.sport, size: postSize(goalWidth), height: goalWidth * 1.4)
+                    .frame(width: postSize(goalWidth), height: goalWidth)
                     .position(x: goalCentreX * size.width, y: goalY)
 
                 if !finished {
@@ -68,8 +78,8 @@ struct KickGameView: View {
                 }
                 .padding()
 
-                if case .result(let scored) = flight, !finished {
-                    resultBanner(scored: scored)
+                if case .result(let outcome) = flight, !finished {
+                    resultBanner(outcome)
                         .position(x: size.width / 2, y: size.height * 0.48)
                         .transition(.scale.combined(with: .opacity))
                 }
@@ -92,7 +102,7 @@ struct KickGameView: View {
 
     private var header: some View {
         HStack {
-            Text("Kick for goal!")
+            Text(Footy.kickTitle(sport: palette.sport))
                 .font(.largeTitle.bold())
             Spacer()
             Button("Close") { dismiss() }
@@ -113,7 +123,7 @@ struct KickGameView: View {
                 }
             }
             Spacer()
-            Text("Goals: \(goals)")
+            Text(scoreText)
                 .font(.title.bold())
                 .contentTransition(.numericText())
         }
@@ -121,15 +131,41 @@ struct KickGameView: View {
         .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
     }
 
-    private func resultBanner(scored: Bool) -> some View {
+    /// AFL shows goals.behinds (total), like a real scoreboard.
+    private var scoreText: String {
+        switch palette.sport {
+        case .afl: return "\(goals).\(behinds) (\(goals * 6 + behinds))"
+        case .league: return "Points: \(goals * 2)"
+        case .soccer: return "Goals: \(goals)"
+        }
+    }
+
+    private func bannerTitle(_ outcome: Outcome) -> String {
+        switch outcome {
+        case .goal:
+            switch palette.sport {
+            case .league: return "CONVERTED!"
+            case .afl: return "GOAL! 6 points"
+            case .soccer: return "GOAL!"
+            }
+        case .behind: return "BEHIND! 1 point"
+        case .miss: return palette.sport == .league ? "Just wide." : "Just missed."
+        }
+    }
+
+    private func resultBanner(_ outcome: Outcome) -> some View {
         VStack(spacing: 6) {
-            Text(scored ? "GOAL!" : "Just missed.")
-                .font(.system(size: 54, weight: .black, design: .rounded))
-                .foregroundStyle(scored ? palette.primary : .primary)
-            if scored, let cheer = palette.randomCheer {
+            Text(bannerTitle(outcome))
+                .font(.system(size: 50, weight: .black, design: .rounded))
+                .foregroundStyle(outcome == .goal ? palette.primary : .primary)
+                .multilineTextAlignment(.center)
+            if outcome == .goal, let cheer = palette.randomCheer {
                 Text(cheer).font(.title2.bold()).foregroundStyle(palette.secondary)
             }
-            if !scored {
+            if outcome == .behind {
+                Text("So close! Still on the board.").font(.title2)
+            }
+            if outcome == .miss {
                 Text("Have another kick.").font(.title2)
             }
         }
@@ -140,8 +176,9 @@ struct KickGameView: View {
     private var finishedCard: some View {
         VStack(spacing: 18) {
             BuddyFigure(mood: .cheer, size: 120)
-            Text("You kicked \(goals) goal\(goals == 1 ? "" : "s").")
+            Text(finishedText)
                 .font(.largeTitle.bold())
+                .multilineTextAlignment(.center)
             Label("You earned a bonus star.", systemImage: "star.fill")
                 .font(.title2)
             Button("Back to my jobs") { dismiss() }
@@ -151,6 +188,19 @@ struct KickGameView: View {
         .padding(32)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 36, style: .continuous))
         .padding()
+    }
+
+    private var finishedText: String {
+        switch palette.sport {
+        case .league: return goals == 0 ? "Good kicking! The try still counts." : "You converted \(goals) of \(totalKicks)!"
+        case .afl: return "Final score: \(goals).\(behinds) (\(goals * 6 + behinds))"
+        case .soccer: return "You scored \(goals) goal\(goals == 1 ? "" : "s")."
+        }
+    }
+
+    /// The posts are drawn wider for AFL, so goals and behinds are both fair to hit.
+    private func postSize(_ goalWidth: CGFloat) -> CGFloat {
+        palette.sport == .afl ? goalWidth * 2.2 : goalWidth * 1.4
     }
 
     // MARK: Kicking
@@ -171,26 +221,42 @@ struct KickGameView: View {
                 let travel = start.y - goalY
                 let x = start.x + dx * travel / max(-dy, 1)
                 let target = CGPoint(x: x, y: goalY)
-                let scored = abs(x - goalCentreX * size.width) < goalWidth * 0.42
-                kick(to: target, scored: scored)
+                let offset = abs(x - goalCentreX * size.width)
+                kick(to: target, outcome: outcome(offset: offset, goalWidth: goalWidth))
             }
     }
 
-    private func kick(to target: CGPoint, scored: Bool) {
+    private func outcome(offset: CGFloat, goalWidth: CGFloat) -> Outcome {
+        switch palette.sport {
+        case .afl:
+            let posts = postSize(goalWidth)
+            let goalHalf = posts * 0.06 + 5 + 10    // between the two tall posts, a little kind
+            let behindHalf = posts * 0.18 + 15 + 10 // out to the short posts
+            if offset < goalHalf { return .goal }
+            if offset < behindHalf { return .behind }
+            return .miss
+        case .league, .soccer:
+            return offset < goalWidth * 0.42 ? .goal : .miss
+        }
+    }
+
+    private func kick(to target: CGPoint, outcome: Outcome) {
+        let scored = outcome.scored
         kicksLeft -= 1
         SoundCue.step.play(effects)
-        flight = .flying(target: target, scored: scored)
+        flight = .flying(target: target, outcome: outcome)
         withAnimation(effects.animates ? .easeOut(duration: 0.7) : nil) {
             ballPosition = target
             ballSpin += 540
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.75) {
+            if outcome == .goal { goals += 1 }
+            if outcome == .behind { behinds += 1 }
             if scored {
-                goals += 1
                 cheerTick += 1
                 SoundCue.finish.play(effects)
             }
-            flight = .result(scored: scored)
+            flight = .result(outcome)
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.4) { nextKick() }
         }
     }
@@ -209,7 +275,8 @@ struct KickGameView: View {
 
     /// The goal drifts slowly from side to side. It stays still if animations are off.
     private func moveGoal() {
-        guard effects.animates, flight == .ready || flight == Flight.result(scored: false) || flight == Flight.result(scored: true) else { return }
+        guard effects.animates else { return }
+        if case .flying = flight { return }
         let speed: CGFloat = 0.0035
         goalCentreX += movingRight ? speed : -speed
         if goalCentreX > 0.68 { movingRight = false }

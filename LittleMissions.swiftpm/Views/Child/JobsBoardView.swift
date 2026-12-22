@@ -17,6 +17,10 @@ struct JobsBoardView: View {
     @State private var missionTile: RoutineTile?
     @State private var timerTile: RoutineTile?
     @State private var timerFinished: RoutineTile?
+    @State private var call: String?
+    @State private var callID = 0
+    @State private var goldenPoint = false
+    @State private var playerOfMatch = false
     @State private var kickPart: DayPart?
     @State private var fact: ScienceFact?
 
@@ -28,6 +32,9 @@ struct JobsBoardView: View {
                 VStack(spacing: 18) {
                     BuddyStrip(part: part, dateKey: dateKey)
                     PartPicker(part: $part, dateKey: dateKey)
+                    if !tiles.isEmpty {
+                        FieldProgressCard(done: store.doneCount(for: part, dateKey: dateKey), total: tiles.count, part: part)
+                    }
                     ViewThatFits(in: .horizontal) {
                         HStack(spacing: 12) {
                             ReadAloudButton(text: { ReadAloudText.jobs(store, part: part, dateKey: dateKey) })
@@ -86,8 +93,20 @@ struct JobsBoardView: View {
                     .tint(palette.primary)
             }
 
+            if let call {
+                VStack {
+                    CommentatorBanner(text: call)
+                        .padding(.top, 8)
+                    Spacer()
+                }
+                .transition(.move(edge: .top).combined(with: .opacity))
+                .zIndex(2)
+                .allowsHitTesting(false)
+            }
+
             if let done = partDone {
-                PartDoneOverlay(part: done) {
+                PartDoneOverlay(part: done, goldenPoint: goldenPoint, playerOfMatch: playerOfMatch,
+                                starsToday: store.starsEarned(on: dateKey)) {
                     withAnimation(.easeOut(duration: 0.25)) { partDone = nil }
                 } kick: {
                     partDone = nil
@@ -157,11 +176,29 @@ struct JobsBoardView: View {
         tileTick += 1
         SoundCue.step.play(effects)
         celebrate += 1
+        showCall(for: tile.part)
         if finishedPart {
+            goldenPoint = store.awardGoldenPointIfEarly(for: tile.part, dateKey: dateKey)
+            playerOfMatch = store.isWholeDayDone(dateKey: dateKey) && store.awardPlayerOfMatch(dateKey: dateKey)
             SoundCue.finish.play(effects)
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) {
                 withAnimation(.spring(response: 0.5, dampingFraction: 0.7)) { partDone = tile.part }
             }
+        }
+    }
+
+    /// A commentator call for the tick, read aloud when that is turned on.
+    private func showCall(for part: DayPart) {
+        let list = store.tiles(for: part)
+        let done = list.filter { store.isTileDone($0.id, dateKey: dateKey) }.count
+        let text = Footy.call(sport: store.settings.sport, name: store.settings.childName, done: done, total: list.count)
+        callID += 1
+        let id = callID
+        withAnimation(.spring(response: 0.45, dampingFraction: 0.8)) { call = text }
+        if store.settings.readAloudOn { Speaker.shared.speak(text) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3.2) {
+            guard id == callID else { return }
+            withAnimation(.easeOut(duration: 0.3)) { call = nil }
         }
     }
 
@@ -321,6 +358,9 @@ struct RestButton: View {
 
 struct PartDoneOverlay: View {
     let part: DayPart
+    var goldenPoint = false
+    var playerOfMatch = false
+    var starsToday = 0
     let close: () -> Void
     @EnvironmentObject private var store: MissionStore
     let kick: () -> Void
@@ -336,13 +376,30 @@ struct PartDoneOverlay: View {
             if effects.showsConfetti {
                 ConfettiBurst(pieceCount: 120, duration: 2.6).ignoresSafeArea()
             }
-            VStack(spacing: 20) {
-                CelebrationArt(size: 220)
-                Text("All your \(part.label(on: store.activeBoard).lowercased()) jobs are done.")
-                    .font(.largeTitle.bold())
+            ScrollView {
+            VStack(spacing: 18) {
+                if palette.sport == .soccer || palette.celebration == .footy {
+                    CelebrationArt(size: playerOfMatch ? 170 : 210)
+                } else {
+                    Text(Footy.partDoneTitle(sport: palette.sport, part: part))
+                        .font(.system(size: 64, weight: .black, design: .rounded))
+                        .foregroundStyle(palette.primary)
+                        .shadow(color: palette.highlight, radius: 0, x: 4, y: 4)
+                        .scaleEffect(pop ? 1 : 0.3)
+                    CelebrationArt(size: playerOfMatch ? 150 : 190)
+                }
+                Text(Footy.partDoneLine(sport: palette.sport, part: part, partLabel: part.label(on: store.activeBoard)))
+                    .font(.title.bold())
                     .multilineTextAlignment(.center)
+                if goldenPoint {
+                    GoldenPointBadge(sport: palette.sport)
+                        .transition(.scale.combined(with: .opacity))
+                }
+                if playerOfMatch {
+                    PlayerOfMatchCard(sport: palette.sport, name: store.settings.childName, starsToday: starsToday)
+                }
                 Button(action: kick) {
-                    Label("Kick for goal!", systemImage: "figure.soccer")
+                    Label(Footy.kickButton(sport: palette.sport), systemImage: palette.sport == .soccer ? "figure.soccer" : (palette.sport == .afl ? "figure.australian.football" : "figure.rugby"))
                 }
                 .buttonStyle(BigButtonStyle(color: .orange, height: 70))
                 .frame(maxWidth: 360)
@@ -356,8 +413,13 @@ struct PartDoneOverlay: View {
                     .font(.title3)
             }
             .padding(32)
+            .frame(maxWidth: 620)
             .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 36, style: .continuous))
             .padding(24)
+            .frame(maxWidth: .infinity)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            .defaultScrollAnchor(.center)
         }
         .onAppear {
             guard effects.animates else { pop = true; return }

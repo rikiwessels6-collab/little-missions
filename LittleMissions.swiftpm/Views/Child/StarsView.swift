@@ -32,6 +32,14 @@ struct StarsView: View {
         }
     }
 
+    private var awardsText: String {
+        let count = store.playerOfMatchCount
+        switch store.settings.sport {
+        case .afl: return "\(count * 3) votes this season, best on ground \(count) time\(count == 1 ? "" : "s")"
+        case .league, .soccer: return "Player of the match \(count) time\(count == 1 ? "" : "s")"
+        }
+    }
+
     private var totalCard: some View {
         VStack(spacing: 10) {
             HStack(spacing: 12) {
@@ -47,6 +55,14 @@ struct StarsView: View {
                 .font(.title3)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
+            if store.playerOfMatchCount > 0 {
+                Label(awardsText, systemImage: "medal.fill")
+                    .font(.headline)
+                    .foregroundStyle(palette.primary)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 8)
+                    .background(palette.primary.opacity(0.12), in: Capsule())
+            }
         }
         .frame(maxWidth: .infinity)
         .padding(24)
@@ -83,36 +99,17 @@ struct MyStylePicker: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("My colours").font(.title2.bold())
+            Text("Pick your side").font(.title2.bold())
             HStack(spacing: 14) {
-                ForEach(ColorTheme.allCases) { theme in
-                    let palette = Palette(theme: theme, celebration: store.settings.celebrationStyle)
-                    let selected = store.settings.colorTheme == theme
-                    Button {
-                        var s = store.settings
-                        s.colorTheme = theme
-                        withAnimation(.spring(response: 0.4, dampingFraction: 0.7)) { store.updateSettings(s) }
-                    } label: {
-                        VStack(spacing: 8) {
-                            HStack(spacing: 0) {
-                                palette.primary
-                                palette.secondary
-                                palette.highlight
-                            }
-                            .frame(height: 50)
-                            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                    .stroke(selected ? Color.primary : .clear, lineWidth: 3)
-                            )
-                            .scaleEffect(selected ? 1.05 : 1)
-                            Text(theme.label)
-                                .font(.subheadline.weight(selected ? .bold : .regular))
-                                .foregroundStyle(.primary)
-                                .multilineTextAlignment(.center)
-                        }
-                    }
-                    .buttonStyle(SquishyButtonStyle())
+                ForEach(ColorTheme.allCases.filter(\.isSide)) { theme in
+                    themeButton(theme, height: 70)
+                }
+            }
+            Text("Or other colours").font(.title3.bold())
+                .padding(.top, 4)
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 140), spacing: 14)], spacing: 14) {
+                ForEach(ColorTheme.allCases.filter { !$0.isSide }) { theme in
+                    themeButton(theme, height: 44)
                 }
             }
 
@@ -145,9 +142,9 @@ struct MyStylePicker: View {
                         VStack(spacing: 6) {
                             Text(unlocked ? (style == .footy ? store.settings.sport.ball : style.emoji) : "🔒")
                                 .font(.system(size: 36))
-                            Text(style == .footy ? "Goal" : style.label)
+                            Text(style == .footy ? (store.settings.sport == .league ? "Try" : "Goal") : style.label)
                                 .font(.subheadline.weight(selected ? .bold : .regular))
-                            if !unlocked, let level = Season.levels.first(where: { $0.unlocks == style }) {
+                            if !unlocked, let level = Season.levels(for: store.settings.sport).first(where: { $0.unlocks == style }) {
                                 Text("At \(level.name)")
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
@@ -176,6 +173,48 @@ struct MyStylePicker: View {
 }
 
 /// The season ladder: rungs from Rookie to Legend, climbed with stars earned.
+extension MyStylePicker {
+    @ViewBuilder
+    func themeButton(_ theme: ColorTheme, height: CGFloat) -> some View {
+        let palette = Palette(theme: theme, celebration: store.settings.celebrationStyle)
+        let selected = store.settings.colorTheme == theme
+        Button {
+            var s = store.settings
+            s.colorTheme = theme
+            withAnimation(.spring(response: 0.4, dampingFraction: 0.7)) { store.updateSettings(s) }
+        } label: {
+            VStack(spacing: 8) {
+                ZStack {
+                    HStack(spacing: 0) {
+                        palette.primary
+                        palette.secondary
+                        palette.highlight
+                    }
+                    if let cheer = theme.sideCheer, selected {
+                        Text(cheer)
+                            .font(.headline.weight(.heavy))
+                            .foregroundStyle(.white)
+                            .shadow(radius: 2)
+                    }
+                }
+                .frame(height: height)
+                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .stroke(selected ? Color.primary : .clear, lineWidth: 3)
+                )
+                .scaleEffect(selected ? 1.04 : 1)
+                Text(theme.label)
+                    .font(.subheadline.weight(selected ? .bold : .regular))
+                    .foregroundStyle(.primary)
+                    .multilineTextAlignment(.center)
+            }
+        }
+        .buttonStyle(SquishyButtonStyle())
+        .accessibilityLabel("\(theme.label)\(selected ? ", chosen" : "")")
+    }
+}
+
 struct SeasonLadderView: View {
     @EnvironmentObject private var store: MissionStore
     @Environment(\.palette) private var palette
@@ -183,7 +222,8 @@ struct SeasonLadderView: View {
 
     var body: some View {
         let earned = store.starsEarned
-        let current = Season.level(for: earned)
+        let sport = store.settings.sport
+        let current = Season.level(for: earned, sport: sport)
         VStack(alignment: .leading, spacing: 12) {
             HStack {
                 Text("My season ladder").font(.title2.bold())
@@ -194,7 +234,15 @@ struct SeasonLadderView: View {
                     .padding(.vertical, 6)
                     .background(palette.primary.opacity(0.15), in: Capsule())
             }
-            if let next = Season.next(after: earned) {
+            if Season.isGrandFinalWeek(earned) && sport != .soccer {
+                Label("It's Grand Final week! Keep earning stars to win the premiership.", systemImage: "flame.fill")
+                    .font(.headline)
+                    .foregroundStyle(.orange)
+                    .padding(12)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Color.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            }
+            if let next = Season.next(after: earned, sport: sport) {
                 VStack(alignment: .leading, spacing: 6) {
                     ProgressView(value: Double(earned - current.stars), total: Double(next.stars - current.stars))
                         .tint(palette.primary)
@@ -203,10 +251,10 @@ struct SeasonLadderView: View {
                         .foregroundStyle(.secondary)
                 }
             } else {
-                Text("You reached the top of the ladder!").font(.headline)
+                Text(sport == .soccer ? "You reached the top of the ladder!" : "Premiers! You won the whole season.").font(.headline)
             }
             VStack(spacing: 0) {
-                ForEach(Season.levels.reversed()) { level in
+                ForEach(Season.levels(for: sport).reversed()) { level in
                     let reached = earned >= level.stars
                     let isCurrent = level == current
                     HStack(spacing: 12) {
@@ -256,9 +304,12 @@ struct LevelUpOverlay: View {
             if effects.showsConfetti { ConfettiBurst(pieceCount: 120, duration: 2.6).ignoresSafeArea() }
             VStack(spacing: 18) {
                 BuddyFigure(mood: pop ? .cheer : .idle, size: 130, levelIcon: level.icon)
-                Text("You moved up the ladder!")
-                    .font(.title2.weight(.semibold))
-                    .foregroundStyle(.secondary)
+                if Season.isTop(level) {
+                    TrophyLift(size: 160)
+                }
+                Text(Season.isTop(level) ? "PREMIERS!" : "You moved up the ladder!")
+                    .font(Season.isTop(level) ? .system(size: 52, weight: .black, design: .rounded) : .title2.weight(.semibold))
+                    .foregroundStyle(Season.isTop(level) ? AnyShapeStyle(palette.highlight) : AnyShapeStyle(.secondary))
                 Text("\(level.icon) \(level.name)")
                     .font(.system(size: 44, weight: .black, design: .rounded))
                     .foregroundStyle(palette.primary)

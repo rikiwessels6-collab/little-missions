@@ -6,6 +6,8 @@ enum Theme {
     static let maroon = Color(red: 0.45, green: 0.08, blue: 0.25)
     static let gold = Color(red: 0.98, green: 0.74, blue: 0.13)
     static let blue = Color(red: 0.0, green: 0.33, blue: 0.64)
+    static let skyBlue = Color(red: 0.25, green: 0.6, blue: 0.9)
+    static let navy = Color(red: 0.05, green: 0.15, blue: 0.4)
     static let star = Color(red: 1.0, green: 0.78, blue: 0.18)
     static let calm = Color(red: 0.55, green: 0.78, blue: 0.68)
     static let change = Color.orange
@@ -23,28 +25,31 @@ struct Palette {
     var badgePhotoID: String? = nil
     var sport: Sport = .afl
 
-    /// One of the parent's team cheers, or nil if none are set.
-    var randomCheer: String? { cheers.randomElement() }
+    /// One of the parent's team cheers or the side's cheer, or nil if none are set.
+    var randomCheer: String? { (cheers + [theme.sideCheer].compactMap { $0 }).randomElement() }
 
     var primary: Color {
         switch theme {
         case .ocean: return .teal
-        case .maroonGold, .maroonGoldBlue: return Theme.maroon
+        case .maroonGold, .maroonGoldBlue, .teamMaroon: return Theme.maroon
+        case .teamBlue: return Theme.skyBlue
         }
     }
 
     var secondary: Color {
         switch theme {
         case .ocean: return .blue
-        case .maroonGold: return Theme.gold
+        case .maroonGold, .teamMaroon: return Theme.gold
         case .maroonGoldBlue: return Theme.blue
+        case .teamBlue: return Theme.navy
         }
     }
 
     var highlight: Color {
         switch theme {
         case .ocean: return Theme.star
-        case .maroonGold, .maroonGoldBlue: return Theme.gold
+        case .maroonGold, .maroonGoldBlue, .teamMaroon: return Theme.gold
+        case .teamBlue: return Theme.star
         }
     }
 
@@ -56,6 +61,8 @@ struct Palette {
         case .ocean: return [.pink, .orange, .yellow, .green, .teal, .blue, .purple]
         case .maroonGold: return [Theme.maroon, Theme.gold, .white, Theme.maroon, Theme.gold]
         case .maroonGoldBlue: return [Theme.maroon, Theme.gold, Theme.blue, .white]
+        case .teamMaroon: return [Theme.maroon, Theme.gold, .white, Theme.maroon]
+        case .teamBlue: return [Theme.skyBlue, Theme.navy, .white, Theme.skyBlue]
         }
     }
 

@@ -173,7 +173,7 @@ struct BuddyStrip: View {
 
     var body: some View {
         HStack(alignment: .center, spacing: 10) {
-            BuddyFigure(mood: mood, size: 96, levelIcon: Season.level(for: store.starsEarned).icon)
+            BuddyFigure(mood: mood, size: 96, levelIcon: Season.level(for: store.starsEarned, sport: store.settings.sport).icon)
                 .onTapGesture { tapped() }
             if !line.isEmpty {
                 Text(line)

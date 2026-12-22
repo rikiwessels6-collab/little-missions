@@ -240,7 +240,7 @@ struct FootyGoal: View {
 
             if cheer {
                 VStack(spacing: 4) {
-                    Text("GOAL!")
+                    Text(palette.sport == .league ? "TRY!" : "GOAL!")
                         .font(.system(size: size * 0.2, weight: .black, design: .rounded))
                         .foregroundStyle(palette.primary)
                         .shadow(color: palette.highlight, radius: 0, x: 3, y: 3)
@@ -274,7 +274,7 @@ struct FootyGoal: View {
             withAnimation(.easeOut(duration: 1.0)) { kick = 1 }
             withAnimation(.spring(response: 0.45, dampingFraction: 0.55).delay(0.9)) { cheer = true }
         }
-        .accessibilityLabel("Goal")
+        .accessibilityLabel(palette.sport == .league ? "Try" : "Goal")
     }
 }
 
@@ -327,7 +327,7 @@ struct FootyTry: View {
                 .foregroundStyle(palette.primary)
                 .scaleEffect(dive ? 1 : 0.2)
                 .opacity(dive ? 1 : 0)
-            if let cheer = palette.cheers.first {
+            if let cheer = palette.cheers.first ?? palette.theme.sideCheer {
                 Text(cheer)
                     .font(.title2.weight(.heavy))
                     .foregroundStyle(palette.secondary)
@@ -505,6 +505,8 @@ struct RocketLaunch: View {
 struct GoalPosts: View {
     let sport: Sport
     var size: CGFloat = 240
+    /// Post height base when the posts are drawn wider than they are tall.
+    var height: CGFloat? = nil
     @Environment(\.palette) private var palette
 
     var body: some View {
@@ -512,12 +514,12 @@ struct GoalPosts: View {
         case .afl:
             // Two tall goal posts with a shorter post on each side.
             HStack(alignment: .bottom, spacing: size * 0.12) {
-                post(height: size * 0.6)
-                post(height: size * 0.9)
-                post(height: size * 0.9)
-                post(height: size * 0.6)
+                post(height: (height ?? size) * 0.6)
+                post(height: (height ?? size) * 0.9)
+                post(height: (height ?? size) * 0.9)
+                post(height: (height ?? size) * 0.6)
             }
-            .offset(y: size * 0.05)
+            .offset(y: (height ?? size) * 0.05)
         case .league:
             // H-shaped posts with a crossbar.
             ZStack {

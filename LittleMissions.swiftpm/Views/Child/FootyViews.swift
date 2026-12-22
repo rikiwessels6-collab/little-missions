@@ -1,0 +1,238 @@
+import SwiftUI
+
+// MARK: - Set of six / the field
+
+/// The jobs for this part of the day, played as a set of six (rugby league),
+/// a run at goal (AFL) or an attack on goal (soccer).
+struct FieldProgressCard: View {
+    let done: Int
+    let total: Int
+    let part: DayPart
+    @EnvironmentObject private var store: MissionStore
+    @Environment(\.palette) private var palette
+    @Environment(\.effects) private var effects
+
+    private var sport: Sport { palette.sport }
+    private var progress: Double { Footy.fieldProgress(done: done, total: total) }
+    private var finished: Bool { total > 0 && done >= total }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(headline)
+                    .font(.title3.weight(.heavy))
+                    .contentTransition(.numericText())
+                Spacer()
+                if sport == .league {
+                    tackleDots
+                } else if sport == .afl {
+                    Text(quarterLabel)
+                        .font(.subheadline.weight(.semibold))
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 4)
+                        .background(palette.primary.opacity(0.15), in: Capsule())
+                }
+            }
+            field
+                .frame(height: 64)
+        }
+        .padding(16)
+        .background(Theme.cardBackground, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .animation(effects.animates ? .spring(response: 0.6, dampingFraction: 0.75) : nil, value: done)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(headline)
+    }
+
+    private var headline: String {
+        guard total > 0 else { return "No jobs to play" }
+        switch sport {
+        case .league:
+            if finished { return "Try scored!" }
+            if done == 0 { return "Kick-off! Six tackles to score." }
+            return "Tackle \(max(1, Footy.tackle(done: done, total: total))) of 6"
+        case .afl:
+            if finished { return "Goal!" }
+            if done == 0 { return "Ball up! Move it to the goals." }
+            return "\(total - done) more to get in range"
+        case .soccer:
+            if finished { return "Goal!" }
+            return done == 0 ? "Kick-off!" : "\(total - done) more to score"
+        }
+    }
+
+    private var quarterLabel: String {
+        switch part {
+        case .morning: return "1st quarter"
+        case .afterSchool: return "2nd quarter"
+        case .bedtime: return "Last quarter"
+        }
+    }
+
+    private var tackleDots: some View {
+        let tackle = Footy.tackle(done: done, total: total)
+        return HStack(spacing: 6) {
+            ForEach(1...6, id: \.self) { number in
+                Text("\(number)")
+                    .font(.caption.weight(.bold))
+                    .frame(width: 24, height: 24)
+                    .foregroundStyle(number <= tackle ? .white : .secondary)
+                    .background(Circle().fill(number <= tackle ? palette.primary : Color(.tertiarySystemFill)))
+                    .scaleEffect(number == tackle && effects.animates ? 1.12 : 1)
+            }
+        }
+        .accessibilityHidden(true)
+    }
+
+    private var field: some View {
+        GeometryReader { geo in
+            let width = geo.size.width
+            let endZone: CGFloat = 54
+            let runWidth = width - endZone - 24
+            ZStack(alignment: .leading) {
+                // Grass with field lines.
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .fill(LinearGradient(colors: [Color.green.opacity(0.45), Color.green.opacity(0.7)],
+                                         startPoint: .leading, endPoint: .trailing))
+                HStack(spacing: 0) {
+                    ForEach(0..<6, id: \.self) { _ in
+                        Rectangle().fill(Color.white.opacity(0.35)).frame(width: 2)
+                        Spacer()
+                    }
+                }
+                .padding(.horizontal, 12)
+                .frame(width: width - endZone)
+
+                // The end: try line, goals or net.
+                endMarker
+                    .frame(width: endZone, height: geo.size.height)
+                    .offset(x: width - endZone)
+
+                // The ball.
+                Text(sport.ball)
+                    .font(.system(size: 34))
+                    .rotationEffect(.degrees(finished ? (sport == .league ? 90 : 0) : progress * 360))
+                    .offset(x: 12 + runWidth * progress + (finished ? 22 : 0))
+                    .shadow(color: .black.opacity(0.2), radius: 2, y: 2)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var endMarker: some View {
+        switch sport {
+        case .league:
+            ZStack {
+                Rectangle().fill(palette.highlight.opacity(finished ? 0.9 : 0.5))
+                Text("TRY")
+                    .font(.caption.weight(.black))
+                    .rotationEffect(.degrees(-90))
+                    .foregroundStyle(palette.primary)
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        case .afl:
+            HStack(alignment: .bottom, spacing: 6) {
+                ForEach([0.55, 0.9, 0.9, 0.55], id: \.self) { h in
+                    RoundedRectangle(cornerRadius: 2).fill(Color.white).frame(width: 4, height: 56 * h)
+                }
+            }
+        case .soccer:
+            ZStack {
+                NetPattern().stroke(Color.white.opacity(0.6), lineWidth: 1).padding(6)
+                RoundedRectangle(cornerRadius: 4).stroke(Color.white, lineWidth: 4).padding(4)
+            }
+        }
+    }
+}
+
+// MARK: - Commentator
+
+/// A short commentator call that drops in from the top, then goes away.
+struct CommentatorBanner: View {
+    let text: String
+    @Environment(\.palette) private var palette
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "mic.fill")
+                .font(.title3)
+                .foregroundStyle(.white)
+                .frame(width: 40, height: 40)
+                .background(palette.primary, in: Circle())
+            Text(text)
+                .font(.title3.weight(.bold))
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.vertical, 12)
+        .padding(.horizontal, 16)
+        .background(.regularMaterial, in: Capsule())
+        .overlay(Capsule().stroke(palette.highlight.opacity(0.6), lineWidth: 2))
+        .shadow(color: .black.opacity(0.12), radius: 10, y: 4)
+        .padding(.horizontal, 24)
+        .accessibilityLabel("Commentator: \(text)")
+    }
+}
+
+// MARK: - Golden point
+
+struct GoldenPointBadge: View {
+    let sport: Sport
+    @Environment(\.effects) private var effects
+    @State private var shine = false
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Text("⏱️").font(.title)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(Footy.goldenPointTitle(sport: sport))
+                    .font(.title3.weight(.black))
+                Text("You finished early. Bonus star!")
+                    .font(.subheadline)
+            }
+        }
+        .padding(.horizontal, 18)
+        .padding(.vertical, 10)
+        .background(Theme.gold.opacity(shine ? 0.35 : 0.2), in: Capsule())
+        .overlay(Capsule().stroke(Theme.gold, lineWidth: 2))
+        .onAppear {
+            guard effects.animates else { return }
+            withAnimation(.easeInOut(duration: 1.4).repeatCount(2, autoreverses: true)) { shine = true }
+        }
+    }
+}
+
+// MARK: - Player of the match
+
+struct PlayerOfMatchCard: View {
+    let sport: Sport
+    let name: String
+    let starsToday: Int
+    @Environment(\.palette) private var palette
+    @Environment(\.effects) private var effects
+    @State private var pop = false
+
+    var body: some View {
+        VStack(spacing: 10) {
+            Text(Footy.awardIcon(sport: sport))
+                .font(.system(size: 64))
+                .scaleEffect(pop ? 1 : 0.3)
+                .rotationEffect(.degrees(pop ? 0 : -30))
+            Text(Footy.awardTitle(sport: sport).uppercased())
+                .font(.system(size: 28, weight: .black, design: .rounded))
+                .foregroundStyle(palette.primary)
+            Text(Footy.awardLine(sport: sport, name: name))
+                .font(.title3)
+                .multilineTextAlignment(.center)
+            Label("\(starsToday) stars today, plus 3 for the award", systemImage: "star.fill")
+                .font(.headline)
+                .foregroundStyle(palette.highlight)
+        }
+        .padding(20)
+        .frame(maxWidth: .infinity)
+        .background(palette.highlight.opacity(0.15), in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .onAppear {
+            guard effects.animates else { pop = true; return }
+            withAnimation(.spring(response: 0.6, dampingFraction: 0.5).delay(0.4)) { pop = true }
+        }
+    }
+}

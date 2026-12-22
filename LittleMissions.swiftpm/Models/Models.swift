@@ -334,17 +334,33 @@ enum EffectsLevel: String, Codable, CaseIterable, Identifiable {
 }
 
 enum ColorTheme: String, Codable, CaseIterable, Identifiable {
-    case ocean
+    case teamMaroon
+    case teamBlue
     case maroonGold
     case maroonGoldBlue
+    case ocean
 
     var id: String { rawValue }
 
     var label: String {
         switch self {
+        case .teamMaroon: return "Team Maroon"
+        case .teamBlue: return "Team Blue"
         case .ocean: return "Ocean"
         case .maroonGold: return "Maroon and gold"
         case .maroonGoldBlue: return "Maroon, gold and blue"
+        }
+    }
+
+    /// The two sides for a state-against-state match.
+    var isSide: Bool { self == .teamMaroon || self == .teamBlue }
+
+    /// The side's own cheer, shown in celebrations.
+    var sideCheer: String? {
+        switch self {
+        case .teamMaroon: return "Up the Maroons!"
+        case .teamBlue: return "Go the Blues!"
+        default: return nil
         }
     }
 
@@ -383,16 +399,16 @@ enum CelebrationStyle: String, Codable, CaseIterable, Identifiable {
 
 /// The child's favourite sport, for the buddy, goals and the kicking game.
 enum Sport: String, Codable, CaseIterable, Identifiable {
-    case afl
     case league
+    case afl
     case soccer
 
     var id: String { rawValue }
 
     var label: String {
         switch self {
-        case .afl: return "AFL footy"
         case .league: return "Rugby league"
+        case .afl: return "AFL"
         case .soccer: return "Soccer"
         }
     }
@@ -426,6 +442,42 @@ enum Season {
         SeasonLevel(name: "Legend", icon: "👑", stars: 250, unlocks: nil)
     ]
 
+    /// Ladder names in the language of each sport. Same stars and unlocks.
+    static func levels(for sport: Sport) -> [SeasonLevel] {
+        let names: [(String, String)]
+        switch sport {
+        case .league:
+            names = [("Under 8s", "🌱"), ("Juniors", "🥉"), ("Reserve grade", "🥈"), ("First grade", "🥇"),
+                     ("Rep team", "🌟"), ("Captain", "🎖️"), ("Premiers", "🏆")]
+        case .afl:
+            names = [("Auskick", "🌱"), ("Juniors", "🥉"), ("Reserves", "🥈"), ("Seniors", "🥇"),
+                     ("State team", "🌟"), ("Captain", "🎖️"), ("Premiers", "🏆")]
+        case .soccer:
+            return levels
+        }
+        return zip(levels, names).map { level, name in
+            SeasonLevel(name: name.0, icon: name.1, stars: level.stars, unlocks: level.unlocks)
+        }
+    }
+
+    static func level(for earned: Int, sport: Sport) -> SeasonLevel {
+        levels(for: sport).last { earned >= $0.stars } ?? levels(for: sport)[0]
+    }
+
+    static func next(after earned: Int, sport: Sport) -> SeasonLevel? {
+        levels(for: sport).first { $0.stars > earned }
+    }
+
+    /// The last climb before the top rung: Grand Final week.
+    static func isGrandFinalWeek(_ earned: Int) -> Bool {
+        guard levels.count >= 2 else { return false }
+        return earned >= levels[levels.count - 2].stars && earned < levels[levels.count - 1].stars
+    }
+
+    static func isTop(_ level: SeasonLevel) -> Bool {
+        level.stars == levels.last?.stars
+    }
+
     static func level(for earned: Int) -> SeasonLevel {
         levels.last { earned >= $0.stars } ?? levels[0]
     }
@@ -457,7 +509,7 @@ struct AppSettings: Codable, Hashable {
     var teamCheers: [String] = []
     /// A picture the parent added from Photos, shown as the team badge.
     var badgePhotoID: String? = nil
-    var sport: Sport = .afl
+    var sport: Sport = .league
     var readAloudOn: Bool = true
     /// The highest ladder step this device has celebrated.
     var seenLevelStars: Int = 0
@@ -465,6 +517,8 @@ struct AppSettings: Codable, Hashable {
     var activeBoard: TileBoard = .school
     /// The starter holiday tiles have been added once.
     var holidayBoardSeeded: Bool = false
+    /// Rugby league became the main sport once, for older saves.
+    var leagueDefaultApplied: Bool = false
 
     init() {}
 
@@ -489,6 +543,7 @@ struct AppSettings: Codable, Hashable {
         readAloudOn = try c.decodeIfPresent(Bool.self, forKey: .readAloudOn) ?? d.readAloudOn
         activeBoard = try c.decodeIfPresent(TileBoard.self, forKey: .activeBoard) ?? d.activeBoard
         holidayBoardSeeded = try c.decodeIfPresent(Bool.self, forKey: .holidayBoardSeeded) ?? false
+        leagueDefaultApplied = try c.decodeIfPresent(Bool.self, forKey: .leagueDefaultApplied) ?? false
     }
 }
 
