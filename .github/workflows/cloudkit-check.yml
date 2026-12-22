@@ -2,9 +2,6 @@ name: Check iCloud schema
 
 # Read-only: prints the Development and Production schemas.
 on:
-  push:
-    branches: [claude/project-thread-x9qu9j]
-    paths: [.github/workflows/cloudkit-check.yml]
   workflow_dispatch:
 
 env:
