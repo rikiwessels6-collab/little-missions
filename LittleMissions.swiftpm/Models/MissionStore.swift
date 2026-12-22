@@ -289,7 +289,7 @@ final class MissionStore: ObservableObject {
     }
 
     func automaticBoard(for dateKey: String) -> TileBoard {
-        guard let date = DateKey.date(for: dateKey) else { return .school }
+        guard data.settings.autoBoards, let date = DateKey.date(for: dateKey) else { return .school }
         let weekday = Calendar.current.component(.weekday, from: date)
         return (weekday == 1 || weekday == 7) ? .weekend : .school
     }
@@ -581,25 +581,55 @@ final class MissionStore: ObservableObject {
 
     /// The child swaps stars for a reward. A grown-up then gives it.
     @discardableResult
-    func buyReward(_ reward: Reward) -> RewardClaim? {
-        guard starTotal >= reward.cost else { return nil }
-        let claim = RewardClaim(rewardID: reward.id, title: reward.title, icon: reward.icon, cost: reward.cost, date: Date())
+    func buyReward(_ reward: Reward, needsApproval: Bool? = nil) -> RewardClaim? {
+        guard starTotal - starsOnHold >= reward.cost else { return nil }
+        let waits = needsApproval ?? data.settings.rewardApproval
+        let claim = RewardClaim(rewardID: reward.id, title: reward.title, icon: reward.icon, cost: reward.cost, date: Date(), approved: !waits)
         change { d in
-            d.starEvents.append(StarEvent(date: Date(), reason: "Swapped for \(reward.title)", amount: -reward.cost, key: "claim-\(claim.id)"))
+            if !waits {
+                d.starEvents.append(StarEvent(date: Date(), reason: "Swapped for \(reward.title)", amount: -reward.cost, key: "claim-\(claim.id)"))
+            }
             d.claims.append(claim)
         }
-        onTick?("swapped stars for \(reward.title)")
+        onTick?(waits ? "asked to swap stars for \(reward.title)" : "swapped stars for \(reward.title)")
         return claim
+    }
+
+    /// Stars the child can still swap: the total minus any set aside for rewards waiting for a yes.
+    var starsToSpend: Int { max(0, starTotal - starsOnHold) }
+
+    /// Stars set aside for rewards that wait for a grown-up's yes.
+    var starsOnHold: Int { claimsToApprove.reduce(0) { $0 + $1.cost } }
+
+    /// Rewards the child asked for, waiting for a grown-up's yes.
+    var claimsToApprove: [RewardClaim] {
+        data.claims.filter { !$0.approved && !$0.declined && !$0.refunded }.sorted { $0.date < $1.date }
+    }
+
+    /// A grown-up says yes: the stars are taken and the reward is ready to give.
+    func approveClaim(_ id: UUID) {
+        guard let claim = data.claims.first(where: { $0.id == id }), !claim.approved, !claim.declined else { return }
+        change { d in
+            if let index = d.claims.firstIndex(where: { $0.id == id }) { d.claims[index].approved = true }
+            d.starEvents.append(StarEvent(date: Date(), reason: "Swapped for \(claim.title)", amount: -claim.cost, key: "claim-\(claim.id)"))
+        }
+    }
+
+    /// A grown-up says not this time. No stars are taken.
+    func declineClaim(_ id: UUID) {
+        change { d in
+            if let index = d.claims.firstIndex(where: { $0.id == id }) { d.claims[index].declined = true }
+        }
     }
 
     /// A grown-up swaps stars for a reward and gives it straight away.
     func giveReward(_ reward: Reward) {
-        if let claim = buyReward(reward) { markClaimGiven(claim.id) }
+        if let claim = buyReward(reward, needsApproval: false) { markClaimGiven(claim.id) }
     }
 
     /// Rewards swapped for, still waiting for a grown-up.
     var claimsToGive: [RewardClaim] {
-        data.claims.filter { !$0.given && !$0.refunded }.sorted { $0.date < $1.date }
+        data.claims.filter { $0.approved && !$0.given && !$0.refunded && !$0.declined }.sorted { $0.date < $1.date }
     }
 
     var recentGivenClaims: [RewardClaim] {
@@ -617,7 +647,7 @@ final class MissionStore: ObservableObject {
 
     /// Cancels a swap and gives the stars back. The ladder does not move.
     func refundClaim(_ id: UUID) {
-        guard let claim = data.claims.first(where: { $0.id == id }), !claim.given, !claim.refunded else { return }
+        guard let claim = data.claims.first(where: { $0.id == id }), claim.approved, !claim.given, !claim.refunded else { return }
         change { d in
             if let index = d.claims.firstIndex(where: { $0.id == id }) { d.claims[index].refunded = true }
             d.starEvents.append(StarEvent(date: Date(), reason: "Stars back for \(claim.title)", amount: claim.cost, key: "refund-\(claim.id)"))

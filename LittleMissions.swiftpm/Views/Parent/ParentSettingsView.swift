@@ -104,6 +104,22 @@ struct ParentSettingsView: View {
                 Text("Full fun has confetti. Calm keeps the gentle movements without confetti. Off has no animations. Sounds are off to start with. Commentator calls show a short line like \"Tackle 3!\" when a job is ticked.")
             }
 
+            Section {
+                Toggle("Rewards need my yes", isOn: $settings.rewardApproval)
+            } header: {
+                Text("Reward shop")
+            } footer: {
+                Text("When on, your child asks for a reward and you say yes or not now, here or on your phone. Stars are only taken when you say yes.")
+            }
+
+            Section {
+                Toggle("Weekend board on Saturday and Sunday", isOn: $settings.autoBoards)
+            } header: {
+                Text("Boards")
+            } footer: {
+                Text("Holidays set in the planner always use the holiday board. Turn this off to use the school board every day unless the planner says otherwise.")
+            }
+
             Section("Rest") {
                 Stepper("\"I need a rest\" lasts \(settings.calmPassMinutes) minutes", value: $settings.calmPassMinutes, in: 2...30)
             }
@@ -132,9 +148,27 @@ struct ParentSettingsView: View {
             }
 
             Section {
+                if BiometricLock.isAvailable {
+                    Toggle("Unlock with \(BiometricLock.name)", isOn: Binding(
+                        get: { settings.faceIDLock },
+                        set: { on in
+                            if on {
+                                BiometricLock.check(reason: "Turn on \(BiometricLock.name) for parent mode") { ok in
+                                    if ok { settings.faceIDLock = true }
+                                }
+                            } else {
+                                settings.faceIDLock = false
+                            }
+                        }
+                    ))
+                    .disabled(settings.parentPIN?.isEmpty != false)
+                }
                 if settings.parentPIN?.isEmpty == false {
                     Text("A PIN is set.")
-                    Button("Remove PIN", role: .destructive) { settings.parentPIN = nil }
+                    Button("Remove PIN", role: .destructive) {
+                        settings.parentPIN = nil
+                        settings.faceIDLock = false
+                    }
                 } else {
                     SecureField("New 4-digit PIN", text: $newPIN)
                         .keyboardType(.numberPad)
@@ -147,7 +181,9 @@ struct ParentSettingsView: View {
             } header: {
                 Text("Parent mode")
             } footer: {
-                Text("Parent mode always needs the lock held for 3 seconds. A PIN is optional.")
+                Text(BiometricLock.isAvailable
+                     ? "Parent mode always needs the lock held for 3 seconds. Set a PIN first, then \(BiometricLock.name) can open it, with the PIN as the backup. Only turn on \(BiometricLock.name) if this iPad knows a grown-up's face or finger, not your child's."
+                     : "Parent mode always needs the lock held for 3 seconds. A PIN is optional.")
             }
 
             Section {

@@ -1,4 +1,4 @@
-name: Add iCloud share type
+name: Add iCloud record types
 
 # One-off. TestFlight builds always use iCloud's live (Production) setup, so
 # the app can't create the "share" record type itself. This adds it to the
@@ -6,6 +6,9 @@ name: Add iCloud share type
 # Afterwards, deploy Development to Production in the CloudKit Console.
 # Needs the CLOUDKIT_MANAGEMENT_TOKEN and APPLE_TEAM_ID secrets.
 on:
+  push:
+    branches: [claude/project-thread-x9qu9j]
+    paths: [.github/workflows/cloudkit-share-type.yml]
   workflow_dispatch:
 
 env:
@@ -31,19 +34,16 @@ jobs:
             --environment development --output-file "$RUNNER_TEMP/dev.ckdb"
           cat "$RUNNER_TEMP/dev.ckdb"
 
-      - name: Add the share type and import it
+      - name: Add any missing record types and import them
         env:
           TEAM: ${{ secrets.APPLE_TEAM_ID }}
         run: |
-          if grep -q "cloudkit.share" "$RUNNER_TEMP/dev.ckdb"; then
-            echo "The share type is already in Development. Deploy it to Production in the CloudKit Console."
-            exit 0
-          fi
           python3 - "$RUNNER_TEMP/dev.ckdb" "$RUNNER_TEMP/new.ckdb" <<'PY'
           import sys
           src, dst = sys.argv[1], sys.argv[2]
           schema = open(src).read().rstrip()
-          share = '''
+          types = {
+              '"cloudkit.share"': '''
               RECORD TYPE "cloudkit.share" (
                   "___createTime" TIMESTAMP,
                   "___createdBy"  REFERENCE,
@@ -57,16 +57,61 @@ jobs:
                   GRANT WRITE TO "_creator",
                   GRANT CREATE TO "_icloud",
                   GRANT READ TO "_world"
-              );
-          '''
-          # The schema ends with the closing bracket of DEFINE SCHEMA, if any.
+              );''',
+              'FamilyBoard': '''
+              RECORD TYPE FamilyBoard (
+                  "___createTime" TIMESTAMP,
+                  "___createdBy"  REFERENCE,
+                  "___etag"       STRING,
+                  "___modTime"    TIMESTAMP,
+                  "___modifiedBy" REFERENCE,
+                  "___recordID"   REFERENCE,
+                  blob            BYTES,
+                  family          STRING QUERYABLE,
+                  updated         TIMESTAMP,
+                  GRANT WRITE TO "_icloud",
+                  GRANT CREATE TO "_icloud",
+                  GRANT READ TO "_world"
+              );''',
+              'FamilyTick': '''
+              RECORD TYPE FamilyTick (
+                  "___createTime" TIMESTAMP,
+                  "___createdBy"  REFERENCE,
+                  "___etag"       STRING,
+                  "___modTime"    TIMESTAMP,
+                  "___modifiedBy" REFERENCE,
+                  "___recordID"   REFERENCE,
+                  blob            BYTES,
+                  date            TIMESTAMP QUERYABLE SORTABLE,
+                  family          STRING QUERYABLE,
+                  GRANT WRITE TO "_creator",
+                  GRANT CREATE TO "_icloud",
+                  GRANT READ TO "_world"
+              );''',
+          }
+          added = []
+          extra = ''
+          for name, block in types.items():
+              if ('RECORD TYPE ' + name + ' (') in schema:
+                  continue
+              extra += '\n' + block + '\n'
+              added.append(name)
+          if not added:
+              print('NOTHING_TO_ADD')
+              open(dst, 'w').write('')
+              sys.exit(0)
           if schema.endswith(')') and 'DEFINE SCHEMA' in schema:
-              schema = schema[:-1].rstrip() + '\n' + share + '\n)\n'
+              schema = schema[:-1].rstrip() + '\n' + extra + ')\n'
           else:
-              schema = schema + '\n' + share + '\n'
+              schema = schema + '\n' + extra
           open(dst, 'w').write(schema)
+          print('Adding: ' + ', '.join(added))
           print(schema)
           PY
+          if [ ! -s "$RUNNER_TEMP/new.ckdb" ]; then
+            echo "Every record type is already in Development."
+            exit 0
+          fi
           xcrun cktool validate-schema --team-id "$TEAM" --container-id "$CONTAINER" \
             --environment development --file "$RUNNER_TEMP/new.ckdb"
           xcrun cktool import-schema --team-id "$TEAM" --container-id "$CONTAINER" \

@@ -32,6 +32,9 @@ struct ParentPhoneHomeView: View {
                             .foregroundStyle(.secondary)
                     }
                     .font(.headline)
+                    ForEach(store.claimsToApprove) { claim in
+                        ClaimApprovalRow(claim: claim)
+                    }
                     if !store.claimsToGive.isEmpty {
                         NavigationLink { RewardsEditorView() } label: {
                             Label("\(store.claimsToGive.count) reward\(store.claimsToGive.count == 1 ? "" : "s") to give", systemImage: "gift.fill")

@@ -70,6 +70,13 @@ targets:
           Little Missions uses photos you pick for job tiles and the team badge.
           They stay on this device.
         ITSAppUsesNonExemptEncryption: false
+        NSFaceIDUsageDescription: >-
+          Little Missions can use Face ID so only a grown-up opens parent mode.
+        # Family join codes: the QR code opens littlemissions://join/CODE.
+        CFBundleURLTypes:
+          - CFBundleURLName: com.boundaryline.littlemissions.join
+            CFBundleURLSchemes:
+              - littlemissions
         NSAlarmKitUsageDescription: >-
           Little Missions uses alarms to wake your child up at the time you set
           for each kind of day.

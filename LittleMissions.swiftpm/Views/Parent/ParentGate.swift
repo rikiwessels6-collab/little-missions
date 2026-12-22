@@ -1,4 +1,35 @@
 import SwiftUI
+import LocalAuthentication
+
+/// Face ID or Touch ID for parent mode. The parent PIN is always the backup.
+enum BiometricLock {
+    static var isAvailable: Bool {
+        // Swift Playgrounds builds have no Face ID permission text, and asking would crash.
+        guard Bundle.main.object(forInfoDictionaryKey: "NSFaceIDUsageDescription") != nil else { return false }
+        var error: NSError?
+        return LAContext().canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: &error)
+    }
+
+    static var name: String {
+        let context = LAContext()
+        _ = context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: nil)
+        switch context.biometryType {
+        case .faceID: return "Face ID"
+        case .touchID: return "Touch ID"
+        case .opticID: return "Optic ID"
+        default: return "Face ID"
+        }
+    }
+
+    /// Biometrics only, so the iPad passcode (which a child may know) never opens parent mode.
+    static func check(reason: String, done: @escaping (Bool) -> Void) {
+        let context = LAContext()
+        context.localizedFallbackTitle = "Use PIN"
+        context.evaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, localizedReason: reason) { ok, _ in
+            DispatchQueue.main.async { done(ok) }
+        }
+    }
+}
 
 /// A small lock. Hold it for 3 seconds to open parent mode.
 /// If the parent set a PIN, the PIN is asked for next.
@@ -25,7 +56,12 @@ struct ParentGateButton: View {
         .contentShape(Circle())
         .onLongPressGesture(minimumDuration: 3, maximumDistance: 30) {
             progress = 0
-            if store.settings.parentPIN?.isEmpty == false {
+            let hasPIN = store.settings.parentPIN?.isEmpty == false
+            if hasPIN && store.settings.faceIDLock && BiometricLock.isAvailable {
+                BiometricLock.check(reason: "Open parent mode") { ok in
+                    if ok { onOpen() } else { askPIN = true }
+                }
+            } else if hasPIN {
                 askPIN = true
             } else {
                 onOpen()

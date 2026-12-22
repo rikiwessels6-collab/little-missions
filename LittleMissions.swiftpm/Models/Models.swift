@@ -340,6 +340,34 @@ struct RewardClaim: Identifiable, Codable, Hashable {
     var givenAt: Date? = nil
     /// A grown-up gave the stars back instead.
     var refunded: Bool = false
+    /// False while it waits for a grown-up to say yes (when reward approval is on).
+    var approved: Bool = true
+    /// A grown-up said not this time. No stars were taken.
+    var declined: Bool = false
+
+    init(rewardID: UUID, title: String, icon: String, cost: Int, date: Date, approved: Bool = true) {
+        self.rewardID = rewardID
+        self.title = title
+        self.icon = icon
+        self.cost = cost
+        self.date = date
+        self.approved = approved
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        rewardID = try c.decode(UUID.self, forKey: .rewardID)
+        title = try c.decode(String.self, forKey: .title)
+        icon = try c.decode(String.self, forKey: .icon)
+        cost = try c.decode(Int.self, forKey: .cost)
+        date = try c.decode(Date.self, forKey: .date)
+        given = try c.decodeIfPresent(Bool.self, forKey: .given) ?? false
+        givenAt = try c.decodeIfPresent(Date.self, forKey: .givenAt)
+        refunded = try c.decodeIfPresent(Bool.self, forKey: .refunded) ?? false
+        approved = try c.decodeIfPresent(Bool.self, forKey: .approved) ?? true
+        declined = try c.decodeIfPresent(Bool.self, forKey: .declined) ?? false
+    }
 }
 
 // MARK: - Brave tries, feelings and cheers
@@ -631,6 +659,12 @@ struct AppSettings: Codable, Hashable {
     var commentatorVoiceOn: Bool = true
     /// The child's own player, made in "Make your player".
     var avatar: PlayerLook? = nil
+    /// Open parent mode with Face ID or Touch ID, with the parent PIN as the backup. Kept on each device.
+    var faceIDLock: Bool = false
+    /// Rewards wait for a grown-up's yes before stars are taken.
+    var rewardApproval: Bool = false
+    /// Weekend board on Saturday and Sunday by itself (planner holidays always win).
+    var autoBoards: Bool = true
 
     func wakeMinute(for board: TileBoard) -> Int {
         wakeMinutes[board.rawValue] ?? board.defaultWakeMinute
@@ -668,6 +702,9 @@ struct AppSettings: Codable, Hashable {
         avatar = try c.decodeIfPresent(PlayerLook.self, forKey: .avatar)
         commentatorOn = try c.decodeIfPresent(Bool.self, forKey: .commentatorOn) ?? d.commentatorOn
         commentatorVoiceOn = try c.decodeIfPresent(Bool.self, forKey: .commentatorVoiceOn) ?? d.commentatorVoiceOn
+        faceIDLock = try c.decodeIfPresent(Bool.self, forKey: .faceIDLock) ?? false
+        rewardApproval = try c.decodeIfPresent(Bool.self, forKey: .rewardApproval) ?? false
+        autoBoards = try c.decodeIfPresent(Bool.self, forKey: .autoBoards) ?? true
     }
 }
 

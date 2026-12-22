@@ -53,6 +53,8 @@ enum SyncMerge {
                     result.claims[index].givenAt = claim.givenAt
                 }
                 result.claims[index].refunded = result.claims[index].refunded || claim.refunded
+                result.claims[index].approved = result.claims[index].approved || claim.approved
+                result.claims[index].declined = result.claims[index].declined || claim.declined
             } else {
                 result.claims.append(claim)
             }
@@ -83,6 +85,7 @@ enum SyncMerge {
         settings.weekendBoardSeeded = local.settings.weekendBoardSeeded || remote.settings.weekendBoardSeeded
         // The alarm only rings on the child's iPad, so each device keeps its own switch.
         settings.alarmOn = local.settings.alarmOn
+        settings.faceIDLock = local.settings.faceIDLock
         result.settings = settings
 
         result.lastEdit = max(local.lastEdit, remote.lastEdit)

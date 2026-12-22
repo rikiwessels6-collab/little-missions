@@ -7,6 +7,7 @@ struct ParentHomeView: View {
     /// True when shown inside another navigation stack (on a parent's phone).
     var embedded = false
     @State private var showPlayerMaker = false
+    @State private var shortcut: Shortcut?
     @Environment(\.palette) private var palette
 
     var body: some View {
@@ -24,7 +25,84 @@ struct ParentHomeView: View {
         }
     }
 
+    /// The main parent screen: the three things parents do most, anything
+    /// waiting for them, and everything else under More.
     private var list: some View {
+        List {
+            Section {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 12)], spacing: 12) {
+                    bigLink("Edit board", icon: "square.grid.2x2.fill", color: palette.primary, to: .board)
+                    bigLink("Rewards", icon: "gift.fill", color: .orange, to: .rewards)
+                    if CloudSync.isAvailable {
+                        bigLink("Family", icon: "person.2.fill", color: .blue, to: .family)
+                    }
+                }
+                .listRowInsets(EdgeInsets(top: 12, leading: 12, bottom: 12, trailing: 12))
+                .listRowBackground(Color.clear)
+            }
+
+            if !store.claimsToApprove.isEmpty || !store.claimsToGive.isEmpty {
+                Section("Waiting for you") {
+                    ForEach(store.claimsToApprove) { claim in
+                        ClaimApprovalRow(claim: claim)
+                    }
+                    if !store.claimsToGive.isEmpty {
+                        NavigationLink { RewardsEditorView() } label: {
+                            Label("\(store.claimsToGive.count) reward\(store.claimsToGive.count == 1 ? "" : "s") to give", systemImage: "gift.fill")
+                                .foregroundStyle(.orange)
+                        }
+                    }
+                }
+            }
+
+            Section {
+                Label("Today: \(store.activeBoard.label)", systemImage: store.activeBoard.icon)
+                Label("\(store.starTotal) stars to spend", systemImage: "star.fill")
+            }
+
+            Section {
+                NavigationLink {
+                    moreList
+                } label: {
+                    Label("More", systemImage: "ellipsis.circle.fill")
+                }
+            } footer: {
+                Text("Planner and holidays, wake-up alarm, plans, missions, voice and settings.")
+            }
+        }
+        .navigationTitle("Parent mode")
+        .navigationDestination(item: $shortcut) { place in
+            switch place {
+            case .board: JobBoardEditorView()
+            case .rewards: RewardsEditorView()
+            case .family: FamilySharingView()
+            }
+        }
+        .fullScreenCover(isPresented: $showPlayerMaker) {
+            PlayerMakerView()
+                .environmentObject(store)
+                .environment(\.palette, palette)
+        }
+    }
+
+    enum Shortcut: Hashable { case board, rewards, family }
+
+    private func bigLink(_ title: String, icon: String, color: Color, to place: Shortcut) -> some View {
+        Button {
+            shortcut = place
+        } label: {
+            VStack(spacing: 10) {
+                Image(systemName: icon).font(.system(size: 34, weight: .semibold))
+                Text(title).font(.title3.bold())
+            }
+            .foregroundStyle(.white)
+            .frame(maxWidth: .infinity, minHeight: 120)
+            .background(color.gradient, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        }
+        .buttonStyle(SquishyButtonStyle())
+    }
+
+    private var moreList: some View {
             List {
                 if CloudSync.isAvailable {
                     Section {
@@ -160,11 +238,6 @@ struct ParentHomeView: View {
                     }
                 }
             }
-            .navigationTitle("Parent mode")
-            .fullScreenCover(isPresented: $showPlayerMaker) {
-                PlayerMakerView()
-                    .environmentObject(store)
-                    .environment(\.palette, palette)
-            }
+            .navigationTitle("More")
     }
 }

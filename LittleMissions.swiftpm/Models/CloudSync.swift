@@ -1,5 +1,6 @@
 import Foundation
 import CloudKit
+import CryptoKit
 import UserNotifications
 import UIKit
 
@@ -21,6 +22,12 @@ final class CloudSync: ObservableObject {
         case parent
     }
 
+    /// How this device is linked: Apple's share link, or the family join code.
+    enum Mode: String, Codable {
+        case share
+        case code
+    }
+
     enum Status: Equatable {
         case idle
         case working(String)
@@ -28,6 +35,9 @@ final class CloudSync: ObservableObject {
     }
 
     @Published private(set) var role: Role
+    @Published private(set) var mode: Mode
+    /// The family join code, on the iPad and on linked phones (code mode only).
+    @Published private(set) var familyCode: String?
     @Published private(set) var status: Status = .idle
     @Published private(set) var lastSynced: Date?
     @Published private(set) var shareURL: URL?
@@ -57,6 +67,8 @@ final class CloudSync: ObservableObject {
 
     private init() {
         role = Role(rawValue: UserDefaults.standard.string(forKey: "sync.role") ?? "") ?? .off
+        mode = Mode(rawValue: UserDefaults.standard.string(forKey: "sync.mode") ?? "") ?? .share
+        familyCode = UserDefaults.standard.string(forKey: "sync.familyCode")
         if let url = UserDefaults.standard.string(forKey: "sync.shareURL") {
             shareURL = URL(string: url)
         }
@@ -101,6 +113,11 @@ final class CloudSync: ObservableObject {
         defaults.set(newRole.rawValue, forKey: "sync.role")
     }
 
+    private func setMode(_ newMode: Mode) {
+        mode = newMode
+        defaults.set(newMode.rawValue, forKey: "sync.mode")
+    }
+
     // MARK: Child iPad: start and stop sharing
 
     /// Creates the family zone and a share link. Shown as a QR code.
@@ -117,6 +134,7 @@ final class CloudSync: ObservableObject {
             try await Self.save([board], in: db)
 
             self.setRole(.child)
+            self.setMode(.share)
             try await self.ensureShareLink(remake: true)
             try await self.subscribeToChanges()
             UIApplication.shared.registerForRemoteNotifications()
@@ -162,7 +180,7 @@ final class CloudSync: ObservableObject {
 
     /// Pull to refresh on the sharing screen: get the link if it is missing, then sync.
     func refreshShareLink(force: Bool = false) {
-        guard Self.isAvailable, role == .child, shareURL == nil || force else { return }
+        guard Self.isAvailable, role == .child, mode == .share, shareURL == nil || force else { return }
         enqueue("Getting the share link…") { [self] in
             try await self.checkAccount()
             try await self.ensureShareLink(remake: force)
@@ -206,6 +224,7 @@ final class CloudSync: ObservableObject {
             self.defaults.set(zoneID.ownerName, forKey: "sync.zoneOwner")
             self.defaults.set(Date(), forKey: "sync.lastTickSeen")
             self.setRole(.parent)
+            self.setMode(.share)
             try await self.subscribeToChanges()
             UIApplication.shared.registerForRemoteNotifications()
             await self.requestNotificationPermission()
@@ -231,6 +250,11 @@ final class CloudSync: ObservableObject {
     func syncNow() {
         guard Self.isAvailable, role != .off else { return }
         enqueue(nil) { [self] in
+            if self.mode == .code {
+                try await self.codePull(replaceLocal: false)
+                try await self.codePush()
+                return
+            }
             try await self.pullAndMerge(replaceLocal: false)
             try await self.pushBoard()
             if self.role == .child && self.shareURL == nil {
@@ -243,6 +267,10 @@ final class CloudSync: ObservableObject {
     func handleRemoteNotification() async {
         guard Self.isAvailable, role != .off else { return }
         do {
+            if mode == .code {
+                try await codePull(replaceLocal: false)
+                return
+            }
             try await pullAndMerge(replaceLocal: false)
         } catch {
             status = .failed(Self.describe(error))
@@ -316,6 +344,10 @@ final class CloudSync: ObservableObject {
 
     /// On the child's iPad, each tick is saved so parents' phones can be told.
     private func recordTick(_ title: String) {
+        if mode == .code {
+            codeRecordTick(title)
+            return
+        }
         guard role == .child, let zoneID else { return }
         let record = CKRecord(recordType: "Tick", recordID: CKRecord.ID(recordName: UUID().uuidString, zoneID: zoneID))
         record["title"] = title as CKRecordValue
@@ -355,9 +387,13 @@ final class CloudSync: ObservableObject {
         for tick in fresh.suffix(5) {
             let content = UNMutableNotificationContent()
             content.title = "Little Missions"
-            content.body = tick.0.hasPrefix("swapped stars for ")
-                ? "\(name) \(tick.0). It is waiting for you to give it."
-                : "\(name) ticked off \(tick.0)."
+            if tick.0.hasPrefix("asked to swap stars for ") {
+                content.body = "\(name) \(tick.0). Open Little Missions to say yes or not now."
+            } else if tick.0.hasPrefix("swapped stars for ") {
+                content.body = "\(name) \(tick.0). It is waiting for you to give it."
+            } else {
+                content.body = "\(name) ticked off \(tick.0)."
+            }
             content.sound = .default
             let request = UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil)
             UNUserNotificationCenter.current().add(request)
@@ -382,6 +418,209 @@ final class CloudSync: ObservableObject {
         info.shouldSendContentAvailable = true
         subscription.notificationInfo = info
         _ = try await database.modifySubscriptions(saving: [subscription], deleting: [])
+    }
+
+    // MARK: Family join code
+
+    // The iPad makes a long random code. The board is saved, locked with that
+    // code, in the app's shared iCloud area, under a name made from the code.
+    // Phones that know the code can find it, read it and change it. A new
+    // code moves the board and leaves old phones behind. No Apple share links.
+
+    private static let codeAlphabet = Array("ABCDEFGHJKMNPQRSTUVWXYZ23456789")
+
+    /// 12 characters, about 59 bits, shown as ABCD-EFGH-JKMN.
+    static func makeCode() -> String {
+        var chars: [Character] = []
+        for _ in 0..<12 { chars.append(codeAlphabet.randomElement()!) }
+        let s = String(chars)
+        return [s.prefix(4), s.dropFirst(4).prefix(4), s.suffix(4)].map(String.init).joined(separator: "-")
+    }
+
+    /// Upper case, letters and numbers only, so "abcd efgh-jkmn" works too.
+    static func normalized(_ code: String) -> String {
+        String(code.uppercased().filter { codeAlphabet.contains($0) })
+    }
+
+    /// The link a QR code holds. The iPhone Camera opens it in Little Missions.
+    static func joinURL(for code: String) -> URL? {
+        URL(string: "littlemissions://join/\(normalized(code))")
+    }
+
+    /// Reads a code from a join link, or nil.
+    static func code(from url: URL) -> String? {
+        guard url.scheme == "littlemissions", url.host == "join" else { return nil }
+        let code = normalized(url.lastPathComponent)
+        return code.count == 12 ? code : nil
+    }
+
+    private static func familyID(for code: String) -> String {
+        let digest = SHA256.hash(data: Data(("lm1-family-" + normalized(code)).utf8))
+        return digest.map { String(format: "%02x", $0) }.joined()
+    }
+
+    private static func key(for code: String) -> SymmetricKey {
+        SymmetricKey(data: SHA256.hash(data: Data(("lm1-key-" + normalized(code)).utf8)))
+    }
+
+    private static func lock(_ data: Data, code: String) throws -> Data {
+        guard let combined = try AES.GCM.seal(data, using: key(for: code)).combined else { throw SyncError.wrongCode }
+        return combined
+    }
+
+    private static func unlock(_ data: Data, code: String) throws -> Data {
+        try AES.GCM.open(AES.GCM.SealedBox(combined: data), using: key(for: code))
+    }
+
+    private var publicDB: CKDatabase { container.publicCloudDatabase }
+
+    private func boardID(for code: String) -> CKRecord.ID {
+        CKRecord.ID(recordName: "board-" + Self.familyID(for: code))
+    }
+
+    /// Child's iPad: start linking with a join code (or make a new one).
+    func startCodeSharing() {
+        guard Self.isAvailable, store != nil else { return }
+        enqueue("Making a family code…") { [self] in
+            try await self.checkAccount()
+            let code = Self.makeCode()
+            try await self.saveCodeBoard(code: code)
+            if let old = self.familyCode, self.mode == .code, self.role == .child {
+                _ = try? await self.publicDB.modifyRecords(saving: [], deleting: [self.boardID(for: old)])
+            }
+            self.familyCode = code
+            self.defaults.set(code, forKey: "sync.familyCode")
+            self.setRole(.child)
+            self.setMode(.code)
+            try await self.codeSubscribe()
+            UIApplication.shared.registerForRemoteNotifications()
+        }
+    }
+
+    /// Parent's phone: join with a code that was scanned or typed.
+    func join(code raw: String) {
+        guard Self.isAvailable else { return }
+        let code = Self.normalized(raw)
+        enqueue("Joining…") { [self] in
+            guard code.count == 12 else { throw SyncError.wrongCode }
+            try await self.checkAccount()
+            // Check the code finds a board before linking.
+            _ = try await self.fetchCodeBoard(code: code)
+            self.familyCode = code
+            self.defaults.set(code, forKey: "sync.familyCode")
+            self.defaults.set(Date(), forKey: "sync.lastTickSeen")
+            self.setRole(.parent)
+            self.setMode(.code)
+            try await self.codePull(replaceLocal: true)
+            try await self.codeSubscribe()
+            UIApplication.shared.registerForRemoteNotifications()
+            await self.requestNotificationPermission()
+        }
+    }
+
+    /// Stops code linking on this device. On the iPad the board is removed from iCloud, so phones lose access.
+    func stopCode() {
+        guard mode == .code else { return }
+        enqueue("Unlinking…") { [self] in
+            if self.role == .child, let code = self.familyCode {
+                _ = try? await self.publicDB.modifyRecords(saving: [], deleting: [self.boardID(for: code)])
+            }
+            let ids = ["code-board", "code-ticks"]
+            _ = try? await self.publicDB.modifySubscriptions(saving: [], deleting: ids)
+            self.familyCode = nil
+            self.defaults.removeObject(forKey: "sync.familyCode")
+            self.setRole(.off)
+            self.setMode(.share)
+        }
+    }
+
+    private func fetchCodeBoard(code: String) async throws -> AppData {
+        let record: CKRecord
+        do {
+            record = try await publicDB.record(for: boardID(for: code))
+        } catch let error as CKError where error.code == .unknownItem {
+            throw SyncError.wrongCode
+        }
+        guard let blob = record["blob"] as? Data else { throw SyncError.wrongCode }
+        let raw = try Self.unlock(blob, code: code)
+        return try JSONDecoder.app.decode(AppData.self, from: raw)
+    }
+
+    private func saveCodeBoard(code: String) async throws {
+        guard let store else { return }
+        let record = CKRecord(recordType: "FamilyBoard", recordID: boardID(for: code))
+        let raw = try JSONEncoder.app.encode(SyncMerge.shareable(store.data))
+        record["family"] = Self.familyID(for: code) as CKRecordValue
+        record["blob"] = try Self.lock(raw, code: code) as CKRecordValue
+        record["updated"] = Date() as CKRecordValue
+        try await Self.save([record], in: publicDB, policy: .allKeys)
+        markSynced()
+    }
+
+    private func codePull(replaceLocal: Bool) async throws {
+        guard let code = familyCode, let store else { return }
+        let remote = try await fetchCodeBoard(code: code)
+        let merged = replaceLocal
+            ? SyncMerge.merge(local: Self.keepingLocalSettings(store.data, into: remote), remote: remote)
+            : SyncMerge.merge(local: store.data, remote: remote)
+        isApplyingRemote = true
+        store.applySynced(merged)
+        isApplyingRemote = false
+        if role == .parent { try? await codeFetchTicks(code: code) }
+        markSynced()
+    }
+
+    private func codePush() async throws {
+        guard let code = familyCode else { return }
+        try await saveCodeBoard(code: code)
+    }
+
+    private func codeRecordTick(_ title: String) {
+        guard role == .child, let code = familyCode else { return }
+        let record = CKRecord(recordType: "FamilyTick")
+        record["family"] = Self.familyID(for: code) as CKRecordValue
+        record["date"] = Date() as CKRecordValue
+        guard let blob = try? Self.lock(Data(title.utf8), code: code) else { return }
+        record["blob"] = blob as CKRecordValue
+        let db = publicDB
+        Task { _ = try? await db.modifyRecords(saving: [record], deleting: [], savePolicy: .allKeys) }
+    }
+
+    private func codeFetchTicks(code: String) async throws {
+        let lastSeen = defaults.object(forKey: "sync.lastTickSeen") as? Date ?? Date().addingTimeInterval(-3600)
+        let predicate = NSPredicate(format: "family == %@ AND date > %@", Self.familyID(for: code), lastSeen as NSDate)
+        let query = CKQuery(recordType: "FamilyTick", predicate: predicate)
+        let (results, _) = try await publicDB.records(matching: query, resultsLimit: 20)
+        var ticks: [(String, Date)] = []
+        for (_, result) in results {
+            guard case .success(let record) = result,
+                  let blob = record["blob"] as? Data,
+                  let date = record["date"] as? Date,
+                  let raw = try? Self.unlock(blob, code: code),
+                  let title = String(data: raw, encoding: .utf8) else { continue }
+            ticks.append((title, date))
+        }
+        notifyAboutTicks(ticks)
+    }
+
+    /// Silent pushes when the board changes, and on phones when a job is ticked.
+    private func codeSubscribe() async throws {
+        guard let code = familyCode else { return }
+        let family = Self.familyID(for: code)
+        let info = CKSubscription.NotificationInfo()
+        info.shouldSendContentAvailable = true
+        var subs: [CKSubscription] = []
+        let board = CKQuerySubscription(recordType: "FamilyBoard", predicate: NSPredicate(format: "family == %@", family),
+                                        subscriptionID: "code-board", options: [.firesOnRecordUpdate, .firesOnRecordCreation])
+        board.notificationInfo = info
+        subs.append(board)
+        if role == .parent {
+            let ticks = CKQuerySubscription(recordType: "FamilyTick", predicate: NSPredicate(format: "family == %@", family),
+                                            subscriptionID: "code-ticks", options: [.firesOnRecordCreation])
+            ticks.notificationInfo = info
+            subs.append(ticks)
+        }
+        _ = try await publicDB.modifySubscriptions(saving: subs, deleting: [])
     }
 
     // MARK: Helpers
@@ -466,11 +705,13 @@ final class CloudSync: ObservableObject {
     enum SyncError: LocalizedError {
         case noAccount
         case noShareLink
+        case wrongCode
 
         var errorDescription: String? {
             switch self {
             case .noAccount: return "Sign in to iCloud in the Settings app on this device, then try again."
             case .noShareLink: return "iCloud saved the share but did not send back a link. Try again in a moment."
+            case .wrongCode: return "That code didn't find a board. Check the code on the child's iPad and try again."
             }
         }
     }
@@ -487,6 +728,9 @@ final class CloudSync: ObservableObject {
                 UserDefaults.standard.removeObject(forKey: "sync.token.parent")
                 return "Sync needs a fresh start. It will try again."
             default:
+                if ck.localizedDescription.contains("FamilyBoard") || ck.localizedDescription.contains("FamilyTick") {
+                    return "iCloud is not set up for family codes yet. It needs the one-off setup step."
+                }
                 if ck.localizedDescription.contains("Cannot create new type") {
                     return "iCloud is not set up for share links yet. It needs a one-off setup step (see the grey text)."
                 }

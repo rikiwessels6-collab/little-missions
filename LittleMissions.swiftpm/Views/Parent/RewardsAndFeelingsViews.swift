@@ -10,6 +10,18 @@ struct RewardsEditorView: View {
 
     var body: some View {
         List {
+            if !store.claimsToApprove.isEmpty {
+                Section {
+                    ForEach(store.claimsToApprove) { claim in
+                        ClaimApprovalRow(claim: claim)
+                    }
+                } header: {
+                    Text("Asking for")
+                } footer: {
+                    Text("Your child would like to swap stars for these. Stars are only taken when you say yes.")
+                }
+            }
+
             if !store.claimsToGive.isEmpty {
                 Section {
                     ForEach(store.claimsToGive) { claim in
@@ -171,5 +183,29 @@ struct FeelingsAndBraveView: View {
             }
         }
         .navigationTitle("Feelings and brave tries")
+    }
+}
+
+/// One reward the child asked for, with Yes and Not now.
+struct ClaimApprovalRow: View {
+    let claim: RewardClaim
+    @EnvironmentObject private var store: MissionStore
+
+    var body: some View {
+        HStack {
+            IconView(icon: claim.icon, size: 24).frame(width: 34)
+            VStack(alignment: .leading) {
+                Text(claim.title)
+                Text("\(claim.cost) stars, \(claim.date.formatted(.dateTime.weekday(.wide).hour().minute()))")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer()
+            Button("Not now") { store.declineClaim(claim.id) }
+                .buttonStyle(.bordered)
+            Button("Yes") { store.approveClaim(claim.id) }
+                .buttonStyle(.borderedProminent)
+                .disabled(store.starTotal < claim.cost)
+        }
     }
 }

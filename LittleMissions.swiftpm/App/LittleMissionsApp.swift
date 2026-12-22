@@ -19,6 +19,9 @@ struct LittleMissionsApp: App {
             }
             .environmentObject(store)
             .environmentObject(sync)
+            .onOpenURL { url in
+                if let code = CloudSync.code(from: url) { sync.join(code: code) }
+            }
             .onAppear {
                 sync.attach(store)
                 WakeAlarm.shared.reschedule(store)

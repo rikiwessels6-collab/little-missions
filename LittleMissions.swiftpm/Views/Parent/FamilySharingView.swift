@@ -6,6 +6,8 @@ struct FamilySharingView: View {
     @EnvironmentObject private var store: MissionStore
     @ObservedObject private var sync = CloudSync.shared
     @State private var confirmStop = false
+    @State private var confirmNewCode = false
+    @State private var typedCode = ""
 
     var body: some View {
         List {
@@ -15,20 +17,76 @@ struct FamilySharingView: View {
             case .off:
                 Section {
                     Button {
-                        sync.startSharing()
+                        sync.startCodeSharing()
                     } label: {
-                        Label("Share this board with parents' phones", systemImage: "person.2.fill")
+                        Label("Make a family code", systemImage: "qrcode")
                     }
                     .disabled(isWorking)
                 } header: {
                     Text("On the child's iPad")
                 } footer: {
-                    Text("Do this on the iPad your child uses. It makes a QR code. Each parent scans it with their iPhone camera and opens it in Little Missions.")
+                    Text("Do this on the iPad your child uses. It shows a QR code and a short code. Each parent scans the QR code with their iPhone camera, or types the code below on their phone.")
                 }
                 Section {
-                    Text("Install Little Missions from TestFlight on your phone. Then scan the QR code shown on your child's iPad with the Camera app, and tap the link.")
+                    TextField("Family code, like ABCD-EFGH-JKMN", text: $typedCode)
+                        .textInputAutocapitalization(.characters)
+                        .autocorrectionDisabled()
+                        .font(.title3.monospaced())
+                    Button {
+                        sync.join(code: typedCode)
+                    } label: {
+                        Label("Join", systemImage: "link")
+                    }
+                    .disabled(CloudSync.normalized(typedCode).count != 12 || isWorking)
                 } header: {
                     Text("On a parent's phone")
+                } footer: {
+                    Text("Install Little Missions from TestFlight first. Scanning the QR code with the Camera app opens Little Missions and joins by itself.")
+                }
+                Section {
+                    Button {
+                        sync.startSharing()
+                    } label: {
+                        Label("Use an Apple share link instead", systemImage: "person.2.fill")
+                    }
+                    .disabled(isWorking)
+                } footer: {
+                    Text("The older way to link, through an iCloud share invitation.")
+                }
+
+            case .child where sync.mode == .code:
+                CheerSendersEditor()
+                Section {
+                    if let code = sync.familyCode, let url = CloudSync.joinURL(for: code) {
+                        VStack(spacing: 14) {
+                            QRCodeView(text: url.absoluteString)
+                                .frame(width: 240, height: 240)
+                            Text("Scan with a parent's iPhone camera")
+                                .font(.headline)
+                            Text(code)
+                                .font(.system(size: 30, weight: .heavy, design: .monospaced))
+                                .textSelection(.enabled)
+                            Text("Or type this code on the phone, in Family sharing.")
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical)
+                    }
+                } header: {
+                    Text("Family code")
+                } footer: {
+                    Text("Anyone with this code can see and change the board, so only share it with family. Linked phones get an alert when a job is ticked off.")
+                }
+                Section {
+                    Button {
+                        confirmNewCode = true
+                    } label: {
+                        Label("Make a new code", systemImage: "arrow.triangle.2.circlepath")
+                    }
+                    Button("Stop sharing", role: .destructive) { confirmStop = true }
+                } footer: {
+                    Text("A new code locks out every phone using the old one. Phones you want to keep join again with the new code.")
                 }
 
             case .child:
@@ -89,7 +147,9 @@ struct FamilySharingView: View {
                          : "If you turned alerts off before, turn them on in the Settings app under Little Missions.")
                 }
                 Section {
-                    Button("Unlink this phone", role: .destructive) { sync.leave() }
+                    Button("Unlink this phone", role: .destructive) {
+                        if sync.mode == .code { sync.stopCode() } else { sync.leave() }
+                    }
                 }
             }
         }
@@ -100,7 +160,12 @@ struct FamilySharingView: View {
             sync.refreshShareLink()
         }
         .confirmationDialog("Stop sharing with all linked phones?", isPresented: $confirmStop, titleVisibility: .visible) {
-            Button("Stop sharing", role: .destructive) { sync.stopSharing() }
+            Button("Stop sharing", role: .destructive) {
+                if sync.mode == .code { sync.stopCode() } else { sync.stopSharing() }
+            }
+        }
+        .confirmationDialog("Make a new code? Phones using the old code stop syncing.", isPresented: $confirmNewCode, titleVisibility: .visible) {
+            Button("Make a new code") { sync.startCodeSharing() }
         }
     }
 
@@ -126,7 +191,8 @@ struct FamilySharingView: View {
                 }
                 Button("Try again") {
                     switch sync.role {
-                    case .off: sync.startSharing()
+                    case .off: sync.startCodeSharing()
+                    case .child where sync.mode == .code: sync.syncNow()
                     case .child: sync.shareURL == nil ? sync.refreshShareLink(force: true) : sync.syncNow()
                     case .parent: sync.syncNow()
                     }

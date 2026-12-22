@@ -14,6 +14,32 @@ struct RewardShopView: View {
                 .font(.title3)
                 .foregroundStyle(.secondary)
 
+            if !store.claimsToApprove.isEmpty {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("Asked for")
+                        .font(.headline)
+                    ForEach(store.claimsToApprove) { claim in
+                        HStack(spacing: 12) {
+                            IconView(icon: claim.icon, size: 30)
+                                .frame(width: 46, height: 46)
+                                .background(palette.primary.opacity(0.18), in: Circle())
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(claim.title).font(.title3.weight(.semibold))
+                                Text("Waiting for a grown-up's yes.")
+                                    .font(.subheadline)
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Image(systemName: "hourglass")
+                                .font(.title2)
+                                .foregroundStyle(palette.primary)
+                        }
+                    }
+                }
+                .padding(16)
+                .background(palette.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            }
+
             if !store.claimsToGive.isEmpty {
                 VStack(alignment: .leading, spacing: 10) {
                     Text("Waiting for a grown-up")
@@ -70,7 +96,7 @@ struct RewardCard: View {
     @Environment(\.effects) private var effects
     @State private var nudge = 0
 
-    private var canSwap: Bool { store.starTotal >= reward.cost }
+    private var canSwap: Bool { store.starsToSpend >= reward.cost }
 
     var body: some View {
         Button {
@@ -96,9 +122,9 @@ struct RewardCard: View {
                         .padding(.vertical, 8)
                         .background(Color.green, in: Capsule())
                 } else {
-                    ProgressView(value: Double(min(store.starTotal, reward.cost)), total: Double(max(reward.cost, 1)))
+                    ProgressView(value: Double(min(store.starsToSpend, reward.cost)), total: Double(max(reward.cost, 1)))
                         .tint(palette.primary)
-                    Text("\(reward.cost - store.starTotal) more stars")
+                    Text("\(reward.cost - store.starsToSpend) more stars")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                 }
@@ -162,9 +188,11 @@ struct RewardSwapSheet: View {
                 .frame(height: 220)
 
                 if swapped {
-                    Text("It's yours!")
+                    Text(store.settings.rewardApproval ? "Asked!" : "It's yours!")
                         .font(.largeTitle.bold())
-                    Text("Show a grown-up to get \(reward.title.lowercased()).")
+                    Text(store.settings.rewardApproval
+                         ? "A grown-up will say yes or not now. Your stars are kept safe until then."
+                         : "Show a grown-up to get \(reward.title.lowercased()).")
                         .font(.title2)
                         .multilineTextAlignment(.center)
                         .foregroundStyle(.secondary)
@@ -175,13 +203,13 @@ struct RewardSwapSheet: View {
                     Text("Swap \(reward.cost) stars for \(reward.title)?")
                         .font(.title.bold())
                         .multilineTextAlignment(.center)
-                    Text("You will have \(store.starTotal - reward.cost) stars left.")
+                    Text("You will have \(store.starsToSpend - reward.cost) stars left.")
                         .font(.title3)
                         .foregroundStyle(.secondary)
                     Button {
                         swap()
                     } label: {
-                        Label("Yes, swap my stars", systemImage: "gift.fill")
+                        Label(store.settings.rewardApproval ? "Ask a grown-up" : "Yes, swap my stars", systemImage: "gift.fill")
                     }
                     .buttonStyle(BigButtonStyle(color: .green, height: 72))
                     .frame(maxWidth: 360)
