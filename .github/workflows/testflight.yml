@@ -2,6 +2,10 @@ name: Upload to TestFlight
 
 # Run manually only: GitHub → Actions → "Upload to TestFlight" → Run workflow.
 # Needs the one-off setup and repository secrets in docs/TESTFLIGHT.md.
+#
+# Apple's automatic signing can't set up an iCloud app with an API key, so
+# this signs by hand: it makes a short-lived distribution certificate and
+# App Store profile with the API key, signs and uploads, then deletes both.
 on:
   workflow_dispatch:
   # Temporary: one run from the work branch, asked for by Riki.
@@ -11,6 +15,9 @@ on:
       - claude/project-thread-x9qu9j
     paths:
       - .github/workflows/testflight.yml
+
+env:
+  BUNDLE_ID: com.boundaryline.littlemissions
 
 jobs:
   testflight:
@@ -42,63 +49,24 @@ jobs:
           sudo xcode-select -s "$XCODE_APP"
           xcodebuild -version
 
+      - name: Write App Store Connect API key
+        run: |
+          mkdir -p "$RUNNER_TEMP/keys"
+          printf '%s\n' "$ASC_KEY_P8" | tr -d '\r' > "$RUNNER_TEMP/keys/AuthKey_${ASC_KEY_ID}.p8"
+          echo "ASC_KEY_FILE=$RUNNER_TEMP/keys/AuthKey_${ASC_KEY_ID}.p8" >> "$GITHUB_ENV"
+
+      - name: Check the app ID with Apple
+        id: appid
+        run: |
+          BUNDLE_RES_ID=$(python3 scripts/asc.py check "$BUNDLE_ID")
+          echo "bundle_res_id=$BUNDLE_RES_ID" >> "$GITHUB_OUTPUT"
+
       - name: Install XcodeGen
         run: brew install xcodegen
 
       - name: Generate Xcode project
         run: xcodegen generate
 
-      - name: Write App Store Connect API key
-        run: |
-          mkdir -p "$RUNNER_TEMP/keys"
-          printf '%s\n' "$ASC_KEY_P8" | tr -d '\r' > "$RUNNER_TEMP/keys/AuthKey_${ASC_KEY_ID}.p8"
-
-      # Checks the shape of each secret (never prints their values).
-      - name: Validate secrets
-        run: |
-          KEY_FILE="$RUNNER_TEMP/keys/AuthKey_${ASC_KEY_ID}.p8"
-          ok=1
-          [[ "$TEAM_ID" =~ ^[A-Z0-9]{10}$ ]] || { echo "::error::APPLE_TEAM_ID should be 10 letters/numbers"; ok=0; }
-          [[ "$ASC_KEY_ID" =~ ^[A-Z0-9]{10}$ ]] || { echo "::error::ASC_KEY_ID should be 10 letters/numbers"; ok=0; }
-          [[ "$ASC_ISSUER_ID" =~ ^[0-9a-fA-F-]{36}$ ]] || { echo "::error::ASC_ISSUER_ID should look like xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"; ok=0; }
-          openssl pkey -in "$KEY_FILE" -noout 2>/dev/null || { echo "::error::ASC_KEY_P8 could not be read. Re-copy the whole .p8 text."; ok=0; }
-          [ "$ok" = 1 ] && echo "All secrets look correctly formatted." || exit 1
-
-      # Asks Apple, with the key, which apps this team has. A clear answer here
-      # shows whether the key itself works, before the long build starts.
-      - name: Check the API key with Apple
-        shell: bash
-        run: |
-          KEY_FILE="$RUNNER_TEMP/keys/AuthKey_${ASC_KEY_ID}.p8"
-          TOKEN=$(python3 - "$KEY_FILE" "$ASC_KEY_ID" "$ASC_ISSUER_ID" <<'PY'
-          import base64, json, subprocess, sys, time
-          key, kid, iss = sys.argv[1:4]
-          b64 = lambda b: base64.urlsafe_b64encode(b).rstrip(b"=").decode()
-          now = int(time.time())
-          head = b64(json.dumps({"alg": "ES256", "kid": kid, "typ": "JWT"}).encode())
-          body = b64(json.dumps({"iss": iss, "iat": now, "exp": now + 600, "aud": "appstoreconnect-v1"}).encode())
-          der = subprocess.run(["openssl", "dgst", "-sha256", "-sign", key],
-                               input=f"{head}.{body}".encode(), capture_output=True, check=True).stdout
-          # DER signature to raw r||s
-          i = 4 if der[1] < 0x80 else 5
-          rlen = der[i - 1]; r = der[i:i + rlen]; i += rlen + 2
-          slen = der[i - 1]; s_ = der[i:i + slen]
-          raw = r.lstrip(b"\0").rjust(32, b"\0") + s_.lstrip(b"\0").rjust(32, b"\0")
-          print(f"{head}.{body}.{b64(raw)}")
-          PY
-          )
-          CODE=$(curl -s -o "$RUNNER_TEMP/asc.json" -w '%{http_code}' -H "Authorization: Bearer $TOKEN" \
-            "https://api.appstoreconnect.apple.com/v1/apps?filter%5BbundleId%5D=com.boundaryline.littlemissions&fields%5Bapps%5D=bundleId,name")
-          echo "Apple answered: HTTP $CODE"
-          python3 -c "import json,sys; d=json.load(open(sys.argv[1])); print(json.dumps(d.get('errors') or [{'app': a['attributes']} for a in d.get('data', [])], indent=1))" "$RUNNER_TEMP/asc.json" || cat "$RUNNER_TEMP/asc.json"
-          if [ "$CODE" != "200" ]; then
-            echo "::error::Apple did not accept the API key (HTTP $CODE). See the message above."
-            exit 1
-          fi
-
-      # The archive is built unsigned (signing for the App Store happens at
-      # export). The app is then marked with its iCloud and push permissions,
-      # so the export keeps them.
       - name: Archive
         run: |
           xcodebuild archive \
@@ -110,17 +78,59 @@ jobs:
             DEVELOPMENT_TEAM="$TEAM_ID" \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
-            CURRENT_PROJECT_VERSION="${{ github.run_number }}"
+            CURRENT_PROJECT_VERSION="${{ github.run_number }}${{ github.run_attempt }}" | tail -5
           APP="$RUNNER_TEMP/LittleMissions.xcarchive/Products/Applications/Little Missions.app"
           test -f "$APP/Little Missions" || { echo "::error::The archived app has no program inside."; ls -la "$APP"; exit 1; }
-          sed "s/<key>com.apple.developer.icloud-container-identifiers/<key>com.apple.developer.team-identifier<\/key><string>${TEAM_ID}<\/string><key>application-identifier<\/key><string>${TEAM_ID}.com.boundaryline.littlemissions<\/string>\n\t<key>com.apple.developer.icloud-container-identifiers/" \
-            Xcode/LittleMissions-TestFlight.entitlements > "$RUNNER_TEMP/app.entitlements"
-          codesign --force --sign - --entitlements "$RUNNER_TEMP/app.entitlements" "$APP"
-          codesign -d --entitlements - "$APP"
 
-      - name: Export and upload to App Store Connect
+      # A temporary distribution certificate and App Store profile, made with the API key.
+      - name: Make a signing certificate and profile
+        id: signing
         run: |
-          cat > "$RUNNER_TEMP/ExportOptions.plist" <<EOF
+          S="$RUNNER_TEMP/signing"; mkdir -p "$S"
+          /usr/bin/openssl genrsa -out "$S/key.pem" 2048 2>/dev/null
+          /usr/bin/openssl req -new -key "$S/key.pem" -out "$S/csr.pem" -subj "/CN=Little Missions CI/O=Boundary Line Apps/C=AU"
+          CERT_ID=$(python3 scripts/asc.py create-cert "$S/csr.pem" "$S/cert.cer")
+          echo "cert_id=$CERT_ID" >> "$GITHUB_OUTPUT"
+          PROFILE_ID=$(python3 scripts/asc.py create-profile "${{ steps.appid.outputs.bundle_res_id }}" "$CERT_ID" \
+            "Little Missions CI ${{ github.run_id }}-${{ github.run_attempt }}" "$S/profile.mobileprovision")
+          echo "profile_id=$PROFILE_ID" >> "$GITHUB_OUTPUT"
+
+          # Keychain with the certificate and Apple's intermediate certificate
+          /usr/bin/openssl x509 -inform DER -in "$S/cert.cer" -out "$S/cert.pem"
+          /usr/bin/openssl pkcs12 -export -inkey "$S/key.pem" -in "$S/cert.pem" -out "$S/cert.p12" -passout pass:ci
+          KC="$RUNNER_TEMP/ci.keychain-db"
+          security create-keychain -p ci "$KC"
+          security set-keychain-settings -lut 3600 "$KC"
+          security unlock-keychain -p ci "$KC"
+          security import "$S/cert.p12" -k "$KC" -P ci -T /usr/bin/codesign -T /usr/bin/security
+          curl -fsSL https://www.apple.com/certificateauthority/AppleWWDRCAG3.cer -o "$S/wwdr.cer"
+          security import "$S/wwdr.cer" -k "$KC" || true
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k ci "$KC" > /dev/null
+          security list-keychains -d user -s "$KC" $(security list-keychains -d user | tr -d '"')
+          security find-identity -v -p codesigning "$KC"
+
+          # Install the profile and show what it allows
+          security cms -D -i "$S/profile.mobileprovision" > "$S/profile.plist"
+          UUID=$(/usr/libexec/PlistBuddy -c 'Print :UUID' "$S/profile.plist")
+          for d in "$HOME/Library/MobileDevice/Provisioning Profiles" "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"; do
+            mkdir -p "$d"; cp "$S/profile.mobileprovision" "$d/$UUID.mobileprovision"
+          done
+          echo "profile_uuid=$UUID" >> "$GITHUB_OUTPUT"
+          echo "Profile allows:"; /usr/libexec/PlistBuddy -c 'Print :Entitlements' "$S/profile.plist"
+          if ! /usr/libexec/PlistBuddy -c 'Print :Entitlements:com.apple.developer.icloud-container-identifiers' "$S/profile.plist" | grep -q "iCloud.$BUNDLE_ID"; then
+            echo "::error::The app ID is not linked to the iCloud container iCloud.$BUNDLE_ID. On developer.apple.com, open the app ID, tap Configure next to iCloud, tick that container and save."
+            exit 1
+          fi
+
+      # Give the app its iCloud and push permissions so the export keeps them.
+      - name: Add the app's permissions
+        run: |
+          APP="$RUNNER_TEMP/LittleMissions.xcarchive/Products/Applications/Little Missions.app"
+          codesign --force --sign - --entitlements Xcode/LittleMissions-TestFlight.entitlements "$APP"
+
+      - name: Sign and upload to App Store Connect
+        run: |
+          cat > "$RUNNER_TEMP/ExportOptions.plist" <<PLIST
           <?xml version="1.0" encoding="UTF-8"?>
           <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
           <plist version="1.0">
@@ -128,26 +138,35 @@ jobs:
             <key>method</key><string>app-store-connect</string>
             <key>destination</key><string>upload</string>
             <key>teamID</key><string>${TEAM_ID}</string>
-            <key>signingStyle</key><string>automatic</string>
+            <key>signingStyle</key><string>manual</string>
+            <key>signingCertificate</key><string>Apple Distribution</string>
+            <key>provisioningProfiles</key>
+            <dict>
+              <key>${BUNDLE_ID}</key><string>${{ steps.signing.outputs.profile_uuid }}</string>
+            </dict>
             <key>uploadSymbols</key><true/>
           </dict>
           </plist>
-          EOF
+          PLIST
           xcodebuild -exportArchive \
             -archivePath "$RUNNER_TEMP/LittleMissions.xcarchive" \
             -exportPath "$RUNNER_TEMP/export" \
             -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" \
-            -allowProvisioningUpdates \
-            -authenticationKeyPath "$RUNNER_TEMP/keys/AuthKey_${ASC_KEY_ID}.p8" \
+            -authenticationKeyPath "$ASC_KEY_FILE" \
             -authenticationKeyID "$ASC_KEY_ID" \
             -authenticationKeyIssuerID "$ASC_ISSUER_ID" || {
               echo "Export failed. Apple's detailed log:"
               find /var/folders -name "*.xcdistributionlogs" -maxdepth 6 2>/dev/null | while read d; do
-                find "$d" -name "*.log" -exec sh -c 'echo "== $1"; tail -60 "$1"' _ {} \;
+                find "$d" -name "*.log" -exec sh -c 'echo "== $1"; grep -iE "error|fail|denied|invalid|missing|entitlement" "$1" | tail -40' _ {} \;
               done
               exit 1
             }
 
-      - name: Remove API key
+      # The certificate and profile were only for this run.
+      - name: Clean up signing
         if: always()
-        run: rm -rf "$RUNNER_TEMP/keys"
+        run: |
+          [ -n "${{ steps.signing.outputs.profile_id }}" ] && python3 scripts/asc.py delete-profile "${{ steps.signing.outputs.profile_id }}" || true
+          [ -n "${{ steps.signing.outputs.cert_id }}" ] && python3 scripts/asc.py delete-cert "${{ steps.signing.outputs.cert_id }}" || true
+          security delete-keychain "$RUNNER_TEMP/ci.keychain-db" 2>/dev/null || true
+          rm -rf "$RUNNER_TEMP/keys" "$RUNNER_TEMP/signing"
