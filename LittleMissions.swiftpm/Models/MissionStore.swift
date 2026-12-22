@@ -17,6 +17,8 @@ final class MissionStore: ObservableObject {
     @Published private(set) var profiles: [ChildProfile] = []
     /// The child whose board is showing.
     @Published private(set) var profileID: String = ChildProfile.mainID
+    /// Goes up when a board for a child who isn't showing changes (the parent app watches it).
+    @Published private(set) var boardsRevision = 0
     /// Called after switching child (used by family sync).
     var onProfileSwitch: (() -> Void)?
 
@@ -134,6 +136,7 @@ final class MissionStore: ObservableObject {
         if let raw = try? JSONEncoder.app.encode(merged) {
             try? raw.write(to: Self.fileURL(for: id), options: [.atomic])
         }
+        boardsRevision += 1
         let name = merged.settings.childName
         if let index = profiles.firstIndex(where: { $0.id == id }) {
             if profiles[index].name != name { profiles[index].name = name; saveProfileList() }
@@ -403,16 +406,9 @@ final class MissionStore: ObservableObject {
     var activeBoard: TileBoard { board(for: DateKey.today) }
 
     /// The board a date uses: the planner's choice, or school on weekdays and weekend on Saturday and Sunday.
-    func board(for dateKey: String) -> TileBoard {
-        if let chosen = data.dayBoards[dateKey] { return chosen }
-        return automaticBoard(for: dateKey)
-    }
+    func board(for dateKey: String) -> TileBoard { data.board(for: dateKey) }
 
-    func automaticBoard(for dateKey: String) -> TileBoard {
-        guard data.settings.autoBoards, let date = DateKey.date(for: dateKey) else { return .school }
-        let weekday = Calendar.current.component(.weekday, from: date)
-        return (weekday == 1 || weekday == 7) ? .weekend : .school
-    }
+    func automaticBoard(for dateKey: String) -> TileBoard { data.automaticBoard(for: dateKey) }
 
     func isBoardChosen(for dateKey: String) -> Bool { data.dayBoards[dateKey] != nil }
 
@@ -427,23 +423,11 @@ final class MissionStore: ObservableObject {
     }
 
     /// The tiles the child sees on a date: that day's board, plus any one-off events.
-    func tiles(for part: DayPart, on date: Date = Date()) -> [RoutineTile] {
-        let key = DateKey.key(for: date)
-        let board = board(for: key)
-        let usual = data.tiles.filter { $0.board == board && $0.part == part && (board != .school || $0.shows(on: date)) }
-        let oneOffs = events(on: key).filter { $0.part == part }.map { event in
-            RoutineTile(id: event.id, title: event.timeText.map { "\(event.title), \($0)" } ?? event.title,
-                        icon: event.icon, part: event.part, board: board, isOneOff: true)
-        }
-        return usual + oneOffs
-    }
+    func tiles(for part: DayPart, on date: Date = Date()) -> [RoutineTile] { data.tiles(for: part, on: date) }
 
     // MARK: Planner events
 
-    func events(on dateKey: String) -> [PlannerEvent] {
-        data.events.filter { $0.dateKey == dateKey }
-            .sorted { ($0.minuteOfDay ?? 0, $0.title) < ($1.minuteOfDay ?? 0, $1.title) }
-    }
+    func events(on dateKey: String) -> [PlannerEvent] { data.events(on: dateKey) }
 
     func saveEvent(_ event: PlannerEvent) {
         change { d in
@@ -466,9 +450,7 @@ final class MissionStore: ObservableObject {
     }
 
 
-    func isTileDone(_ id: UUID, dateKey: String) -> Bool {
-        data.tilesDone[dateKey]?.contains(id) ?? false
-    }
+    func isTileDone(_ id: UUID, dateKey: String) -> Bool { data.isTileDone(id, dateKey: dateKey) }
 
     func doneCount(for part: DayPart, dateKey: String) -> Int {
         tiles(for: part).filter { isTileDone($0.id, dateKey: dateKey) }.count

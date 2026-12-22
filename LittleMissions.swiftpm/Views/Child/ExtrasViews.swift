@@ -551,7 +551,13 @@ struct SendCheerView: View {
             }
         }
         .navigationTitle("Send a cheer")
-        .onAppear { if from.isEmpty { from = store.cheerSenders.first ?? "" } }
+        .onAppear {
+            if from.isEmpty {
+                // A parent phone remembers who it belongs to.
+                let mine = UserDefaults.standard.string(forKey: "parent.senderName") ?? ""
+                from = store.cheerSenders.contains(mine) ? mine : (store.cheerSenders.first ?? "")
+            }
+        }
         .onChange(of: text) { _, _ in sent = false }
     }
 }
