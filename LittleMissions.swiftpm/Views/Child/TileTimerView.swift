@@ -108,7 +108,7 @@ struct TileTimerView: View {
             .frame(maxWidth: 420)
         }
         .padding(28)
-        .background(Theme.background.ignoresSafeArea())
+        .background(Theme.pageBackground.ignoresSafeArea())
         .softHaptic(.success, trigger: endCue, enabled: effects.hapticsOn)
         .softHaptic(.impact(weight: .light), trigger: tapTick, enabled: effects.hapticsOn)
         .onAppear {
