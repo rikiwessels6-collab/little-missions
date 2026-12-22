@@ -4,6 +4,13 @@ name: Upload to TestFlight
 # Needs the one-off setup and repository secrets in docs/TESTFLIGHT.md.
 on:
   workflow_dispatch:
+  # Temporary: one run from the work branch, asked for by Riki.
+  # Removed again straight after, so later pushes don't upload.
+  push:
+    branches:
+      - claude/project-thread-x9qu9j
+    paths:
+      - .github/workflows/testflight.yml
 
 jobs:
   testflight:
@@ -57,6 +64,38 @@ jobs:
           openssl pkey -in "$KEY_FILE" -noout 2>/dev/null || { echo "::error::ASC_KEY_P8 could not be read. Re-copy the whole .p8 text."; ok=0; }
           [ "$ok" = 1 ] && echo "All secrets look correctly formatted." || exit 1
 
+      # Asks Apple, with the key, which apps this team has. A clear answer here
+      # shows whether the key itself works, before the long build starts.
+      - name: Check the API key with Apple
+        shell: bash
+        run: |
+          KEY_FILE="$RUNNER_TEMP/keys/AuthKey_${ASC_KEY_ID}.p8"
+          TOKEN=$(python3 - "$KEY_FILE" "$ASC_KEY_ID" "$ASC_ISSUER_ID" <<'PY'
+          import base64, json, subprocess, sys, time
+          key, kid, iss = sys.argv[1:4]
+          b64 = lambda b: base64.urlsafe_b64encode(b).rstrip(b"=").decode()
+          now = int(time.time())
+          head = b64(json.dumps({"alg": "ES256", "kid": kid, "typ": "JWT"}).encode())
+          body = b64(json.dumps({"iss": iss, "iat": now, "exp": now + 600, "aud": "appstoreconnect-v1"}).encode())
+          der = subprocess.run(["openssl", "dgst", "-sha256", "-sign", key],
+                               input=f"{head}.{body}".encode(), capture_output=True, check=True).stdout
+          # DER signature to raw r||s
+          i = 4 if der[1] < 0x80 else 5
+          rlen = der[i - 1]; r = der[i:i + rlen]; i += rlen + 2
+          slen = der[i - 1]; s_ = der[i:i + slen]
+          raw = r.lstrip(b"\0").rjust(32, b"\0") + s_.lstrip(b"\0").rjust(32, b"\0")
+          print(f"{head}.{body}.{b64(raw)}")
+          PY
+          )
+          CODE=$(curl -s -o "$RUNNER_TEMP/asc.json" -w '%{http_code}' -H "Authorization: Bearer $TOKEN" \
+            "https://api.appstoreconnect.apple.com/v1/apps?filter%5BbundleId%5D=com.boundaryline.littlemissions&fields%5Bapps%5D=bundleId,name")
+          echo "Apple answered: HTTP $CODE"
+          python3 -c "import json,sys; d=json.load(open(sys.argv[1])); print(json.dumps(d.get('errors') or [{'app': a['attributes']} for a in d.get('data', [])], indent=1))" "$RUNNER_TEMP/asc.json" || cat "$RUNNER_TEMP/asc.json"
+          if [ "$CODE" != "200" ]; then
+            echo "::error::Apple did not accept the API key (HTTP $CODE). See the message above."
+            exit 1
+          fi
+
       # The archive is built unsigned (signing for the App Store happens at
       # export). The app is then marked with its iCloud and push permissions,
       # so the export keeps them.
@@ -101,7 +140,13 @@ jobs:
             -allowProvisioningUpdates \
             -authenticationKeyPath "$RUNNER_TEMP/keys/AuthKey_${ASC_KEY_ID}.p8" \
             -authenticationKeyID "$ASC_KEY_ID" \
-            -authenticationKeyIssuerID "$ASC_ISSUER_ID"
+            -authenticationKeyIssuerID "$ASC_ISSUER_ID" || {
+              echo "Export failed. Apple's detailed log:"
+              find /var/folders -name "*.xcdistributionlogs" -maxdepth 6 2>/dev/null | while read d; do
+                find "$d" -name "*.log" -exec sh -c 'echo "== $1"; tail -60 "$1"' _ {} \;
+              done
+              exit 1
+            }
 
       - name: Remove API key
         if: always()
