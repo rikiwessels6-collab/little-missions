@@ -8,9 +8,18 @@ name: Upload to TestFlight
 # App Store profile with the API key, signs and uploads, then deletes both.
 on:
   workflow_dispatch:
+    inputs:
+      cloudkit_environment:
+        description: "iCloud environment the build uses (Production for normal builds)"
+        type: choice
+        options: [Production, Development]
+        default: Production
 
 env:
   BUNDLE_ID: com.boundaryline.littlemissions
+  # Production for normal builds. A one-off Development build lets the app
+  # create iCloud's share type, which can then be deployed to Production.
+  CLOUDKIT_ENV: ${{ inputs.cloudkit_environment || 'Production' }}
 
 jobs:
   testflight:
@@ -124,7 +133,11 @@ jobs:
       - name: Add the app's permissions
         run: |
           APP="$RUNNER_TEMP/LittleMissions.xcarchive/Products/Applications/Little Missions.app"
-          codesign --force --sign - --entitlements Xcode/LittleMissions-TestFlight.entitlements "$APP"
+          ENT="$RUNNER_TEMP/app.entitlements"
+          cp Xcode/LittleMissions-TestFlight.entitlements "$ENT"
+          /usr/libexec/PlistBuddy -c "Set :com.apple.developer.icloud-container-environment $CLOUDKIT_ENV" "$ENT"
+          echo "iCloud environment: $CLOUDKIT_ENV"
+          codesign --force --sign - --entitlements "$ENT" "$APP"
 
       - name: Sign and upload to App Store Connect
         run: |

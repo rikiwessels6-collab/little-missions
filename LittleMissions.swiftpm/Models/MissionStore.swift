@@ -68,12 +68,17 @@ final class MissionStore: ObservableObject {
     /// Drops plan items of kinds the app no longer uses (like the old energy check).
     static func removingRetiredItems(_ input: AppData) -> AppData {
         var d = input
+        func keep(_ item: PlanItem) -> Bool {
+            item.kind != .retired && item.icon != "\u{1F944}" && !item.title.lowercased().contains("spoon")
+        }
         for (key, items) in d.templates {
-            d.templates[key] = items.filter { $0.kind != .retired }
+            d.templates[key] = items.filter(keep)
         }
         for (key, plan) in d.days {
-            d.days[key] = DayPlan(dateKey: plan.dateKey, items: plan.items.filter { $0.kind != .retired })
+            d.days[key] = DayPlan(dateKey: plan.dateKey, items: plan.items.filter(keep))
         }
+        d.tiles.removeAll { $0.icon == "\u{1F944}" || $0.title.lowercased().contains("spoon") }
+        d.events.removeAll { $0.icon == "\u{1F944}" || $0.title.lowercased().contains("spoon") }
         return d
     }
 

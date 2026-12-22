@@ -49,7 +49,19 @@ struct FamilySharingView: View {
                     } else {
                         HStack(spacing: 12) {
                             if isWorking { ProgressView() }
-                            Text(isWorking ? "Getting the share link from iCloud…" : "The share link is not ready yet. Pull down to refresh, or try again in a moment.")
+                            Text(isWorking ? "Getting the share link from iCloud…" : "There is no share link yet.")
+                        }
+                        if !isWorking {
+                            Button {
+                                sync.refreshShareLink(force: true)
+                            } label: {
+                                Label("Get the share link", systemImage: "arrow.clockwise")
+                            }
+                            Button {
+                                sync.restartSharing()
+                            } label: {
+                                Label("Make a brand new share link", systemImage: "qrcode")
+                            }
                         }
                     }
                 } header: {
@@ -106,7 +118,21 @@ struct FamilySharingView: View {
             Section {
                 Label(text, systemImage: "exclamationmark.triangle.fill")
                     .foregroundStyle(.orange)
-                Button("Try again") { sync.role == .off ? sync.startSharing() : sync.syncNow() }
+                if let detail = sync.lastErrorDetail {
+                    Text(detail)
+                        .font(.caption.monospaced())
+                        .foregroundStyle(.secondary)
+                        .textSelection(.enabled)
+                }
+                Button("Try again") {
+                    switch sync.role {
+                    case .off: sync.startSharing()
+                    case .child: sync.shareURL == nil ? sync.refreshShareLink(force: true) : sync.syncNow()
+                    case .parent: sync.syncNow()
+                    }
+                }
+            } footer: {
+                Text("If this keeps showing, take a screenshot of this screen. The grey text says exactly what iCloud replied.")
             }
         case .idle:
             if sync.role != .off, let last = sync.lastSynced {

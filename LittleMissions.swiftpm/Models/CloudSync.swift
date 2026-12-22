@@ -32,6 +32,8 @@ final class CloudSync: ObservableObject {
     @Published private(set) var lastSynced: Date?
     @Published private(set) var shareURL: URL?
     @Published private(set) var notificationsAllowed = false
+    /// The full text of the last iCloud error, shown on the sharing screen so a screenshot tells us the cause.
+    @Published private(set) var lastErrorDetail: String?
 
     /// True only in builds that have the iCloud permission (set in Info.plist).
     static var isAvailable: Bool {
@@ -112,7 +114,7 @@ final class CloudSync: ObservableObject {
 
             // Save the board first, then share the whole zone.
             let board = try self.boardRecord(from: store.data, zoneID: zoneID)
-            _ = try await db.modifyRecords(saving: [board], deleting: [], savePolicy: .changedKeys)
+            try await Self.save([board], in: db)
 
             self.setRole(.child)
             try await self.ensureShareLink(remake: true)
@@ -136,7 +138,7 @@ final class CloudSync: ObservableObject {
             if error.code == .zoneNotFound {
                 _ = try await db.modifyRecordZones(saving: [CKRecordZone(zoneID: zoneID)], deleting: [])
                 let board = try boardRecord(from: store.data, zoneID: zoneID)
-                _ = try await db.modifyRecords(saving: [board], deleting: [], savePolicy: .changedKeys)
+                try await Self.save([board], in: db)
             }
             share = nil
         }
@@ -145,12 +147,8 @@ final class CloudSync: ObservableObject {
             let toSave = share ?? CKShare(recordZoneID: zoneID)
             toSave[CKShare.SystemFieldKey.title] = "\(store.settings.childName)'s Little Missions" as CKRecordValue
             toSave.publicPermission = .readWrite
-            let result = try await db.modifyRecords(saving: [toSave], deleting: [], savePolicy: .allKeys)
-            if case .success(let saved)? = result.saveResults[toSave.recordID] {
-                share = saved as? CKShare
-            } else if case .failure(let error)? = result.saveResults[toSave.recordID] {
-                throw error
-            }
+            let saved = try await Self.save([toSave], in: db, policy: .allKeys)
+            share = saved.first as? CKShare
             // The link is set by iCloud when the share is saved. Read it back if it is still missing.
             if share?.url == nil {
                 share = try await db.record(for: shareID) as? CKShare
@@ -163,10 +161,24 @@ final class CloudSync: ObservableObject {
     }
 
     /// Pull to refresh on the sharing screen: get the link if it is missing, then sync.
-    func refreshShareLink() {
-        guard Self.isAvailable, role == .child, shareURL == nil else { return }
+    func refreshShareLink(force: Bool = false) {
+        guard Self.isAvailable, role == .child, shareURL == nil || force else { return }
         enqueue("Getting the share link…") { [self] in
-            try await self.ensureShareLink()
+            try await self.checkAccount()
+            try await self.ensureShareLink(remake: force)
+        }
+    }
+
+    /// Stops sharing and starts again with a new link, for when the old one is stuck.
+    func restartSharing() {
+        guard role == .child, let zoneID else { return }
+        enqueue("Making a new share link…") { [self] in
+            let shareID = CKRecord.ID(recordName: CKRecordNameZoneWideShare, zoneID: zoneID)
+            _ = try? await self.container.privateCloudDatabase.modifyRecords(saving: [], deleting: [shareID])
+            self.shareURL = nil
+            self.defaults.removeObject(forKey: "sync.shareURL")
+            try await self.checkAccount()
+            try await self.ensureShareLink(remake: true)
         }
     }
 
@@ -234,6 +246,7 @@ final class CloudSync: ObservableObject {
             try await pullAndMerge(replaceLocal: false)
         } catch {
             status = .failed(Self.describe(error))
+            lastErrorDetail = Self.detail(error)
         }
     }
 
@@ -280,7 +293,7 @@ final class CloudSync: ObservableObject {
     private func pushBoard() async throws {
         guard let zoneID, let store else { return }
         let record = try boardRecord(from: store.data, zoneID: zoneID)
-        _ = try await database.modifyRecords(saving: [record], deleting: [], savePolicy: .changedKeys)
+        try await Self.save([record], in: database)
         markSynced()
     }
 
@@ -373,6 +386,41 @@ final class CloudSync: ObservableObject {
 
     // MARK: Helpers
 
+    /// Saves records and throws if iCloud refused any of them.
+    /// (iCloud can refuse one record without failing the whole call.)
+    @discardableResult
+    private static func save(_ records: [CKRecord], in db: CKDatabase,
+                             policy: CKModifyRecordsOperation.RecordSavePolicy = .changedKeys) async throws -> [CKRecord] {
+        let result = try await db.modifyRecords(saving: records, deleting: [], savePolicy: policy)
+        var saved: [CKRecord] = []
+        for record in records {
+            switch result.saveResults[record.recordID] {
+            case .success(let savedRecord)?: saved.append(savedRecord)
+            case .failure(let error)?: throw error
+            case nil: break
+            }
+        }
+        return saved
+    }
+
+    /// Every detail of an error, for the screen.
+    static func detail(_ error: Error) -> String {
+        var parts: [String] = []
+        if let ck = error as? CKError {
+            parts.append("iCloud error \(ck.code.rawValue) (\(String(describing: ck.code)))")
+            parts.append(ck.localizedDescription)
+            if let server = ck.userInfo["ServerErrorDescription"] as? String { parts.append(server) }
+            if let partial = ck.partialErrorsByItemID {
+                for (_, inner) in partial.prefix(3) { parts.append("Item: " + inner.localizedDescription) }
+            }
+        } else {
+            parts.append(error.localizedDescription)
+        }
+        let ns = error as NSError
+        parts.append("\(ns.domain) \(ns.code)")
+        return parts.joined(separator: "\n")
+    }
+
     private func checkAccount() async throws {
         let status = try await container.accountStatus()
         guard status == .available else {
@@ -389,8 +437,10 @@ final class CloudSync: ObservableObject {
             do {
                 try await work()
                 self.status = .idle
+                self.lastErrorDetail = nil
             } catch {
                 self.status = .failed(Self.describe(error))
+                self.lastErrorDetail = Self.detail(error)
             }
         }
     }
@@ -436,7 +486,11 @@ final class CloudSync: ObservableObject {
                 UserDefaults.standard.removeObject(forKey: "sync.token.child")
                 UserDefaults.standard.removeObject(forKey: "sync.token.parent")
                 return "Sync needs a fresh start. It will try again."
-            default: return ck.localizedDescription
+            default:
+                if ck.localizedDescription.contains("Cannot create new type") {
+                    return "iCloud is not set up for share links yet. It needs a one-off setup step (see the grey text)."
+                }
+                return ck.localizedDescription
             }
         }
         return error.localizedDescription
