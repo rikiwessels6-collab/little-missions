@@ -149,6 +149,11 @@ struct ParentHomeView: View {
 
                 Section {
                     NavigationLink {
+                        VoiceSettingsView()
+                    } label: {
+                        Label("Voice", systemImage: "waveform")
+                    }
+                    NavigationLink {
                         ParentSettingsView()
                     } label: {
                         Label("Settings", systemImage: "gearshape.fill")

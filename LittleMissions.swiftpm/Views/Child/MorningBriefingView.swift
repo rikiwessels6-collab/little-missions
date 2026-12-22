@@ -141,7 +141,7 @@ struct MorningBriefingView: View {
         guard parts.indices.contains(index) else { playing = false; return }
         playing = true
         withAnimation(effects.animates ? .spring(response: 0.5, dampingFraction: 0.85) : nil) { current = index }
-        Speaker.shared.speak(parts[index].text, rate: 0.85) {
+        Speaker.shared.speak(parts[index].text, rate: 0.95) {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
                 guard playing, current == index else { return }
                 play(from: index + 1)
