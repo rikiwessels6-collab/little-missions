@@ -114,19 +114,59 @@ final class CloudSync: ObservableObject {
             let board = try self.boardRecord(from: store.data, zoneID: zoneID)
             _ = try await db.modifyRecords(saving: [board], deleting: [], savePolicy: .changedKeys)
 
-            let share = CKShare(recordZoneID: zoneID)
-            share[CKShare.SystemFieldKey.title] = "\(store.settings.childName)'s Little Missions" as CKRecordValue
-            share.publicPermission = .readWrite
-            let result = try await db.modifyRecords(saving: [share], deleting: [], savePolicy: .changedKeys)
-            var url = share.url
-            if case .success(let saved)? = result.saveResults[share.recordID], let savedShare = saved as? CKShare {
-                url = savedShare.url
-            }
             self.setRole(.child)
-            self.shareURL = url
-            self.defaults.set(url?.absoluteString, forKey: "sync.shareURL")
+            try await self.ensureShareLink(remake: true)
             try await self.subscribeToChanges()
             UIApplication.shared.registerForRemoteNotifications()
+        }
+    }
+
+    /// Makes sure the iPad has the share link. Fetches the share from iCloud,
+    /// and makes it again if it is missing or has no link yet.
+    private func ensureShareLink(remake: Bool = false) async throws {
+        guard role == .child, let store, let zoneID else { return }
+        if shareURL != nil && !remake { return }
+        let db = container.privateCloudDatabase
+        let shareID = CKRecord.ID(recordName: CKRecordNameZoneWideShare, zoneID: zoneID)
+
+        var share: CKShare?
+        do {
+            share = try await db.record(for: shareID) as? CKShare
+        } catch let error as CKError where error.code == .unknownItem || error.code == .zoneNotFound {
+            if error.code == .zoneNotFound {
+                _ = try await db.modifyRecordZones(saving: [CKRecordZone(zoneID: zoneID)], deleting: [])
+                let board = try boardRecord(from: store.data, zoneID: zoneID)
+                _ = try await db.modifyRecords(saving: [board], deleting: [], savePolicy: .changedKeys)
+            }
+            share = nil
+        }
+
+        if share?.url == nil || share?.publicPermission != .readWrite {
+            let toSave = share ?? CKShare(recordZoneID: zoneID)
+            toSave[CKShare.SystemFieldKey.title] = "\(store.settings.childName)'s Little Missions" as CKRecordValue
+            toSave.publicPermission = .readWrite
+            let result = try await db.modifyRecords(saving: [toSave], deleting: [], savePolicy: .allKeys)
+            if case .success(let saved)? = result.saveResults[toSave.recordID] {
+                share = saved as? CKShare
+            } else if case .failure(let error)? = result.saveResults[toSave.recordID] {
+                throw error
+            }
+            // The link is set by iCloud when the share is saved. Read it back if it is still missing.
+            if share?.url == nil {
+                share = try await db.record(for: shareID) as? CKShare
+            }
+        }
+
+        guard let url = share?.url else { throw SyncError.noShareLink }
+        shareURL = url
+        defaults.set(url.absoluteString, forKey: "sync.shareURL")
+    }
+
+    /// Pull to refresh on the sharing screen: get the link if it is missing, then sync.
+    func refreshShareLink() {
+        guard Self.isAvailable, role == .child, shareURL == nil else { return }
+        enqueue("Getting the share link…") { [self] in
+            try await self.ensureShareLink()
         }
     }
 
@@ -181,6 +221,9 @@ final class CloudSync: ObservableObject {
         enqueue(nil) { [self] in
             try await self.pullAndMerge(replaceLocal: false)
             try await self.pushBoard()
+            if self.role == .child && self.shareURL == nil {
+                try await self.ensureShareLink()
+            }
         }
     }
 
@@ -372,10 +415,12 @@ final class CloudSync: ObservableObject {
 
     enum SyncError: LocalizedError {
         case noAccount
+        case noShareLink
 
         var errorDescription: String? {
             switch self {
             case .noAccount: return "Sign in to iCloud in the Settings app on this device, then try again."
+            case .noShareLink: return "iCloud saved the share but did not send back a link. Try again in a moment."
             }
         }
     }

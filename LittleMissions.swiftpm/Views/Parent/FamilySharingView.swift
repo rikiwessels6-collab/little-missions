@@ -47,7 +47,10 @@ struct FamilySharingView: View {
                         .frame(maxWidth: .infinity)
                         .padding(.vertical)
                     } else {
-                        Text("The share link is not ready yet. Pull down to refresh, or try again in a moment.")
+                        HStack(spacing: 12) {
+                            if isWorking { ProgressView() }
+                            Text(isWorking ? "Getting the share link from iCloud…" : "The share link is not ready yet. Pull down to refresh, or try again in a moment.")
+                        }
                     }
                 } header: {
                     Text("Linked parents")
@@ -80,7 +83,10 @@ struct FamilySharingView: View {
         }
         .navigationTitle("Family sharing")
         .refreshable { sync.syncNow() }
-        .task { await sync.refreshNotificationPermission() }
+        .task {
+            await sync.refreshNotificationPermission()
+            sync.refreshShareLink()
+        }
         .confirmationDialog("Stop sharing with all linked phones?", isPresented: $confirmStop, titleVisibility: .visible) {
             Button("Stop sharing", role: .destructive) { sync.stopSharing() }
         }
