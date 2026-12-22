@@ -133,8 +133,8 @@ struct PlayerAvatarView: View {
         let left = angles.0
         let right = angles.1
         return ZStack {
-            arm(armband: false).rotationEffect(.degrees(left), anchor: .top).offset(x: -21 * u, y: -6 * u)
-            arm(armband: look.armband).rotationEffect(.degrees(right), anchor: .top).offset(x: 21 * u, y: -6 * u)
+            arm(armband: false).rotationEffect(.degrees(left), anchor: .top).offset(x: -20 * u, y: -1 * u)
+            arm(armband: look.armband).rotationEffect(.degrees(right), anchor: .top).offset(x: 20 * u, y: -1 * u)
         }
     }
 
@@ -152,7 +152,6 @@ struct PlayerAvatarView: View {
             Circle().fill(look.skinColor).frame(width: 8 * u, height: 8 * u)
         }
         .frame(height: 28 * u, alignment: .top)
-        .offset(y: 14 * u)
     }
 
     private var head: some View {

@@ -67,7 +67,9 @@ struct MorningBriefingView: View {
                     .background(.thinMaterial, in: Capsule())
             }
 
-            PlayerFigure(mood: current == 0 ? .wave : .cheer, size: 150)
+            Spacer(minLength: 0)
+
+            PlayerFigure(mood: current == 0 ? .wave : .cheer, size: 170)
 
             if parts.indices.contains(current) {
                 partCard(parts[current])
