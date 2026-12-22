@@ -43,6 +43,8 @@ If you already made these for Swotty, you can reuse the same key.
 Don't paste the key into any website or chat other than the GitHub secret box.
 
 ## Each build
+The "Run workflow" button only appears once this workflow is on the main branch (after the pull request is merged).
+
 1. GitHub → **Actions → Upload to TestFlight → Run workflow**.
 2. Wait about 15 minutes. The build appears in App Store Connect → Little Missions → **TestFlight** after Apple's processing.
 3. Add yourself and Emily under **Internal Testing**, then install from the TestFlight app on the iPad and on your phones.
@@ -53,6 +55,9 @@ Don't paste the key into any website or chat other than the GitHub secret box.
 3. Allow alerts when asked, to hear when a job is ticked off.
 
 Each device needs to be signed in to iCloud. Photos added to tiles stay on the device they were added on.
+
+## How signing works
+Apple's automatic signing can't set up an iCloud app with an API key. So each run makes a temporary distribution certificate and App Store profile with the API key, signs and uploads, then deletes both. That's why the key needs Admin access. Builds already on TestFlight are not affected when the certificate is deleted.
 
 ## If it fails
 Open the failed run in Actions and read the step that went red. Common causes: a missing secret, the app ID without iCloud or Push Notifications ticked, the iCloud container not linked to the app ID, or the API key not having Admin access.
