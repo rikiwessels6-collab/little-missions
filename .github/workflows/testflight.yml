@@ -7,6 +7,9 @@ name: Upload to TestFlight
 # this signs by hand: it makes a short-lived distribution certificate and
 # App Store profile with the API key, signs and uploads, then deletes both.
 on:
+  push:
+    branches: [claude/project-thread-x9qu9j]
+    paths: [.github/workflows/testflight.yml]
   workflow_dispatch:
     inputs:
       cloudkit_environment:
