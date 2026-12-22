@@ -4,13 +4,6 @@ name: Upload to TestFlight
 # Needs the one-off setup and repository secrets in docs/TESTFLIGHT.md.
 on:
   workflow_dispatch:
-  # Temporary: one run from the work branch, asked for by Riki.
-  # Removed again straight after, so later pushes don't upload.
-  push:
-    branches:
-      - claude/project-thread-x9qu9j
-    paths:
-      - .github/workflows/testflight.yml
 
 jobs:
   testflight:
