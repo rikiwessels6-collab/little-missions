@@ -23,8 +23,15 @@ struct JobsBoardView: View {
     @State private var playerOfMatch = false
     @State private var kickPart: DayPart?
     @State private var fact: ScienceFact?
+    @Namespace private var tileSpace
 
     private var tiles: [RoutineTile] { store.tiles(for: part) }
+
+    private var progress: Double {
+        let all = tiles.count
+        guard all > 0 else { return 0 }
+        return Double(store.doneCount(for: part, dateKey: dateKey)) / Double(all)
+    }
 
     var body: some View {
         ZStack {
@@ -63,15 +70,34 @@ struct JobsBoardView: View {
                     if tiles.isEmpty {
                         InfoCard(icon: part.icon, text: "There are no \(part.label(on: store.activeBoard).lowercased()) jobs today.")
                     } else {
-                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 160, maximum: 240), spacing: 16)], spacing: 16) {
-                            ForEach(tiles) { tile in
-                                JobTile(tile: tile, done: store.isTileDone(tile.id, dateKey: dateKey)) {
-                                    tap(tile)
-                                } undo: {
-                                    store.setTile(tile, done: false, dateKey: dateKey)
+                        let toDo = tiles.filter { !store.isTileDone($0.id, dateKey: dateKey) }
+                        let finished = tiles.filter { store.isTileDone($0.id, dateKey: dateKey) }
+                        let size = TileSizing(left: toDo.count)
+                        VStack(alignment: .leading, spacing: 14) {
+                            LazyVGrid(columns: [GridItem(.adaptive(minimum: size.minimum, maximum: size.maximum), spacing: 16)], spacing: 16) {
+                                ForEach(toDo) { tile in
+                                    JobTile(tile: tile, done: false, scale: size.scale) {
+                                        tap(tile)
+                                    } undo: {}
+                                    .matchedGeometryEffect(id: tile.id, in: tileSpace)
+                                }
+                            }
+                            if !finished.isEmpty {
+                                Label("Done", systemImage: "checkmark.seal.fill")
+                                    .font(.headline)
+                                    .foregroundStyle(.green)
+                                    .padding(.top, 4)
+                                LazyVGrid(columns: [GridItem(.adaptive(minimum: 110, maximum: 150), spacing: 10)], spacing: 10) {
+                                    ForEach(finished) { tile in
+                                        JobTile(tile: tile, done: true, scale: 0.6) {} undo: {
+                                            store.setTile(tile, done: false, dateKey: dateKey)
+                                        }
+                                        .matchedGeometryEffect(id: tile.id, in: tileSpace)
+                                    }
                                 }
                             }
                         }
+                        .animation(effects.animates ? .spring(response: 0.55, dampingFraction: 0.78) : nil, value: finished.map(\.id))
                         .id(part)
                         .transition(.opacity.combined(with: .scale(scale: 0.97)))
                     }
@@ -122,6 +148,7 @@ struct JobsBoardView: View {
                 .zIndex(1)
             }
         }
+        .background(LivingStadiumBackground(part: part, progress: progress))
         .celebration(trigger: celebrate, confetti: false, star: true)
         .softHaptic(.success, trigger: tileTick, enabled: effects.hapticsOn)
         .fullScreenCover(item: $timerTile, onDismiss: finishTimerTileIfNeeded) { tile in
@@ -220,9 +247,27 @@ struct JobsBoardView: View {
 
 // MARK: - One tile
 
+/// How big the job tiles are: big when only a few jobs are left, smaller when there are lots.
+struct TileSizing {
+    let left: Int
+
+    var minimum: CGFloat {
+        switch left {
+        case ...1: return 360
+        case 2: return 300
+        case 3, 4: return 240
+        case 5, 6: return 200
+        default: return 160
+        }
+    }
+    var maximum: CGFloat { left <= 2 ? 520 : minimum * 1.45 }
+    var scale: CGFloat { min(2.0, minimum / 160) }
+}
+
 struct JobTile: View {
     let tile: RoutineTile
     let done: Bool
+    var scale: CGFloat = 1
     let tap: () -> Void
     let undo: () -> Void
 
@@ -237,16 +282,16 @@ struct JobTile: View {
             VStack(spacing: 10) {
                 ZStack {
                     picture
-                        .frame(height: 110)
+                        .frame(height: 110 * scale)
                         .saturation(done ? 0.3 : 1)
                         .opacity(done ? 0.55 : 1)
                     if done {
-                        BouncyCheck(size: 76)
+                        BouncyCheck(size: 76 * scale)
                             .transition(.scale(scale: 0.2).combined(with: .opacity))
                     }
                 }
                 Text(tile.title)
-                    .font(.title3.weight(.bold))
+                    .font(.system(size: 20 * max(scale, 0.75), weight: .bold, design: .rounded))
                     .multilineTextAlignment(.center)
                     .lineLimit(2)
                     .minimumScaleFactor(0.7)
@@ -265,8 +310,8 @@ struct JobTile: View {
                         .foregroundStyle(palette.primary)
                 }
             }
-            .padding(16)
-            .frame(maxWidth: .infinity, minHeight: 200)
+            .padding(16 * min(scale, 1.4))
+            .frame(maxWidth: .infinity, minHeight: 200 * scale)
             .background(
                 RoundedRectangle(cornerRadius: 28, style: .continuous)
                     .fill(done ? Color.green.opacity(0.14) : Theme.cardBackground)
@@ -296,10 +341,10 @@ struct JobTile: View {
                 .resizable()
                 .scaledToFill()
                 .frame(maxWidth: .infinity)
-                .frame(height: 110)
+                .frame(height: 110 * scale)
                 .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
         } else {
-            IconView(icon: tile.icon, size: 72)
+            IconView(icon: tile.icon, size: 72 * scale)
         }
     }
 }
