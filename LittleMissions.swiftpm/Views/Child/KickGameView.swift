@@ -60,6 +60,13 @@ struct KickGameView: View {
                     .frame(width: postSize(goalWidth), height: goalWidth)
                     .position(x: goalCentreX * size.width, y: goalY)
 
+                if !finished, store.settings.avatar != nil {
+                    // The child's player lines up the kick.
+                    PlayerFigure(mood: isFlying ? .kick : .idle, size: 130)
+                        .position(x: start.x - 95, y: start.y + 5)
+                        .allowsHitTesting(false)
+                }
+
                 if !finished {
                     // The ball
                     Text(palette.sport.ball)
@@ -96,6 +103,11 @@ struct KickGameView: View {
         .softHaptic(.success, trigger: cheerTick, enabled: effects.hapticsOn)
         .animation(.spring(response: 0.4, dampingFraction: 0.7), value: flight)
         .animation(.spring(response: 0.5, dampingFraction: 0.75), value: finished)
+    }
+
+    private var isFlying: Bool {
+        if case .flying = flight { return true }
+        return false
     }
 
     // MARK: Pieces
@@ -175,7 +187,7 @@ struct KickGameView: View {
 
     private var finishedCard: some View {
         VStack(spacing: 18) {
-            BuddyFigure(mood: .cheer, size: 120)
+            PlayerFigure(mood: .dance, size: 140)
             Text(finishedText)
                 .font(.largeTitle.bold())
                 .multilineTextAlignment(.center)

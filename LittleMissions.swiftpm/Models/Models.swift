@@ -62,7 +62,7 @@ enum DayPart: String, Codable, CaseIterable, Identifiable {
 
     /// The name shown for this part of the day on a board.
     func label(on board: TileBoard) -> String {
-        if board == .holiday && self == .afterSchool { return "Afternoon" }
+        if board != .school && self == .afterSchool { return "Afternoon" }
         return label
     }
 
@@ -80,6 +80,7 @@ enum DayPart: String, Codable, CaseIterable, Identifiable {
 enum TileBoard: String, Codable, CaseIterable, Identifiable {
     case school
     case holiday
+    case weekend
 
     var id: String { rawValue }
 
@@ -87,6 +88,16 @@ enum TileBoard: String, Codable, CaseIterable, Identifiable {
         switch self {
         case .school: return "School days"
         case .holiday: return "Holidays"
+        case .weekend: return "Weekends"
+        }
+    }
+
+    /// One day of this kind, for the child: "a school day".
+    var dayName: String {
+        switch self {
+        case .school: return "school day"
+        case .holiday: return "holiday"
+        case .weekend: return "weekend day"
         }
     }
 
@@ -94,8 +105,73 @@ enum TileBoard: String, Codable, CaseIterable, Identifiable {
         switch self {
         case .school: return "backpack.fill"
         case .holiday: return "sun.max.fill"
+        case .weekend: return "figure.play"
         }
     }
+
+    /// The usual wake-up time, in minutes after midnight.
+    var defaultWakeMinute: Int {
+        switch self {
+        case .school: return 7 * 60
+        case .holiday, .weekend: return 7 * 60 + 30
+        }
+    }
+}
+
+/// A one-off thing on a date, like footy training or the dentist.
+/// It shows as a tile on the child's board that day.
+struct PlannerEvent: Identifiable, Codable, Hashable {
+    var id = UUID()
+    var dateKey: String
+    var title: String
+    var icon: String = "📅"
+    /// Minutes after midnight, if it has a time.
+    var minuteOfDay: Int? = nil
+    var part: DayPart = .afterSchool
+
+    var timeText: String? { minuteOfDay.map { TimeFormat.text(for: $0) } }
+
+    /// "Footy training at 4:00 pm"
+    var spokenText: String {
+        if let time = timeText { return "\(title) at \(time)" }
+        return title
+    }
+}
+
+enum BriefingMode: String, Codable, CaseIterable, Identifiable {
+    case off
+    case button
+    case auto
+
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .off: return "Off"
+        case .button: return "Button only"
+        case .auto: return "Plays in the morning"
+        }
+    }
+}
+
+/// How the wake-up alarm sounds.
+enum WakeSound: String, Codable, CaseIterable, Identifiable {
+    case crowd
+    case siren
+    case gentle
+
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .crowd: return "Crowd roar"
+        case .siren: return "Siren"
+        case .gentle: return "Gentle start"
+        }
+    }
+
+    /// The sound file in the app.
+    var fileName: String { "wake-\(rawValue).wav" }
 }
 
 struct RoutineTile: Identifiable, Codable, Hashable {
@@ -112,6 +188,8 @@ struct RoutineTile: Identifiable, Codable, Hashable {
     var board: TileBoard = .school
     /// If set, tapping the tile shows a shrinking timer ring for this many minutes.
     var timerMinutes: Int? = nil
+    /// A one-off tile made from a planner event (not saved as a tile).
+    var isOneOff: Bool = false
 
     func shows(on date: Date) -> Bool {
         guard schoolDaysOnly else { return true }
@@ -132,6 +210,7 @@ extension RoutineTile {
         schoolDaysOnly = try c.decodeIfPresent(Bool.self, forKey: .schoolDaysOnly) ?? false
         board = try c.decodeIfPresent(TileBoard.self, forKey: .board) ?? .school
         timerMinutes = try c.decodeIfPresent(Int.self, forKey: .timerMinutes)
+        isOneOff = try c.decodeIfPresent(Bool.self, forKey: .isOneOff) ?? false
     }
 }
 
@@ -519,10 +598,25 @@ struct AppSettings: Codable, Hashable {
     var holidayBoardSeeded: Bool = false
     /// Rugby league became the main sport once, for older saves.
     var leagueDefaultApplied: Bool = false
+    /// Starter weekend tiles have been added once.
+    var weekendBoardSeeded: Bool = false
+    /// Wake-up alarm on the child's iPad.
+    var alarmOn: Bool = false
+    /// Wake-up time for each kind of day, keyed by board ("school", "holiday", "weekend").
+    var wakeMinutes: [String: Int] = [:]
+    var wakeSound: WakeSound = .crowd
+    /// The spoken morning briefing: "off", "button" or "auto".
+    var briefingMode: BriefingMode = .auto
     /// Commentator calls on each tick.
     var commentatorOn: Bool = true
     /// Read the commentator calls out loud.
     var commentatorVoiceOn: Bool = true
+    /// The child's own player, made in "Make your player".
+    var avatar: PlayerLook? = nil
+
+    func wakeMinute(for board: TileBoard) -> Int {
+        wakeMinutes[board.rawValue] ?? board.defaultWakeMinute
+    }
 
     init() {}
 
@@ -548,6 +642,12 @@ struct AppSettings: Codable, Hashable {
         activeBoard = try c.decodeIfPresent(TileBoard.self, forKey: .activeBoard) ?? d.activeBoard
         holidayBoardSeeded = try c.decodeIfPresent(Bool.self, forKey: .holidayBoardSeeded) ?? false
         leagueDefaultApplied = try c.decodeIfPresent(Bool.self, forKey: .leagueDefaultApplied) ?? false
+        weekendBoardSeeded = try c.decodeIfPresent(Bool.self, forKey: .weekendBoardSeeded) ?? false
+        alarmOn = try c.decodeIfPresent(Bool.self, forKey: .alarmOn) ?? false
+        wakeMinutes = try c.decodeIfPresent([String: Int].self, forKey: .wakeMinutes) ?? [:]
+        wakeSound = try c.decodeIfPresent(WakeSound.self, forKey: .wakeSound) ?? d.wakeSound
+        briefingMode = try c.decodeIfPresent(BriefingMode.self, forKey: .briefingMode) ?? d.briefingMode
+        avatar = try c.decodeIfPresent(PlayerLook.self, forKey: .avatar)
         commentatorOn = try c.decodeIfPresent(Bool.self, forKey: .commentatorOn) ?? d.commentatorOn
         commentatorVoiceOn = try c.decodeIfPresent(Bool.self, forKey: .commentatorVoiceOn) ?? d.commentatorVoiceOn
     }
@@ -566,6 +666,10 @@ struct AppData: Codable, Equatable {
     var rewards: [Reward] = []
     var claims: [RewardClaim] = []
     var tiles: [RoutineTile] = []
+    /// Which board a date uses, when a parent set it in the planner ("yyyy-MM-dd").
+    var dayBoards: [String: TileBoard] = [:]
+    /// One-off events on dates.
+    var events: [PlannerEvent] = []
     /// Tiles done on each date, keyed "yyyy-MM-dd".
     var tilesDone: [String: [UUID]] = [:]
     var braveTries: [BraveTry] = []
@@ -589,6 +693,8 @@ struct AppData: Codable, Equatable {
         starEvents = try c.decodeIfPresent([StarEvent].self, forKey: .starEvents) ?? []
         rewards = try c.decodeIfPresent([Reward].self, forKey: .rewards) ?? []
         claims = try c.decodeIfPresent([RewardClaim].self, forKey: .claims) ?? []
+        dayBoards = try c.decodeIfPresent([String: TileBoard].self, forKey: .dayBoards) ?? [:]
+        events = try c.decodeIfPresent([PlannerEvent].self, forKey: .events) ?? []
         tiles = try c.decodeIfPresent([RoutineTile].self, forKey: .tiles) ?? []
         tilesDone = try c.decodeIfPresent([String: [UUID]].self, forKey: .tilesDone) ?? [:]
         lastEdit = try c.decodeIfPresent(Date.self, forKey: .lastEdit) ?? .distantPast

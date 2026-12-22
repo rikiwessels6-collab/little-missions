@@ -6,6 +6,7 @@ struct ParentHomeView: View {
     @Environment(\.dismiss) private var dismiss
     /// True when shown inside another navigation stack (on a parent's phone).
     var embedded = false
+    @State private var showPlayerMaker = false
 
     var body: some View {
         if embedded {
@@ -42,8 +43,23 @@ struct ParentHomeView: View {
                     } label: {
                         Label("Job board", systemImage: "square.grid.2x2.fill")
                     }
+                    NavigationLink {
+                        PlannerView()
+                    } label: {
+                        Label("Planner: holidays and events", systemImage: "calendar.day.timeline.left")
+                    }
+                    NavigationLink {
+                        MorningSettingsView()
+                    } label: {
+                        Label("Wake-up alarm and morning briefing", systemImage: "alarm.fill")
+                    }
+                    Button {
+                        showPlayerMaker = true
+                    } label: {
+                        Label("Make your player", systemImage: "figure.rugby")
+                    }
                 } footer: {
-                    Text("The picture tiles your child taps when a job is done. Add your own photos and change the order.")
+                    Text("The picture tiles your child taps when a job is done, which board each day uses, events like footy training, and the morning wake-up.")
                 }
 
                 Section {
@@ -139,5 +155,9 @@ struct ParentHomeView: View {
                 }
             }
             .navigationTitle("Parent mode")
+            .fullScreenCover(isPresented: $showPlayerMaker) {
+                PlayerMakerView()
+                    .environmentObject(store)
+            }
     }
 }

@@ -30,6 +30,8 @@ targets:
       - path: LittleMissions.swiftpm/Views
         type: group
       - path: Xcode/Assets.xcassets
+      - path: Xcode/Sounds
+        buildPhase: resources
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.boundaryline.littlemissions
@@ -68,6 +70,9 @@ targets:
           Little Missions uses photos you pick for job tiles and the team badge.
           They stay on this device.
         ITSAppUsesNonExemptEncryption: false
+        NSAlarmKitUsageDescription: >-
+          Little Missions uses alarms to wake your child up at the time you set
+          for each kind of day.
 
 schemes:
   LittleMissions:

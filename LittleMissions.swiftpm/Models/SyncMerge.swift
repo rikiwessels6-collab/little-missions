@@ -80,6 +80,9 @@ enum SyncMerge {
         settings.sport = local.settings.sport
         settings.readAloudOn = local.settings.readAloudOn
         settings.holidayBoardSeeded = local.settings.holidayBoardSeeded || remote.settings.holidayBoardSeeded
+        settings.weekendBoardSeeded = local.settings.weekendBoardSeeded || remote.settings.weekendBoardSeeded
+        // The alarm only rings on the child's iPad, so each device keeps its own switch.
+        settings.alarmOn = local.settings.alarmOn
         result.settings = settings
 
         result.lastEdit = max(local.lastEdit, remote.lastEdit)

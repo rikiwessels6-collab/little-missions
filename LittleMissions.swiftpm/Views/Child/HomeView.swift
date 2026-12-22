@@ -20,6 +20,9 @@ struct HomeView: View {
     @State private var showParent = false
     @State private var showStars = false
     @State private var levelUp: SeasonLevel?
+    @State private var showPlayerDemo = false
+    @ObservedObject private var briefing = MorningBriefing.shared
+    @Environment(\.scenePhase) private var scenePhase
 
     private let minuteTimer = Timer.publish(every: 60, on: .main, in: .common).autoconnect()
 
@@ -107,8 +110,13 @@ struct HomeView: View {
                let tab = Day.allCases.first(where: { "\($0)" == args[i + 1] }) {
                 day = tab
             }
-            if let i = args.firstIndex(of: "-startTab"), i + 1 < args.count, args[i + 1] == "stars" {
-                showStars = true
+            if let i = args.firstIndex(of: "-startTab"), i + 1 < args.count {
+                switch args[i + 1] {
+                case "stars": showStars = true
+                case "player": showPlayerDemo = true
+                case "briefing": briefing.show()
+                default: break
+                }
             }
         }
         .onReceive(minuteTimer) { _ in
@@ -122,6 +130,25 @@ struct HomeView: View {
                 lastAutoPart = current
                 part = current
             }
+        }
+        .fullScreenCover(isPresented: $briefing.isShowing, onDismiss: {
+            day = .jobs
+            part = .morning
+        }) {
+            MorningBriefingView()
+                .environmentObject(store)
+                .environment(\.effects, effects)
+                .environment(\.palette, palette)
+                .tint(palette.primary)
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { briefing.showIfMorning(store) }
+        }
+        .task { briefing.showIfMorning(store) }
+        .fullScreenCover(isPresented: $showPlayerDemo) {
+            PlayerMakerView()
+                .environmentObject(store)
+                .environment(\.effects, effects)
         }
         .fullScreenCover(isPresented: $showStars) {
             StarsView()

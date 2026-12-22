@@ -77,6 +77,7 @@ struct ParentPhoneHomeView: View {
 
                 Section("Change things") {
                     NavigationLink { JobBoardEditorView() } label: { Label("Job board", systemImage: "square.grid.2x2.fill") }
+                    NavigationLink { PlannerView() } label: { Label("Planner: holidays and events", systemImage: "calendar.day.timeline.left") }
                     NavigationLink {
                         PlanEditorView(target: .date(DateKey.today), title: "Today")
                     } label: { Label("Today's plan", systemImage: "calendar") }

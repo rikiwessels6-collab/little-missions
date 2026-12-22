@@ -11,12 +11,26 @@ struct TomorrowPreviewCard: View {
         let key = DateKey.tomorrow
         let items = store.items(for: key)
         let changes = items.filter(\.isChange)
+        let board = store.board(for: key)
+        let events = store.events(on: key)
         VStack(alignment: .leading, spacing: 14) {
             HStack {
                 Label("Tomorrow is \(DateKey.dayName(for: key))", systemImage: "moon.stars.fill")
                     .font(.title2.bold())
                 Spacer()
                 ReadAloudButton(text: { ReadAloudText.tomorrow(store) }, compact: true)
+            }
+            Label("It's a \(board.dayName).", systemImage: board.icon)
+                .font(.title3.weight(.semibold))
+                .foregroundStyle(PlannerView.color(for: board))
+            ForEach(events) { event in
+                HStack(spacing: 12) {
+                    IconView(icon: event.icon, size: 30)
+                        .frame(width: 48, height: 48)
+                        .background(Color.orange.opacity(0.15), in: RoundedRectangle(cornerRadius: 12))
+                    Text(event.spokenText)
+                        .font(.title3.weight(.semibold))
+                }
             }
             if changes.isEmpty {
                 Text("It is a normal \(DateKey.dayName(for: key)).")
@@ -433,7 +447,7 @@ struct CheerPopup: View {
             Color.black.opacity(0.3).ignoresSafeArea()
             VStack(spacing: 18) {
                 HStack(alignment: .bottom, spacing: 8) {
-                    BuddyFigure(mood: shown ? .cheer : .idle, size: 100)
+                    PlayerFigure(mood: shown ? .cheer : .idle, size: 100)
                     Text("💌").font(.system(size: 60))
                         .rotationEffect(.degrees(shown ? -8 : 20))
                         .scaleEffect(shown ? 1 : 0.3)

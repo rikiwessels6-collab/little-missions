@@ -46,7 +46,7 @@ jobs:
           xcrun simctl bootstatus "$DEVICE" -b
           xcrun simctl install "$DEVICE" "$APP"
           mkdir -p ../screenshots
-          for tab in jobs today tomorrow stars; do
+          for tab in jobs today tomorrow stars player briefing; do
             xcrun simctl terminate "$DEVICE" com.boundaryline.littlemissions || true
             xcrun simctl launch "$DEVICE" com.boundaryline.littlemissions -startTab "$tab"
             sleep 6

@@ -14,13 +14,18 @@ final class Speaker: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
         synthesizer.delegate = self
     }
 
-    func speak(_ text: String) {
+    /// Called once when the current text finishes (not when it is stopped).
+    private var onFinish: (() -> Void)?
+
+    func speak(_ text: String, rate: Float = 0.9, onFinish: (() -> Void)? = nil) {
+        self.onFinish = nil
         if synthesizer.isSpeaking {
             synthesizer.stopSpeaking(at: .immediate)
         }
+        self.onFinish = onFinish
         let utterance = AVSpeechUtterance(string: text)
         utterance.voice = Self.voice
-        utterance.rate = AVSpeechUtteranceDefaultSpeechRate * 0.9
+        utterance.rate = AVSpeechUtteranceDefaultSpeechRate * rate
         utterance.pitchMultiplier = 1.05
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio, options: [.duckOthers])
         synthesizer.speak(utterance)
@@ -28,6 +33,7 @@ final class Speaker: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
     }
 
     func stop() {
+        onFinish = nil
         synthesizer.stopSpeaking(at: .immediate)
         isSpeaking = false
     }
@@ -40,7 +46,12 @@ final class Speaker: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
     }
 
     nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
-        Task { @MainActor in self.isSpeaking = false }
+        Task { @MainActor in
+            self.isSpeaking = false
+            let finish = self.onFinish
+            self.onFinish = nil
+            finish?()
+        }
     }
 
     nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didCancel utterance: AVSpeechUtterance) {
@@ -107,8 +118,11 @@ enum ReadAloudText {
         let key = DateKey.tomorrow
         let items = store.items(for: key)
         let day = DateKey.dayName(for: key)
-        guard !items.isEmpty else { return "Tomorrow is \(day). There is nothing on the plan yet." }
-        var text = "Tomorrow is \(day). "
+        let events = store.events(on: key)
+        let eventText = events.isEmpty ? "" : "Coming up: " + list(events.map(\.spokenText)) + ". "
+        let boardText = "It's a \(store.board(for: key).dayName). "
+        guard !items.isEmpty else { return "Tomorrow is \(day). " + boardText + eventText }
+        var text = "Tomorrow is \(day). " + boardText + eventText
         let changes = items.filter(\.isChange)
         if changes.isEmpty {
             text += "It is a normal \(day). "

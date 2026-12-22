@@ -37,6 +37,27 @@ enum SampleData {
         }
     }
 
+    /// Starter tiles for weekends. Fixed ids, so two devices never add them twice.
+    static func weekendTiles() -> [RoutineTile] {
+        let list: [(String, String, DayPart, Int?)] = [
+            ("Eat breakfast", "🥣", .morning, nil),
+            ("Get dressed", "👕", .morning, 5),
+            ("Brush teeth", "🪥", .morning, 2),
+            ("Make bed", "🛏️", .morning, nil),
+            ("Footy in the yard", "🏉", .afterSchool, nil),
+            ("Help at home", "🧺", .afterSchool, 5),
+            ("Quiet time", "🧩", .afterSchool, nil),
+            ("Shower", "🚿", .bedtime, nil),
+            ("Pyjamas on", "🩳", .bedtime, nil),
+            ("Brush teeth", "🪥", .bedtime, 2),
+            ("Read a book", "📚", .bedtime, nil)
+        ]
+        return list.enumerated().map { index, entry in
+            RoutineTile(id: UUID.derived(from: "weekend-tile-\(index)"), title: entry.0, icon: entry.1,
+                        part: entry.2, board: .weekend, timerMinutes: entry.3)
+        }
+    }
+
     static func makeAppData() -> AppData {
         var data = AppData()
 
@@ -125,7 +146,9 @@ enum SampleData {
         }
 
         data.tiles += holidayTiles()
+        data.tiles += weekendTiles()
         data.settings.holidayBoardSeeded = true
+        data.settings.weekendBoardSeeded = true
         data.settings.leagueDefaultApplied = true
 
         data.rewards = [

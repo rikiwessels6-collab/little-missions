@@ -11,18 +11,17 @@ struct JobBoardEditorView: View {
     var body: some View {
         List {
             Section {
-                Picker("Board in use", selection: Binding(
-                    get: { store.activeBoard },
-                    set: { store.setActiveBoard($0) }
-                )) {
-                    ForEach(TileBoard.allCases) { Label($0.label, systemImage: $0.icon).tag($0) }
-                }
                 Picker("Editing", selection: $board) {
                     ForEach(TileBoard.allCases) { Text($0.label).tag($0) }
                 }
                 .pickerStyle(.segmented)
+                NavigationLink {
+                    PlannerView()
+                } label: {
+                    Label("Today uses the \(store.activeBoard.label.lowercased()) board", systemImage: store.activeBoard.icon)
+                }
             } footer: {
-                Text("The child sees the board in use. Switch to Holidays for days at home, and back when school starts.")
+                Text("Weekdays use the school board and Saturday and Sunday the weekend board. Set holidays and other days in the planner.")
             }
 
             ForEach(DayPart.allCases) { part in

@@ -13,6 +13,7 @@ struct StarsView: View {
             ScrollView {
                 VStack(spacing: 24) {
                     totalCard
+                    MyPlayerCard()
                     RewardShopView()
                     SeasonLadderView()
                     BadgesCard()
@@ -273,7 +274,7 @@ struct SeasonLadderView: View {
                         }
                         Spacer()
                         if isCurrent {
-                            BuddyFigure(mood: .idle, size: 44)
+                            PlayerFigure(mood: .idle, size: 44)
                         } else {
                             Text("\(level.stars) ⭐️")
                                 .font(.subheadline)
@@ -305,7 +306,7 @@ struct LevelUpOverlay: View {
             Color.black.opacity(0.35).ignoresSafeArea().onTapGesture(perform: close)
             if effects.showsConfetti { ConfettiBurst(pieceCount: 120, duration: 2.6).ignoresSafeArea() }
             VStack(spacing: 18) {
-                BuddyFigure(mood: pop ? .cheer : .idle, size: 130, levelIcon: level.icon)
+                PlayerFigure(mood: pop ? .cheer : .idle, size: 130, levelIcon: level.icon)
                 if Season.isTop(level) {
                     TrophyLift(size: 160)
                 }

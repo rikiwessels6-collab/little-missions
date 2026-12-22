@@ -32,6 +32,9 @@ struct JobsBoardView: View {
                 VStack(spacing: 18) {
                     BuddyStrip(part: part, dateKey: dateKey)
                     PartPicker(part: $part, dateKey: dateKey)
+                    if part == .morning {
+                        GamePlanButton()
+                    }
                     if !tiles.isEmpty {
                         FieldProgressCard(done: store.doneCount(for: part, dateKey: dateKey), total: tiles.count, part: part)
                     }
@@ -51,8 +54,8 @@ struct JobsBoardView: View {
                             BraveTryButton()
                         }
                     }
-                    if store.activeBoard == .holiday {
-                        Label("Holiday jobs", systemImage: TileBoard.holiday.icon)
+                    if store.activeBoard != .school {
+                        Label(store.activeBoard == .holiday ? "Holiday jobs" : "Weekend jobs", systemImage: store.activeBoard.icon)
                             .font(.headline)
                             .foregroundStyle(.orange)
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -252,6 +255,10 @@ struct JobTile: View {
                     Label("Show me the steps", systemImage: "play.circle.fill")
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(palette.primary)
+                } else if tile.isOneOff && !done {
+                    Label("Today only", systemImage: "calendar")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.orange)
                 } else if let minutes = tile.timerMinutes, !done {
                     Label("\(minutes) minute timer", systemImage: "timer")
                         .font(.caption.weight(.semibold))
@@ -266,7 +273,7 @@ struct JobTile: View {
             )
             .overlay(
                 RoundedRectangle(cornerRadius: 28, style: .continuous)
-                    .stroke(done ? Color.green : palette.primary.opacity(0.25), lineWidth: done ? 3 : 2)
+                    .stroke(done ? Color.green : (tile.isOneOff ? Color.orange : palette.primary.opacity(0.25)), lineWidth: done || tile.isOneOff ? 3 : 2)
             )
             .shadow(color: .black.opacity(done ? 0 : 0.08), radius: 8, y: 4)
         }
@@ -373,6 +380,7 @@ struct PartDoneOverlay: View {
     @Environment(\.effects) private var effects
     @Environment(\.palette) private var palette
     @State private var pop = false
+    @State private var runIn = false
 
     var body: some View {
         ZStack {
@@ -386,11 +394,18 @@ struct PartDoneOverlay: View {
                 if palette.sport == .soccer || palette.celebration == .footy {
                     CelebrationArt(size: playerOfMatch ? 170 : 210)
                 } else {
-                    Text(Footy.partDoneTitle(sport: palette.sport, part: part))
-                        .font(.system(size: 64, weight: .black, design: .rounded))
-                        .foregroundStyle(palette.primary)
-                        .shadow(color: palette.highlight, radius: 0, x: 4, y: 4)
-                        .scaleEffect(pop ? 1 : 0.3)
+                    HStack(spacing: 16) {
+                        if store.settings.avatar != nil {
+                            PlayerFigure(mood: .dance, size: 120)
+                                .offset(x: runIn ? 0 : -420)
+                                .opacity(runIn ? 1 : 0)
+                        }
+                        Text(Footy.partDoneTitle(sport: palette.sport, part: part))
+                            .font(.system(size: 64, weight: .black, design: .rounded))
+                            .foregroundStyle(palette.primary)
+                            .shadow(color: palette.highlight, radius: 0, x: 4, y: 4)
+                            .scaleEffect(pop ? 1 : 0.3)
+                    }
                     CelebrationArt(size: playerOfMatch ? 150 : 190)
                 }
                 Text(Footy.partDoneLine(sport: palette.sport, part: part, partLabel: part.label(on: store.activeBoard)))
@@ -427,8 +442,9 @@ struct PartDoneOverlay: View {
             .defaultScrollAnchor(.center)
         }
         .onAppear {
-            guard effects.animates else { pop = true; return }
+            guard effects.animates else { pop = true; runIn = true; return }
             withAnimation(.spring(response: 0.55, dampingFraction: 0.5)) { pop = true }
+            withAnimation(.spring(response: 0.7, dampingFraction: 0.7).delay(0.15)) { runIn = true }
         }
         .softHaptic(.success, trigger: pop, enabled: effects.hapticsOn)
     }

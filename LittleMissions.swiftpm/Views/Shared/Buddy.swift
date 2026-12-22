@@ -162,6 +162,15 @@ struct BuddyStrip: View {
     @State private var line = ""
     @State private var tapCount = 0
 
+    private var playerMood: PlayerFigure.Mood {
+        switch mood {
+        case .idle: return .idle
+        case .wiggle: return .wave
+        case .cheer: return .cheer
+        case .sleepy: return .sleepy
+        }
+    }
+
     private static let tapLines = [
         "Hi! Tap a job when it is done.",
         "You can do it. One job at a time.",
@@ -173,7 +182,7 @@ struct BuddyStrip: View {
 
     var body: some View {
         HStack(alignment: .center, spacing: 10) {
-            BuddyFigure(mood: mood, size: 96, levelIcon: Season.level(for: store.starsEarned, sport: store.settings.sport).icon)
+            PlayerFigure(mood: playerMood, size: 96, levelIcon: Season.level(for: store.starsEarned, sport: store.settings.sport).icon)
                 .onTapGesture { tapped() }
             if !line.isEmpty {
                 Text(line)

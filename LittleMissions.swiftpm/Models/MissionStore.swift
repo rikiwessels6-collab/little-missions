@@ -25,7 +25,7 @@ final class MissionStore: ObservableObject {
 
         if let raw = try? Data(contentsOf: fileURL),
            let decoded = try? JSONDecoder.app.decode(AppData.self, from: raw) {
-            data = Self.applyingLeagueDefault(Self.addingHolidayBoardIfNeeded(Self.removingRetiredItems(decoded)))
+            data = Self.applyingLeagueDefault(Self.addingWeekendBoardIfNeeded(Self.addingHolidayBoardIfNeeded(Self.removingRetiredItems(decoded))))
         } else {
             data = SampleData.makeAppData()
         }
@@ -74,6 +74,17 @@ final class MissionStore: ObservableObject {
         for (key, plan) in d.days {
             d.days[key] = DayPlan(dateKey: plan.dateKey, items: plan.items.filter { $0.kind != .retired })
         }
+        return d
+    }
+
+    /// Add the starter weekend tiles once.
+    static func addingWeekendBoardIfNeeded(_ input: AppData) -> AppData {
+        var d = input
+        guard !d.settings.weekendBoardSeeded else { return d }
+        if !d.tiles.contains(where: { $0.board == .weekend }) {
+            d.tiles += SampleData.weekendTiles()
+        }
+        d.settings.weekendBoardSeeded = true
         return d
     }
 
@@ -263,20 +274,72 @@ final class MissionStore: ObservableObject {
 
     // MARK: Job board
 
-    var activeBoard: TileBoard { data.settings.activeBoard }
+    /// The board today uses.
+    var activeBoard: TileBoard { board(for: DateKey.today) }
 
-    /// The tiles the child sees now, on the board in use.
+    /// The board a date uses: the planner's choice, or school on weekdays and weekend on Saturday and Sunday.
+    func board(for dateKey: String) -> TileBoard {
+        if let chosen = data.dayBoards[dateKey] { return chosen }
+        return automaticBoard(for: dateKey)
+    }
+
+    func automaticBoard(for dateKey: String) -> TileBoard {
+        guard let date = DateKey.date(for: dateKey) else { return .school }
+        let weekday = Calendar.current.component(.weekday, from: date)
+        return (weekday == 1 || weekday == 7) ? .weekend : .school
+    }
+
+    func isBoardChosen(for dateKey: String) -> Bool { data.dayBoards[dateKey] != nil }
+
+    /// Sets the board for dates. Nil goes back to the automatic choice.
+    func setBoard(_ board: TileBoard?, for dateKeys: [String]) {
+        change { d in
+            for key in dateKeys { d.dayBoards[key] = board }
+            // Forget choices for dates long gone.
+            let cutoff = DateKey.key(for: Date().addingTimeInterval(-30 * 86_400))
+            d.dayBoards = d.dayBoards.filter { $0.key >= cutoff }
+        }
+    }
+
+    /// The tiles the child sees on a date: that day's board, plus any one-off events.
     func tiles(for part: DayPart, on date: Date = Date()) -> [RoutineTile] {
-        data.tiles.filter { $0.board == activeBoard && $0.part == part && (activeBoard == .holiday || $0.shows(on: date)) }
+        let key = DateKey.key(for: date)
+        let board = board(for: key)
+        let usual = data.tiles.filter { $0.board == board && $0.part == part && (board != .school || $0.shows(on: date)) }
+        let oneOffs = events(on: key).filter { $0.part == part }.map { event in
+            RoutineTile(id: event.id, title: event.timeText.map { "\(event.title), \($0)" } ?? event.title,
+                        icon: event.icon, part: event.part, board: board, isOneOff: true)
+        }
+        return usual + oneOffs
+    }
+
+    // MARK: Planner events
+
+    func events(on dateKey: String) -> [PlannerEvent] {
+        data.events.filter { $0.dateKey == dateKey }
+            .sorted { ($0.minuteOfDay ?? 0, $0.title) < ($1.minuteOfDay ?? 0, $1.title) }
+    }
+
+    func saveEvent(_ event: PlannerEvent) {
+        change { d in
+            if let index = d.events.firstIndex(where: { $0.id == event.id }) {
+                d.events[index] = event
+            } else {
+                d.events.append(event)
+            }
+            let cutoff = DateKey.key(for: Date().addingTimeInterval(-30 * 86_400))
+            d.events.removeAll { $0.dateKey < cutoff }
+        }
+    }
+
+    func deleteEvent(id: UUID) {
+        change { $0.events.removeAll { $0.id == id } }
     }
 
     func allTiles(for part: DayPart, board: TileBoard) -> [RoutineTile] {
         data.tiles.filter { $0.board == board && $0.part == part }
     }
 
-    func setActiveBoard(_ board: TileBoard) {
-        change { $0.settings.activeBoard = board }
-    }
 
     func isTileDone(_ id: UUID, dateKey: String) -> Bool {
         data.tilesDone[dateKey]?.contains(id) ?? false
@@ -456,6 +519,8 @@ final class MissionStore: ObservableObject {
     }
 
     var recentCheers: [CheerNote] { data.cheers.sorted { $0.date > $1.date } }
+
+    var unseenCheers: [CheerNote] { recentCheers.filter { !$0.seen } }
 
     func sendCheer(from: String, text: String) {
         let clean = String(text.trimmingCharacters(in: .whitespacesAndNewlines).prefix(140))

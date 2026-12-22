@@ -19,11 +19,15 @@ struct LittleMissionsApp: App {
             }
             .environmentObject(store)
             .environmentObject(sync)
-            .onAppear { sync.attach(store) }
+            .onAppear {
+                sync.attach(store)
+                WakeAlarm.shared.reschedule(store)
+            }
             .onChange(of: scenePhase) { _, phase in
                 if phase == .active {
                     store.ensureUpcomingPlans()
                     sync.syncNow()
+                    WakeAlarm.shared.reschedule(store)
                 } else if phase == .background {
                     store.saveNow()
                 }
