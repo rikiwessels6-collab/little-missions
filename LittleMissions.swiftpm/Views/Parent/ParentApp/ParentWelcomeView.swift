@@ -70,7 +70,7 @@ struct ParentWelcomeView: View {
                     Button {
                         purpose = ""
                     } label: {
-                        Label("Back: this is my child's device", systemImage: "chevron.backward")
+                        Label("Back to \"Whose device is this?\"", systemImage: "chevron.backward")
                             .font(.subheadline.weight(.semibold))
                     }
                     .padding(.top, 8)

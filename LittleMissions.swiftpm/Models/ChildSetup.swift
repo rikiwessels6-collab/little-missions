@@ -106,6 +106,8 @@ struct ChildSetupPlan {
     var autoWeekends = true
     var rewardApproval = false
     var centsPerStar = 0
+    /// True when the board was only the starter board: the setup replaces it rather than editing it.
+    var replacesBoard = false
 
     struct SetupPick: Identifiable, Hashable {
         var id: String
@@ -129,6 +131,9 @@ struct ChildSetupPlan {
 
     var jobCount: Int { jobs.values.flatMap { $0 }.filter(\.on).count }
     var rewardCount: Int { rewards.filter(\.on).count }
+    /// Jobs and rewards already on the board that the parent has unticked (they'll be removed).
+    var removedJobCount: Int { jobs.values.flatMap { $0 }.filter { $0.tileID != nil && !$0.on }.count }
+    var removedRewardCount: Int { rewards.filter { $0.rewardID != nil && !$0.on }.count }
 
     /// A fresh plan for a new child, ticked for their age.
     static func fresh(age: AgeBand) -> ChildSetupPlan {
@@ -136,21 +141,25 @@ struct ChildSetupPlan {
         plan.age = age
         plan.resetJobs(keeping: [])
         plan.resetRewards(keeping: [])
+        plan.replacesBoard = true
         return plan
     }
 
     /// A plan that starts from what a child already has, so nothing is lost by accident.
     static func from(_ data: AppData, icon: String) -> ChildSetupPlan {
-        var plan = ChildSetupPlan()
-        plan.name = data.settings.childName
+        // A board nobody has set up yet starts from the catalogue for their age, not the sample jobs.
+        var plan = data.isStarterBoard ? ChildSetupPlan.fresh(age: .middle) : ChildSetupPlan()
+        plan.name = data.settings.childName == AppSettings().childName && data.isStarterBoard ? "" : data.settings.childName
         plan.icon = icon
         plan.sport = data.settings.sport
         plan.colors = data.settings.colorTheme
         plan.autoWeekends = data.settings.autoBoards
         plan.rewardApproval = data.settings.rewardApproval
         plan.centsPerStar = data.settings.extras.pocketMoney ? data.settings.centsPerStar : 0
-        plan.resetJobs(keeping: data.tiles.filter { $0.board == .school })
-        plan.resetRewards(keeping: data.rewards)
+        if !plan.replacesBoard {
+            plan.resetJobs(keeping: data.tiles.filter { $0.board == .school })
+            plan.resetRewards(keeping: data.rewards)
+        }
         return plan
     }
 
@@ -223,8 +232,12 @@ extension MissionStore {
         change { d in
             let name = plan.name.trimmingCharacters(in: .whitespacesAndNewlines)
             if !name.isEmpty { d.settings.childName = name }
+            if d.settings.sport != plan.sport || d.settings.colorTheme != plan.colors {
+                d.settings.themeSetAt = Date()
+            }
             d.settings.sport = plan.sport
             d.settings.colorTheme = plan.colors
+            d.settings.childIcon = plan.icon
             d.settings.autoBoards = plan.autoWeekends
             d.settings.rewardApproval = plan.rewardApproval
             if plan.centsPerStar > 0 {
@@ -232,34 +245,43 @@ extension MissionStore {
                 d.settings.centsPerStar = plan.centsPerStar
                 if d.moneyStart == nil { d.moneyStart = Date() }
             } else {
-                d.settings.centsPerStar = 0
+                // Keep the rate, so switching it back on later starts where it was.
+                d.settings.extras.pocketMoney = false
             }
 
-            // Jobs: keep ticked tiles in the order shown, drop unticked ones, add new ones.
+            // Jobs: ticked ones in the order shown. A job is only removed if the parent unticked it,
+            // so a job added on another device while the setup was open stays.
+            let allPicks = DayPart.allCases.flatMap { plan.jobs[$0] ?? [] }
+            let shownIDs = Set(allPicks.compactMap(\.tileID))
+            let untickedIDs = Set(allPicks.filter { !$0.on }.compactMap(\.tileID))
             var school: [RoutineTile] = []
             for part in DayPart.allCases {
                 for pick in plan.jobs[part] ?? [] where pick.on {
                     if let id = pick.tileID, let tile = d.tiles.first(where: { $0.id == id }) {
                         school.append(tile)
-                    } else {
+                    } else if pick.tileID == nil {
                         school.append(RoutineTile(title: pick.title, icon: pick.icon, part: part,
                                                   schoolDaysOnly: pick.schoolDaysOnly, board: .school,
                                                   timerMinutes: pick.timerMinutes))
                     }
                 }
             }
-            let removed = d.tiles.filter { $0.board == .school && !school.contains($0) }
+            let oldSchool = d.tiles.filter { $0.board == .school }
+            let removed = oldSchool.filter { plan.replacesBoard || untickedIDs.contains($0.id) }
+            let addedElsewhere = plan.replacesBoard ? [] : oldSchool.filter { !shownIDs.contains($0.id) }
             for tile in removed { PhotoStore.delete(tile.photoID) }
-            d.tiles = school + d.tiles.filter { $0.board != .school }
+            d.tiles = school + addedElsewhere + d.tiles.filter { $0.board != .school }
 
-            // Rewards.
-            d.rewards = plan.rewards.filter(\.on).map { pick in
-                if let id = pick.rewardID, var reward = d.rewards.first(where: { $0.id == id }) {
-                    reward.cost = pick.cost
-                    return reward
-                }
-                return Reward(title: pick.title, icon: pick.icon, cost: pick.cost)
+            // Rewards: the same rule.
+            let shownRewards = Set(plan.rewards.compactMap(\.rewardID))
+            let kept: [Reward] = plan.rewards.filter(\.on).compactMap { pick in
+                guard let id = pick.rewardID else { return Reward(title: pick.title, icon: pick.icon, cost: pick.cost) }
+                guard var reward = d.rewards.first(where: { $0.id == id }) else { return nil }
+                reward.cost = pick.cost
+                return reward
             }
+            let rewardsAddedElsewhere = plan.replacesBoard ? [] : d.rewards.filter { !shownRewards.contains($0.id) }
+            d.rewards = kept + rewardsAddedElsewhere
         }
         setProfileIcon(plan.icon, for: profileID)
         syncProfileName()

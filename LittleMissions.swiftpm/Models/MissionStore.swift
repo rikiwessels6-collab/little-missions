@@ -29,13 +29,19 @@ final class MissionStore: ObservableObject {
     /// Called when the child adds a photo for a job (photo id, job title).
     var onProof: ((String, String) -> Void)?
 
+    /// True when this device already had a saved board when the app opened
+    /// (an existing install being updated, not a fresh one).
+    let hadSavedBoardAtLaunch: Bool
+
     init() {
         let savedProfiles = Self.loadProfileList()
         let active = UserDefaults.standard.string(forKey: "profiles.active") ?? ChildProfile.mainID
         let id = savedProfiles.contains(where: { $0.id == active }) ? active : ChildProfile.mainID
         profileID = id
         fileURL = Self.fileURL(for: id)
-        data = Self.loadData(for: id) ?? SampleData.makeAppData()
+        let saved = Self.loadData(for: id)
+        hadSavedBoardAtLaunch = saved != nil || !savedProfiles.isEmpty
+        data = saved ?? SampleData.makeAppData()
         profiles = savedProfiles.isEmpty ? [ChildProfile(id: ChildProfile.mainID, name: data.settings.childName)] : savedProfiles
         ensureUpcomingPlans()
     }
@@ -113,6 +119,10 @@ final class MissionStore: ObservableObject {
         guard let index = profiles.firstIndex(where: { $0.id == id }) else { return }
         profiles[index].icon = icon
         saveProfileList()
+        // Shared with the family, so the other devices show the same picture.
+        if id == profileID, data.settings.childIcon != icon {
+            change { $0.settings.childIcon = icon }
+        }
     }
 
     /// Removes a child and their board from this device. The first child stays.
@@ -139,18 +149,25 @@ final class MissionStore: ObservableObject {
         boardsRevision += 1
         let name = merged.settings.childName
         if let index = profiles.firstIndex(where: { $0.id == id }) {
-            if profiles[index].name != name { profiles[index].name = name; saveProfileList() }
+            let icon = merged.settings.childIcon ?? profiles[index].icon
+            if profiles[index].name != name || profiles[index].icon != icon {
+                profiles[index].name = name
+                profiles[index].icon = icon
+                saveProfileList()
+            }
         } else {
-            profiles.append(ChildProfile(id: id, name: name))
+            profiles.append(ChildProfile(id: id, name: name, icon: merged.settings.childIcon ?? "🙂"))
             saveProfileList()
         }
     }
 
     /// Keeps the child's name on the profile list in step with settings.
     func syncProfileName() {
-        guard let index = profiles.firstIndex(where: { $0.id == profileID }),
-              profiles[index].name != data.settings.childName else { return }
+        guard let index = profiles.firstIndex(where: { $0.id == profileID }) else { return }
+        let icon = data.settings.childIcon ?? profiles[index].icon
+        guard profiles[index].name != data.settings.childName || profiles[index].icon != icon else { return }
         profiles[index].name = data.settings.childName
+        profiles[index].icon = icon
         saveProfileList()
     }
 
@@ -171,6 +188,7 @@ final class MissionStore: ObservableObject {
         guard merged != data else { return }
         data = merged
         scheduleSave()
+        syncProfileName()
     }
 
     private func scheduleSave() {
@@ -243,7 +261,13 @@ final class MissionStore: ObservableObject {
     var settings: AppSettings { data.settings }
 
     func updateSettings(_ settings: AppSettings) {
-        change { $0.settings = settings }
+        change { d in
+            var settings = settings
+            if settings.sport != d.settings.sport || settings.colorTheme != d.settings.colorTheme {
+                settings.themeSetAt = Date()
+            }
+            d.settings = settings
+        }
     }
 
     // MARK: Day plans

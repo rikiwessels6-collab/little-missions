@@ -59,7 +59,7 @@ jobs:
             xcrun simctl boot "$PHONE"
             xcrun simctl bootstatus "$PHONE" -b
             xcrun simctl install "$PHONE" "$APP"
-            xcrun simctl launch "$PHONE" com.boundaryline.littlemissions
+            xcrun simctl launch "$PHONE" com.boundaryline.littlemissions -showChooser
             sleep 6
             xcrun simctl io "$PHONE" screenshot "../screenshots/phone-first-launch.png"
             for tab in today inbox plan family setup; do

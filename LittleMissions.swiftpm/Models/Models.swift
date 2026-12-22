@@ -841,6 +841,11 @@ struct AppSettings: Codable, Hashable {
     var extras = ExtraFeatures()
     /// Pocket money: cents for each star earned.
     var centsPerStar: Int = 10
+    /// When the child's world (sport and colours) was last picked, on any device.
+    /// The newest pick wins when devices sync, so a parent can set it from their phone.
+    var themeSetAt: Date = .distantPast
+    /// The child's picture, shared so the iPad and parents' phones show the same one.
+    var childIcon: String? = nil
 
     func wakeMinute(for board: TileBoard) -> Int {
         wakeMinutes[board.rawValue] ?? board.defaultWakeMinute
@@ -883,6 +888,8 @@ struct AppSettings: Codable, Hashable {
         autoBoards = try c.decodeIfPresent(Bool.self, forKey: .autoBoards) ?? true
         extras = try c.decodeIfPresent(ExtraFeatures.self, forKey: .extras) ?? ExtraFeatures()
         centsPerStar = try c.decodeIfPresent(Int.self, forKey: .centsPerStar) ?? d.centsPerStar
+        themeSetAt = try c.decodeIfPresent(Date.self, forKey: .themeSetAt) ?? .distantPast
+        childIcon = try c.decodeIfPresent(String.self, forKey: .childIcon)
     }
 }
 

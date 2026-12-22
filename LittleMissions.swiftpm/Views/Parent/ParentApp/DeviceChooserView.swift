@@ -4,9 +4,9 @@ import SwiftUI
 /// The child's device goes into guided setup, then the kids' board.
 /// A parent's phone shows how to scan the family QR code, then opens the parent app.
 struct DeviceChooserView: View {
-    @EnvironmentObject private var store: MissionStore
     @AppStorage("device.purpose") private var purpose = ""
-    @State private var settingUp = false
+    /// Opens the guided setup (shown by the root view, so it survives the switch to the kids' board).
+    var startChildSetup: () -> Void
 
     var body: some View {
         ScrollView {
@@ -27,7 +27,7 @@ struct DeviceChooserView: View {
                 ChooserCard(emoji: "🧒", title: "This is my child's device",
                             detail: "Their picture job board, stars and games. You set it up next in about two minutes, then link your phone.",
                             color: .orange) {
-                    settingUp = true
+                    startChildSetup()
                 }
 
                 ChooserCard(emoji: "📱", title: "I'm a parent",
@@ -36,7 +36,7 @@ struct DeviceChooserView: View {
                     purpose = "parent"
                 }
 
-                Text("You can change this later in settings.")
+                Text("You can change this later: Family on a parent phone, or parent mode on the child's device.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }
@@ -45,10 +45,6 @@ struct DeviceChooserView: View {
             .frame(maxWidth: .infinity)
         }
         .background(Theme.pageBackground)
-        .sheet(isPresented: $settingUp, onDismiss: { purpose = "child" }) {
-            ChildSetupFlow(mode: .child(store.profileID), linkAfter: CloudSync.isAvailable)
-                .environmentObject(store)
-        }
     }
 }
 

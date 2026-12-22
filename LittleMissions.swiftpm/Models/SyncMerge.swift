@@ -88,10 +88,14 @@ enum SyncMerge {
         settings.soundsOn = local.settings.soundsOn
         settings.hapticsOn = local.settings.hapticsOn
         settings.badgePhotoID = local.settings.badgePhotoID
-        settings.colorTheme = local.settings.colorTheme
         settings.celebrationStyle = local.settings.celebrationStyle
         settings.seenLevelStars = local.settings.seenLevelStars
-        settings.sport = local.settings.sport
+        // The child's world: whichever device picked it most recently wins
+        // (so a parent's guided setup reaches the iPad). Otherwise each device keeps its own.
+        let world = remote.settings.themeSetAt > local.settings.themeSetAt ? remote.settings : local.settings
+        settings.sport = world.sport
+        settings.colorTheme = world.colorTheme
+        settings.themeSetAt = world.themeSetAt
         settings.readAloudOn = local.settings.readAloudOn
         settings.holidayBoardSeeded = local.settings.holidayBoardSeeded || remote.settings.holidayBoardSeeded
         settings.weekendBoardSeeded = local.settings.weekendBoardSeeded || remote.settings.weekendBoardSeeded

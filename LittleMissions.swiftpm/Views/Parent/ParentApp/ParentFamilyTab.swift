@@ -71,7 +71,7 @@ struct ParentFamilyTab: View {
 
                 Section {
                     if store.cheerSenders.isEmpty {
-                        Text("Add names in Family sharing to choose who this phone is.")
+                        Text("Add your family's names on the child's device (parent mode, Family sharing) to choose who this phone is.")
                             .foregroundStyle(.secondary)
                     } else {
                         Picker("This phone is", selection: $senderName) {
@@ -124,7 +124,7 @@ struct ParentFamilyTab: View {
             .confirmationDialog("Use this as a child's device?", isPresented: $confirmSwitch, titleVisibility: .visible) {
                 Button("Unlink and switch", role: .destructive) {
                     purpose = "child"
-                    sync.leave()
+                    if sync.mode == .code { sync.stopCode() } else { sync.leave() }
                 }
             } message: {
                 Text("This phone stops being a parent phone and opens the kids' board. To be a parent phone again, scan the QR code again.")

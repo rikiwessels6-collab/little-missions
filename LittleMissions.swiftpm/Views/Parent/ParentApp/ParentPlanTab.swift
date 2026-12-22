@@ -35,7 +35,7 @@ struct ParentPlanTab: View {
 
                 Section {
                     PlanDayRow(title: "Today", date: Date())
-                    PlanDayRow(title: "Tomorrow", date: Date().addingTimeInterval(86_400))
+                    PlanDayRow(title: "Tomorrow", date: Calendar.current.date(byAdding: .day, value: 1, to: Date()) ?? Date())
                 } header: {
                     Text("Days")
                 } footer: {

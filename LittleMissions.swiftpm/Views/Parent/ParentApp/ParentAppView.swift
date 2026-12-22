@@ -12,8 +12,6 @@ struct ParentAppView: View {
     @State private var tab: Tab = ParentAppView.launchTab == .setup ? .today : ParentAppView.launchTab
     @State private var demoSetup = ParentAppView.launchTab == .setup
 
-    /// Every child, worked out again whenever a board changes here or arrives from the iPad.
-    private var family: FamilySnapshot { FamilySnapshot(store: store, revision: store.boardsRevision) }
 
     private var palette: Palette {
         Palette(theme: store.settings.colorTheme, celebration: store.settings.celebrationStyle,
@@ -22,7 +20,9 @@ struct ParentAppView: View {
     }
 
     var body: some View {
-        TabView(selection: $tab) {
+        // Every child, worked out once per redraw (a board changing here or arriving from the iPad redraws).
+        let family = FamilySnapshot(store: store, revision: store.boardsRevision)
+        return TabView(selection: $tab) {
             ParentTodayView(family: family, openInbox: { tab = .inbox })
                 .tabItem { Label("Today", systemImage: "sun.max.fill") }
                 .tag(Tab.today)

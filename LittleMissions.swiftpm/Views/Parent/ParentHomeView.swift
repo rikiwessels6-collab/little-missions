@@ -9,6 +9,7 @@ struct ParentHomeView: View {
     @State private var showPlayerMaker = false
     @State private var shortcut: Shortcut?
     @State private var setupTarget: SetupTarget?
+    @State private var confirmParentDevice = false
     @Environment(\.palette) private var palette
 
     var body: some View {
@@ -150,10 +151,9 @@ struct ParentHomeView: View {
                         }
                         if CloudSync.shared.role == .off {
                             Button {
-                                UserDefaults.standard.set("parent", forKey: "device.purpose")
-                                dismiss()
+                                confirmParentDevice = true
                             } label: {
-                                Label("Make this a parent phone instead", systemImage: "arrow.left.arrow.right")
+                                Label("Make this a parent device instead", systemImage: "arrow.left.arrow.right")
                             }
                         }
                     } footer: {
@@ -284,5 +284,13 @@ struct ParentHomeView: View {
                 }
             }
             .navigationTitle("More")
+            .confirmationDialog("Make this a parent device?", isPresented: $confirmParentDevice, titleVisibility: .visible) {
+                Button("Make it a parent device", role: .destructive) {
+                    UserDefaults.standard.set("parent", forKey: "device.purpose")
+                    dismiss()
+                }
+            } message: {
+                Text("This device stops showing the kids' board and opens the parent app once you scan your family's QR code. Stars and ticks already on it are added to the family board when it links.")
+            }
     }
 }

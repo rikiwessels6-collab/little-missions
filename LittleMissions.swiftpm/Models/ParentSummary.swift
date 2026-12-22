@@ -6,6 +6,15 @@ import Foundation
 // iPad and the phones always agree.
 
 extension AppData {
+    /// The starter school jobs every new board begins with.
+    private static let starterSchoolTitles: [String] = SampleData.makeAppData().tiles
+        .filter { $0.board == .school }.map(\.title)
+
+    /// True for a board nobody has set up or used yet: still the starter jobs, and no stars earned.
+    var isStarterBoard: Bool {
+        starEvents.isEmpty && tiles.filter { $0.board == .school }.map(\.title) == Self.starterSchoolTitles
+    }
+
     func automaticBoard(for dateKey: String) -> TileBoard {
         guard settings.autoBoards, let date = DateKey.date(for: dateKey) else { return .school }
         let weekday = Calendar.current.component(.weekday, from: date)
@@ -117,6 +126,8 @@ struct ChildDaySummary: Identifiable {
     let moneyOwedCents: Int?
     let morningStreak: Int?
     let board: TileBoard
+    /// Still the starter board, so the guided setup is worth offering.
+    let needsSetup: Bool
 
     var done: Int { parts.reduce(0) { $0 + $1.done } }
     var total: Int { parts.reduce(0) { $0 + $1.total } }
@@ -125,10 +136,11 @@ struct ChildDaySummary: Identifiable {
 
     init(profile: ChildProfile, data: AppData, date: Date = Date()) {
         let key = DateKey.key(for: date)
+        needsSetup = data.isStarterBoard
         let board = data.board(for: key)
         id = profile.id
         name = data.settings.childName
-        icon = profile.icon
+        icon = data.settings.childIcon ?? profile.icon
         look = data.settings.avatar
         self.board = board
         parts = DayPart.allCases.compactMap { part in

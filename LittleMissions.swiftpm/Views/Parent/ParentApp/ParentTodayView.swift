@@ -44,7 +44,7 @@ struct ParentTodayView: View {
                         .buttonStyle(.plain)
                     }
 
-                    ForEach(family.children.filter { !store.isSetupDone(for: $0.id) }) { child in
+                    ForEach(family.children.filter { $0.needsSetup && !store.isSetupDone(for: $0.id) }) { child in
                         SetupPromptCard(name: child.name,
                                         start: { setupTarget = SetupTarget(mode: .child(child.id)) },
                                         hide: { withAnimation { store.hideSetupCard(for: child.id) } })

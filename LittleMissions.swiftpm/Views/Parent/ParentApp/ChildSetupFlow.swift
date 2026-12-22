@@ -28,6 +28,8 @@ struct ChildSetupFlow: View {
     var startAt: Step = .who
     /// On a fresh child's device: offer to link a parent's phone at the end.
     var linkAfter = false
+    /// Called once the setup is saved.
+    var onFinish: (() -> Void)? = nil
 
     @EnvironmentObject private var store: MissionStore
     @Environment(\.dismiss) private var dismiss
@@ -141,7 +143,7 @@ struct ChildSetupFlow: View {
         step = startAt
         if case .child(let id) = mode {
             store.focus(on: id)
-            let icon = store.profiles.first { $0.id == id }?.icon ?? "🙂"
+            let icon = store.data.settings.childIcon ?? store.profiles.first { $0.id == id }?.icon ?? "🙂"
             plan = .from(store.data, icon: icon)
         }
     }
@@ -160,6 +162,7 @@ struct ChildSetupFlow: View {
         CloudSync.shared.syncNow()
         UINotificationFeedbackGenerator().notificationOccurred(.success)
         withAnimation(.spring(response: 0.5, dampingFraction: 0.8)) { finished = true }
+        onFinish?()
     }
 }
 
@@ -199,6 +202,7 @@ private struct SetupWhoStep: View {
                                     .stroke(plan.icon == icon ? palette.primary : .clear, lineWidth: 2))
                         }
                         .buttonStyle(.plain)
+                        .accessibilityAddTraits(plan.icon == icon ? .isSelected : [])
                     }
                 }
             }
@@ -224,6 +228,8 @@ private struct SetupWhoStep: View {
                                 .stroke(on ? palette.primary : .clear, lineWidth: 2))
                         }
                         .buttonStyle(.plain)
+                        .accessibilityLabel("\(band.label) years")
+                        .accessibilityAddTraits(on ? .isSelected : [])
                     }
                 }
                 Text(isNew ? "This picks starter jobs and rewards to suit them. You can change any of it next."
@@ -281,6 +287,8 @@ private struct SetupWorldStep: View {
                             .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(on ? palette.primary : .clear, lineWidth: 2))
                         }
                         .buttonStyle(.plain)
+                        .accessibilityLabel("\(theme.label) colours")
+                        .accessibilityAddTraits(on ? .isSelected : [])
                     }
                 }
                 Text("Your child can change these later in their own Stars screen.").font(.caption).foregroundStyle(.secondary)
@@ -325,6 +333,7 @@ private struct SetupJobsStep: View {
                             .submitLabel(.done)
                             .onSubmit { add(to: part) }
                         Button { add(to: part) } label: { Image(systemName: "plus.circle.fill").font(.title2) }
+                            .accessibilityLabel("Add job to \(part.label)")
                             .disabled((newJob[part] ?? "").trimmingCharacters(in: .whitespaces).isEmpty)
                     }
                     .padding(10)
@@ -370,7 +379,9 @@ private struct SetupRewardsStep: View {
                                 .foregroundStyle(pick.on ? palette.primary : .secondary)
                         }
                         .buttonStyle(.plain)
-                        Text(pick.icon).font(.title2)
+                        .accessibilityLabel(pick.title)
+                        .accessibilityValue(pick.on ? "Ticked" : "Not ticked")
+                        Text(pick.icon).font(.title2).accessibilityHidden(true)
                         Text(pick.title).font(.subheadline).foregroundStyle(pick.on ? .primary : .secondary)
                         Spacer(minLength: 4)
                         if pick.on {
@@ -391,6 +402,7 @@ private struct SetupRewardsStep: View {
                     .submitLabel(.done)
                     .onSubmit(add)
                 Button(action: add) { Image(systemName: "plus.circle.fill").font(.title2) }
+                    .accessibilityLabel("Add reward")
                     .disabled(newReward.trimmingCharacters(in: .whitespaces).isEmpty)
             }
             .padding(12)
@@ -457,12 +469,26 @@ private struct SetupReadyStep: View {
                 if plan.rewardApproval { ReadyLine(symbol: "hand.raised.fill", text: "Rewards wait for your yes") }
                 if plan.centsPerStar > 0 { ReadyLine(symbol: "dollarsign.circle.fill", text: "\(Money.text(plan.centsPerStar)) pocket money a star") }
             }
+            if plan.removedJobCount + plan.removedRewardCount > 0 {
+                Label(removalText, systemImage: "minus.circle.fill")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.orange)
+                    .multilineTextAlignment(.center)
+            }
             Text("Tap Finish to save. Stars, trophies and their player are kept.")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
         }
         .frame(maxWidth: .infinity)
+    }
+
+    private var removalText: String {
+        var parts: [String] = []
+        let jobs = plan.removedJobCount, rewards = plan.removedRewardCount
+        if jobs > 0 { parts.append("\(jobs) job\(jobs == 1 ? "" : "s")") }
+        if rewards > 0 { parts.append("\(rewards) reward\(rewards == 1 ? "" : "s")") }
+        return parts.joined(separator: " and ") + " you unticked will come off the board"
     }
 }
 
