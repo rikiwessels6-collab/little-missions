@@ -503,7 +503,7 @@ struct AppSettings: Codable, Hashable {
     var soundsOn: Bool = false
     var hapticsOn: Bool = true
     var movementIdeas: [String] = SampleData.movementIdeas
-    var colorTheme: ColorTheme = .ocean
+    var colorTheme: ColorTheme = .teamMaroon
     var celebrationStyle: CelebrationStyle = .stars
     /// Words shown in footy celebrations, chosen by the parent.
     var teamCheers: [String] = []
@@ -519,6 +519,10 @@ struct AppSettings: Codable, Hashable {
     var holidayBoardSeeded: Bool = false
     /// Rugby league became the main sport once, for older saves.
     var leagueDefaultApplied: Bool = false
+    /// Commentator calls on each tick.
+    var commentatorOn: Bool = true
+    /// Read the commentator calls out loud.
+    var commentatorVoiceOn: Bool = true
 
     init() {}
 
@@ -544,6 +548,8 @@ struct AppSettings: Codable, Hashable {
         activeBoard = try c.decodeIfPresent(TileBoard.self, forKey: .activeBoard) ?? d.activeBoard
         holidayBoardSeeded = try c.decodeIfPresent(Bool.self, forKey: .holidayBoardSeeded) ?? false
         leagueDefaultApplied = try c.decodeIfPresent(Bool.self, forKey: .leagueDefaultApplied) ?? false
+        commentatorOn = try c.decodeIfPresent(Bool.self, forKey: .commentatorOn) ?? d.commentatorOn
+        commentatorVoiceOn = try c.decodeIfPresent(Bool.self, forKey: .commentatorVoiceOn) ?? d.commentatorVoiceOn
     }
 }
 

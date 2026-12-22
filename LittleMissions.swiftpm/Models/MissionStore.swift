@@ -94,6 +94,7 @@ final class MissionStore: ObservableObject {
         var d = input
         guard !d.settings.leagueDefaultApplied else { return d }
         if d.settings.sport == .afl { d.settings.sport = .league }
+        if d.settings.colorTheme == .ocean { d.settings.colorTheme = .teamMaroon }
         d.settings.leagueDefaultApplied = true
         return d
     }

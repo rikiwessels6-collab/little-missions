@@ -123,7 +123,7 @@ struct HomeView: View {
                 part = current
             }
         }
-        .sheet(isPresented: $showStars) {
+        .fullScreenCover(isPresented: $showStars) {
             StarsView()
                 .environmentObject(store)
                 .environment(\.effects, effects)

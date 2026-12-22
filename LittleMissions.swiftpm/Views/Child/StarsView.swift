@@ -21,6 +21,8 @@ struct StarsView: View {
                     recent
                 }
                 .padding()
+                .frame(maxWidth: 860)
+                .frame(maxWidth: .infinity)
             }
             .background(Theme.pageBackground)
             .navigationTitle("My stars")

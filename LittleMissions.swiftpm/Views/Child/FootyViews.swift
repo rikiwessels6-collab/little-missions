@@ -73,8 +73,8 @@ struct FieldProgressCard: View {
         return HStack(spacing: 6) {
             ForEach(1...6, id: \.self) { number in
                 Text("\(number)")
-                    .font(.caption.weight(.bold))
-                    .frame(width: 24, height: 24)
+                    .font(.subheadline.weight(.heavy))
+                    .frame(width: 30, height: 30)
                     .foregroundStyle(number <= tackle ? .white : .secondary)
                     .background(Circle().fill(number <= tackle ? palette.primary : Color(.tertiarySystemFill)))
                     .scaleEffect(number == tackle && effects.animates ? 1.12 : 1)
@@ -124,7 +124,7 @@ struct FieldProgressCard: View {
             ZStack {
                 Rectangle().fill(palette.highlight.opacity(finished ? 0.9 : 0.5))
                 Text("TRY")
-                    .font(.caption.weight(.black))
+                    .font(.headline.weight(.black))
                     .rotationEffect(.degrees(-90))
                     .foregroundStyle(palette.primary)
             }

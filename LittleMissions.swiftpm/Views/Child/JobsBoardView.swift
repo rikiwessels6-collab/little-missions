@@ -189,13 +189,18 @@ struct JobsBoardView: View {
 
     /// A commentator call for the tick, read aloud when that is turned on.
     private func showCall(for part: DayPart) {
+        guard store.settings.commentatorOn else { return }
         let list = store.tiles(for: part)
         let done = list.filter { store.isTileDone($0.id, dateKey: dateKey) }.count
         let text = Footy.call(sport: store.settings.sport, name: store.settings.childName, done: done, total: list.count)
         callID += 1
         let id = callID
         withAnimation(.spring(response: 0.45, dampingFraction: 0.8)) { call = text }
-        if store.settings.readAloudOn { Speaker.shared.speak(text) }
+        if store.settings.commentatorVoiceOn {
+            Speaker.shared.speak(text)
+        } else {
+            UIAccessibility.post(notification: .announcement, argument: text)
+        }
         DispatchQueue.main.asyncAfter(deadline: .now() + 3.2) {
             guard id == callID else { return }
             withAnimation(.easeOut(duration: 0.3)) { call = nil }

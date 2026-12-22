@@ -12,7 +12,7 @@ struct ParentSettingsView: View {
     @State private var confirmReset = false
 
     /// Quick picks for team cheers. Shown as plain words only.
-    private let cheerPresets = ["Go Lions!", "Broncos win!", "What a goal!", "Try time!"]
+    private let cheerPresets = ["Broncos win!", "Go Lions!", "Up the Maroons!", "What a try!", "What a goal!"]
 
     var body: some View {
         Form {
@@ -21,6 +21,9 @@ struct ParentSettingsView: View {
             }
 
             Section {
+                Picker("Sport", selection: $settings.sport) {
+                    ForEach(Sport.allCases) { Text("\($0.ball) \($0.label)").tag($0) }
+                }
                 Picker("Colours", selection: $settings.colorTheme) {
                     ForEach(ColorTheme.allCases) { Text($0.label).tag($0) }
                 }
@@ -91,10 +94,14 @@ struct ParentSettingsView: View {
                 Toggle("Sounds", isOn: $settings.soundsOn)
                 Toggle("Vibration", isOn: $settings.hapticsOn)
                 Toggle("Read it to me buttons", isOn: $settings.readAloudOn)
+                Toggle("Commentator calls", isOn: $settings.commentatorOn)
+                if settings.commentatorOn {
+                    Toggle("Read the calls out loud", isOn: $settings.commentatorVoiceOn)
+                }
             } header: {
                 Text("Fun effects")
             } footer: {
-                Text("Full fun has confetti. Calm keeps the gentle movements without confetti. Off has no animations. Sounds are off to start with.")
+                Text("Full fun has confetti. Calm keeps the gentle movements without confetti. Off has no animations. Sounds are off to start with. Commentator calls show a short line like \"Tackle 3!\" when a job is ticked.")
             }
 
             Section("Rest") {
