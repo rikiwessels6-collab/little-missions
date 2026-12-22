@@ -5,11 +5,12 @@ import UserNotifications
 /// Four tabs: Today, Needs you, Plan and Family. No hold gate,
 /// because this is the parent's own phone.
 struct ParentAppView: View {
-    enum Tab: String { case today, inbox, plan, family }
+    enum Tab: String { case today, inbox, plan, family, setup }
 
     @EnvironmentObject private var store: MissionStore
     @ObservedObject private var sync = CloudSync.shared
-    @State private var tab: Tab = ParentAppView.launchTab
+    @State private var tab: Tab = ParentAppView.launchTab == .setup ? .today : ParentAppView.launchTab
+    @State private var demoSetup = ParentAppView.launchTab == .setup
 
     /// Every child, worked out again whenever a board changes here or arrives from the iPad.
     private var family: FamilySnapshot { FamilySnapshot(store: store, revision: store.boardsRevision) }
@@ -45,6 +46,9 @@ struct ParentAppView: View {
         }
         .onChange(of: family.waitingCount) { _, count in
             UNUserNotificationCenter.current().setBadgeCount(count)
+        }
+        .sheet(isPresented: $demoSetup) {
+            ChildSetupFlow(mode: .child(store.profileID), startAt: .jobs)
         }
     }
 

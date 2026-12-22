@@ -8,6 +8,7 @@ struct ParentHomeView: View {
     var embedded = false
     @State private var showPlayerMaker = false
     @State private var shortcut: Shortcut?
+    @State private var setupTarget: SetupTarget?
     @Environment(\.palette) private var palette
 
     var body: some View {
@@ -33,6 +34,18 @@ struct ParentHomeView: View {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 12)], spacing: 12) {
                     bigLink("Edit board", icon: "square.grid.2x2.fill", color: palette.primary, to: .board)
                     bigLink("Rewards", icon: "gift.fill", color: .orange, to: .rewards)
+                    Button {
+                        setupTarget = SetupTarget(mode: .child(store.profileID))
+                    } label: {
+                        VStack(spacing: 10) {
+                            Image(systemName: "wand.and.stars").font(.system(size: 34, weight: .semibold))
+                            Text("Guided setup").font(.title3.bold())
+                        }
+                        .foregroundStyle(.white)
+                        .frame(maxWidth: .infinity, minHeight: 120)
+                        .background(Color.purple.gradient, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                    }
+                    .buttonStyle(SquishyButtonStyle())
                     if CloudSync.isAvailable {
                         bigLink("Family", icon: "person.2.fill", color: .blue, to: .family)
                     }
@@ -77,6 +90,10 @@ struct ParentHomeView: View {
             case .rewards: RewardsEditorView()
             case .family: FamilySharingView()
             }
+        }
+        .sheet(item: $setupTarget) { target in
+            ChildSetupFlow(mode: target.mode)
+                .environmentObject(store)
         }
         .fullScreenCover(isPresented: $showPlayerMaker) {
             PlayerMakerView()

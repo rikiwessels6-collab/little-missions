@@ -5,11 +5,33 @@ struct ParentPlanTab: View {
     @EnvironmentObject private var store: MissionStore
     @ObservedObject private var sync = CloudSync.shared
     @Environment(\.palette) private var palette
+    @State private var setupTarget: SetupTarget?
 
     var body: some View {
         NavigationStack {
             List {
                 ParentChildPicker()
+
+                Section {
+                    Button {
+                        setupTarget = SetupTarget(mode: .child(store.profileID))
+                    } label: {
+                        PlanLinkLabel(title: "Guided setup", detail: "Set up \(store.settings.childName)'s board step by step",
+                                      symbol: "wand.and.stars", color: palette.primary)
+                    }
+                    .foregroundStyle(.primary)
+                    if store.settings.extras.profiles {
+                        Button {
+                            setupTarget = SetupTarget(mode: .newChild)
+                        } label: {
+                            PlanLinkLabel(title: "Add a child", detail: "Their own board, stars and rewards",
+                                          symbol: "person.badge.plus", color: .green)
+                        }
+                        .foregroundStyle(.primary)
+                    }
+                } header: {
+                    Text("Quick setup")
+                }
 
                 Section {
                     PlanDayRow(title: "Today", date: Date())
@@ -55,6 +77,9 @@ struct ParentPlanTab: View {
             }
             .navigationTitle("Plan")
             .refreshable { sync.syncNow() }
+            .sheet(item: $setupTarget) { target in
+                ChildSetupFlow(mode: target.mode)
+            }
         }
     }
 }

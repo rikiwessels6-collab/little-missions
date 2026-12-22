@@ -62,7 +62,7 @@ jobs:
             xcrun simctl launch "$PHONE" com.boundaryline.littlemissions
             sleep 6
             xcrun simctl io "$PHONE" screenshot "../screenshots/phone-welcome.png"
-            for tab in today inbox plan family; do
+            for tab in today inbox plan family setup; do
               xcrun simctl terminate "$PHONE" com.boundaryline.littlemissions || true
               xcrun simctl launch "$PHONE" com.boundaryline.littlemissions -parentDemo "$tab"
               sleep 6

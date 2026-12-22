@@ -147,7 +147,7 @@ final class MissionStore: ObservableObject {
     }
 
     /// Keeps the child's name on the profile list in step with settings.
-    private func syncProfileName() {
+    func syncProfileName() {
         guard let index = profiles.firstIndex(where: { $0.id == profileID }),
               profiles[index].name != data.settings.childName else { return }
         profiles[index].name = data.settings.childName

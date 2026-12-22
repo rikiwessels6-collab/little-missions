@@ -8,6 +8,7 @@ struct ParentTodayView: View {
     @EnvironmentObject private var store: MissionStore
     @ObservedObject private var sync = CloudSync.shared
     @Environment(\.palette) private var palette
+    @State private var setupTarget: SetupTarget?
 
     var body: some View {
         NavigationStack {
@@ -43,11 +44,29 @@ struct ParentTodayView: View {
                         .buttonStyle(.plain)
                     }
 
+                    ForEach(family.children.filter { !store.isSetupDone(for: $0.id) }) { child in
+                        SetupPromptCard(name: child.name,
+                                        start: { setupTarget = SetupTarget(mode: .child(child.id)) },
+                                        hide: { withAnimation { store.hideSetupCard(for: child.id) } })
+                    }
+
                     ForEach(family.children) { child in
                         NavigationLink(value: child.id) {
                             ChildTodayCard(child: child)
                         }
                         .buttonStyle(.plain)
+                    }
+
+                    if store.settings.extras.profiles {
+                        Button {
+                            setupTarget = SetupTarget(mode: .newChild)
+                        } label: {
+                            Label("Add a child", systemImage: "plus.circle.fill")
+                                .font(.headline)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 14)
+                                .background(Theme.cardBackground, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                        }
                     }
 
                     activityFeed
@@ -60,6 +79,9 @@ struct ParentTodayView: View {
                 ParentChildView(childID: id)
             }
             .refreshable { sync.syncNow() }
+            .sheet(item: $setupTarget) { target in
+                ChildSetupFlow(mode: target.mode)
+            }
         }
     }
 
