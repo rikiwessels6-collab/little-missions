@@ -6,9 +6,6 @@ name: Add iCloud share type
 # Afterwards, deploy Development to Production in the CloudKit Console.
 # Needs the CLOUDKIT_MANAGEMENT_TOKEN and APPLE_TEAM_ID secrets.
 on:
-  push:
-    branches: [claude/project-thread-x9qu9j]
-    paths: [.github/workflows/cloudkit-share-type.yml]
   workflow_dispatch:
 
 env:
