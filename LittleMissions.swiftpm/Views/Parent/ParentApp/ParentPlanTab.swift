@@ -78,7 +78,7 @@ struct ParentPlanTab: View {
             .navigationTitle("Plan")
             .refreshable { sync.syncNow() }
             .sheet(item: $setupTarget) { target in
-                ChildSetupFlow(mode: target.mode)
+                ChildSetupFlow(mode: target.mode).environmentObject(store)
             }
         }
     }

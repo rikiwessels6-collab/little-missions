@@ -24,7 +24,7 @@ struct ParentWelcomeView: View {
                             .frame(width: 104, height: 104)
                             .background(palette.primary.gradient, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
                             .shadow(color: palette.primary.opacity(0.35), radius: 16, y: 8)
-                        Text("Your parent phone")
+                        Text("Link your parent app")
                             .font(.largeTitle.bold())
                         Text("See every job ticked off as it happens, say yes to rewards and send cheers, all from here.")
                             .font(.body)
@@ -36,7 +36,7 @@ struct ParentWelcomeView: View {
                     VStack(alignment: .leading, spacing: 16) {
                         WelcomeStep(number: 1, text: "On your child's iPad, open parent mode, then Family sharing.")
                         WelcomeStep(number: 2, text: "Point this iPhone's Camera at the QR code on the iPad.")
-                        WelcomeStep(number: 3, text: "Tap the link, open it in Little Missions, and you're in.")
+                        WelcomeStep(number: 3, text: "Tap the link and choose Little Missions. This phone switches to the parent app and stays that way.")
                     }
                     .padding(18)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -68,9 +68,9 @@ struct ParentWelcomeView: View {
                     }
 
                     Button {
-                        purpose = "child"
+                        purpose = ""
                     } label: {
-                        Text("This iPhone is for a child")
+                        Label("Back: this is my child's device", systemImage: "chevron.backward")
                             .font(.subheadline.weight(.semibold))
                     }
                     .padding(.top, 8)

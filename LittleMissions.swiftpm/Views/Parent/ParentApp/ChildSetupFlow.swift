@@ -26,6 +26,8 @@ struct ChildSetupFlow: View {
     let mode: Mode
     /// Only the screenshot check starts part way through.
     var startAt: Step = .who
+    /// On a fresh child's device: offer to link a parent's phone at the end.
+    var linkAfter = false
 
     @EnvironmentObject private var store: MissionStore
     @Environment(\.dismiss) private var dismiss
@@ -48,7 +50,7 @@ struct ChildSetupFlow: View {
                 ScrollView {
                     Group {
                         if finished {
-                            SetupDoneView(plan: plan, close: { dismiss() })
+                            SetupDoneView(plan: plan, linkAfter: linkAfter, close: { dismiss() })
                         } else {
                             switch step {
                             case .who: SetupWhoStep(plan: $plan, isNew: mode == .newChild)
@@ -466,6 +468,7 @@ private struct SetupReadyStep: View {
 
 private struct SetupDoneView: View {
     let plan: ChildSetupPlan
+    var linkAfter = false
     var close: () -> Void
     @Environment(\.palette) private var palette
     @State private var pop = false
@@ -483,10 +486,25 @@ private struct SetupDoneView: View {
                  : "It shows on the iPad and linked phones straight away.")
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
-            Button(action: close) {
-                Text("Done").font(.headline).frame(maxWidth: .infinity)
+            if linkAfter {
+                SetupCard {
+                    Label("Next: link your phone", systemImage: "qrcode").font(.headline)
+                    Text("Install Little Missions on your iPhone, choose I'm a parent, then scan the QR code this device shows. Your phone becomes the parent app.")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                    NavigationLink {
+                        FamilySharingView()
+                    } label: {
+                        Text("Show the QR code").font(.headline).frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.large)
+                }
             }
-            .buttonStyle(.borderedProminent)
+            Button(action: close) {
+                Text(linkAfter ? "Link later, go to the board" : "Done").font(.headline).frame(maxWidth: .infinity)
+            }
+            .buttonStyle(linkAfter ? AnyPrimitiveButtonStyle(.bordered) : AnyPrimitiveButtonStyle(.borderedProminent))
             .controlSize(.large)
             .padding(.top, 10)
         }
@@ -608,4 +626,11 @@ struct SetupTarget: Identifiable, Equatable {
         case .newChild: return "new"
         }
     }
+}
+
+/// Lets one button switch between bordered styles.
+struct AnyPrimitiveButtonStyle: PrimitiveButtonStyle {
+    private let make: (Configuration) -> AnyView
+    init<S: PrimitiveButtonStyle>(_ style: S) { make = { AnyView(style.makeBody(configuration: $0)) } }
+    func makeBody(configuration: Configuration) -> some View { make(configuration) }
 }

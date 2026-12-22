@@ -9,6 +9,9 @@ struct ParentFamilyTab: View {
     @Environment(\.palette) private var palette
     @AppStorage("parent.senderName") private var senderName = ""
     @State private var showWeek = false
+    @State private var showKids = false
+    @State private var confirmSwitch = false
+    @AppStorage("device.purpose") private var purpose = ""
 
     var body: some View {
         NavigationStack {
@@ -84,6 +87,9 @@ struct ParentFamilyTab: View {
                             Label("Children", systemImage: "figure.2.and.child.holdinghands")
                         }
                     }
+                    Button { showKids = true } label: {
+                        Label("See the kids' board", systemImage: "rectangle.on.rectangle")
+                    }
                     if !sync.notificationsAllowed {
                         Button {
                             Task { await sync.requestNotificationPermission() }
@@ -101,6 +107,9 @@ struct ParentFamilyTab: View {
                     NavigationLink { ParentHomeView(embedded: true) } label: {
                         Label("All settings", systemImage: "gearshape.fill")
                     }
+                    Button(role: .destructive) { confirmSwitch = true } label: {
+                        Label("Use this as a child's device instead", systemImage: "arrow.left.arrow.right")
+                    }
                 } footer: {
                     SyncStatusLine()
                         .padding(.top, 6)
@@ -109,6 +118,17 @@ struct ParentFamilyTab: View {
             .navigationTitle("Family")
             .refreshable { sync.syncNow() }
             .task { await sync.refreshNotificationPermission() }
+            .fullScreenCover(isPresented: $showKids) {
+                KidsPreview().environmentObject(store)
+            }
+            .confirmationDialog("Use this as a child's device?", isPresented: $confirmSwitch, titleVisibility: .visible) {
+                Button("Unlink and switch", role: .destructive) {
+                    purpose = "child"
+                    sync.leave()
+                }
+            } message: {
+                Text("This phone stops being a parent phone and opens the kids' board. To be a parent phone again, scan the QR code again.")
+            }
             .sheet(isPresented: $showWeek) {
                 NavigationStack {
                     WeekReviewView()

@@ -8,26 +8,37 @@ struct LittleMissionsApp: App {
     @Environment(\.scenePhase) private var scenePhase
     @AppStorage("device.purpose") private var devicePurpose = ""
 
-    private var showParentWelcome: Bool {
-        UIDevice.current.userInterfaceIdiom == .phone && sync.role == .off && devicePurpose != "child"
-            && !ProcessInfo.processInfo.arguments.contains("-startTab")
+    private var isScreenshotCheck: Bool {
+        ProcessInfo.processInfo.arguments.contains("-startTab")
     }
 
     var body: some Scene {
         WindowGroup {
             Group {
                 if sync.role == .parent || ParentAppView.isDemo {
-                    // A parent's phone opens straight to the parent app.
+                    // Linked as a parent (scanned the QR code or typed the family code):
+                    // the parent app, every time from now on.
                     ParentAppView()
-                } else if showParentWelcome {
-                    // An iPhone that isn't linked yet: show how to make it a parent phone.
-                    ParentWelcomeView()
-                } else {
+                } else if sync.role == .child || isScreenshotCheck {
+                    // The child's device, sharing with parents: the kids' board.
                     HomeView()
+                } else if devicePurpose == "parent" {
+                    // Chose "I'm a parent" but not linked yet: how to scan the QR code.
+                    ParentWelcomeView()
+                } else if devicePurpose == "child" {
+                    HomeView()
+                } else {
+                    // A fresh install: ask once whose device it is.
+                    DeviceChooserView()
                 }
             }
             .environmentObject(store)
             .environmentObject(sync)
+            .onChange(of: sync.role) { _, role in
+                // Remember what this device is, so it opens the same way next time.
+                if role == .parent { devicePurpose = "parent" }
+                if role == .child { devicePurpose = "child" }
+            }
             .onOpenURL { url in
                 if let code = CloudSync.code(from: url) { sync.join(code: code) }
             }

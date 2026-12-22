@@ -148,6 +148,14 @@ struct ParentHomeView: View {
                         } label: {
                             Label("Family sharing", systemImage: "person.2.fill")
                         }
+                        if CloudSync.shared.role == .off {
+                            Button {
+                                UserDefaults.standard.set("parent", forKey: "device.purpose")
+                                dismiss()
+                            } label: {
+                                Label("Make this a parent phone instead", systemImage: "arrow.left.arrow.right")
+                            }
+                        }
                     } footer: {
                         Text("Link parents' phones so you can change jobs from your phone and get an alert when a job is ticked off.")
                     }
