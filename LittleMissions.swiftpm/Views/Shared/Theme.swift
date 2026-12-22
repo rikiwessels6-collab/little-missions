@@ -180,6 +180,8 @@ extension EnvironmentValues {
 enum SoundCue {
     case step
     case finish
+    /// A soft click for picking something.
+    case pop
 
     /// Short, soft system sounds. Only played when the parent turns sounds on.
     func play(_ effects: EffectsStyle) {
@@ -187,6 +189,7 @@ enum SoundCue {
         switch self {
         case .step: AudioServicesPlaySystemSound(1057)
         case .finish: AudioServicesPlaySystemSound(1025)
+        case .pop: AudioServicesPlaySystemSound(1104)
         }
     }
 }

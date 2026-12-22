@@ -1,70 +1,61 @@
 import SwiftUI
 
-/// "Make your player": build a cartoon player that looks like you.
+/// "Make your player": a game-style builder. The player stands in a little
+/// stadium at the top and cheers each time something changes; big picture
+/// tabs and big swatches underneath.
 struct PlayerMakerView: View {
     @EnvironmentObject private var store: MissionStore
     @Environment(\.dismiss) private var dismiss
     @Environment(\.effects) private var effects
+    @Environment(\.palette) private var palette
+
+    enum Tab: String, CaseIterable, Identifiable {
+        case hair, face, eyes, clothes, jersey, gear
+        var id: String { rawValue }
+        var label: String {
+            switch self {
+            case .hair: return "Hair"
+            case .face: return "Face"
+            case .eyes: return "Eyes"
+            case .clothes: return "Clothes"
+            case .jersey: return "Jersey"
+            case .gear: return "Gear"
+            }
+        }
+        var icon: String {
+            switch self {
+            case .hair: return "comb.fill"
+            case .face: return "face.smiling.inverse"
+            case .eyes: return "eye.fill"
+            case .clothes: return "tshirt.fill"
+            case .jersey: return "number"
+            case .gear: return "star.circle.fill"
+            }
+        }
+    }
 
     @State private var look = PlayerLook()
     @State private var loaded = false
     @State private var showBack = false
-    @State private var poseIndex = 0
+    @State private var tab: Tab = .hair
+    @State private var pose: PlayerAvatarView.Pose = .wave
+    @State private var reactID = 0
     @State private var tap = 0
-
-    private let poses: [PlayerAvatarView.Pose] = [.wave, .cheer, .dance, .kick, .idle]
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(spacing: 22) {
-                    preview
-                    group("Skin") { swatches(PlayerLook.skinTones, selection: $look.skin) }
-                    group("Face") {
-                        Picker("Face", selection: $look.face) {
-                            ForEach(PlayerLook.FaceShape.allCases) { Text($0.label).tag($0) }
-                        }
-                        .pickerStyle(.segmented)
+            VStack(spacing: 0) {
+                stage
+                tabBar
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 18) {
+                        tabContent
                     }
-                    group("Hair") {
-                        chips(PlayerLook.HairStyle.allCases, label: \.label, selection: $look.hairStyle)
-                        swatches(PlayerLook.hairColors, selection: $look.hairColor)
-                    }
-                    group("Eyes") {
-                        swatches(PlayerLook.eyeColors, selection: $look.eyeColor)
-                        HStack {
-                            Toggle("Freckles", isOn: $look.freckles)
-                            Toggle("Glasses", isOn: $look.glasses)
-                        }
-                        .toggleStyle(.button)
-                        .font(.headline)
-                    }
-                    group("Clothes") {
-                        chips(PlayerLook.Outfit.allCases, label: \.label, selection: $look.outfit)
-                        chips(PlayerLook.Hat.allCases, label: \.label, selection: $look.hat)
-                    }
-                    group("Footy jumper") {
-                        Text("Main colour").font(.subheadline).foregroundStyle(.secondary)
-                        swatches(PlayerLook.jerseyColors, selection: $look.jerseyMain)
-                        Text("Chevron colour").font(.subheadline).foregroundStyle(.secondary)
-                        swatches(PlayerLook.jerseyColors, selection: $look.jerseyTrim)
-                        Text("Band colour").font(.subheadline).foregroundStyle(.secondary)
-                        swatches(PlayerLook.jerseyColors, selection: $look.jerseyAccent)
-                        Stepper("Number \(look.number)", value: $look.number, in: 1...99)
-                            .font(.headline)
-                        TextField("Name on the back", text: Binding(
-                            get: { look.backName },
-                            set: { look.backName = String($0.uppercased().prefix(12)) }
-                        ))
-                        .textFieldStyle(.roundedBorder)
-                        .font(.title3.weight(.bold))
-                        .onSubmit { showBack = true }
-                    }
-                    group("Gear") { gear }
+                    .padding(18)
+                    .frame(maxWidth: 760, alignment: .leading)
+                    .frame(maxWidth: .infinity)
+                    .animation(.snappy, value: tab)
                 }
-                .padding()
-                .frame(maxWidth: 760)
-                .frame(maxWidth: .infinity)
             }
             .background(Theme.pageBackground)
             .navigationTitle("Make your player")
@@ -76,6 +67,7 @@ struct PlayerMakerView: View {
                         var s = store.settings
                         s.avatar = look
                         store.updateSettings(s)
+                        SoundCue.finish.play(effects)
                         dismiss()
                     }
                     .bold()
@@ -92,97 +84,240 @@ struct PlayerMakerView: View {
                 }
             }
             .softHaptic(.impact(weight: .light), trigger: tap, enabled: effects.hapticsOn)
-            .onChange(of: look) { _, _ in tap += 1 }
+            .onChange(of: look) { _, _ in react() }
         }
     }
 
-    // MARK: Preview
-
-    private var preview: some View {
-        VStack(spacing: 12) {
-            ZStack {
-                Circle()
-                    .fill(LinearGradient(colors: [look.main.opacity(0.25), look.trim.opacity(0.25)],
-                                         startPoint: .top, endPoint: .bottom))
-                    .frame(width: 260, height: 260)
-                if showBack {
-                    JerseyBackView(look: look, size: 200)
-                        .transition(.scale.combined(with: .opacity))
-                } else {
-                    PlayerAvatarView(look: look.wearingOnlyUnlocked(starsEarned: store.starsEarned),
-                                     size: 220, pose: poses[poseIndex])
-                        .transition(.scale.combined(with: .opacity))
-                }
-            }
-            .onTapGesture {
-                withAnimation(.spring(response: 0.4, dampingFraction: 0.7)) {
-                    if showBack { showBack = false } else { poseIndex = (poseIndex + 1) % poses.count }
-                }
-            }
-            .accessibilityHint("Tap to see another move")
-            Picker("View", selection: $showBack.animation(.spring(response: 0.4, dampingFraction: 0.75))) {
-                Text("Front").tag(false)
-                Text("Back").tag(true)
-            }
-            .pickerStyle(.segmented)
-            .frame(maxWidth: 260)
-            Text("Tap your player to see a move.")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
+    /// The player cheers for a moment after each change, then goes back to waving.
+    private func react() {
+        guard loaded else { return }
+        tap += 1
+        SoundCue.pop.play(effects)
+        reactID += 1
+        let id = reactID
+        withAnimation(.spring(response: 0.35, dampingFraction: 0.6)) { pose = .cheer }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.1) {
+            guard id == reactID else { return }
+            withAnimation(.spring(response: 0.4, dampingFraction: 0.8)) { pose = .idle }
         }
+    }
+
+    // MARK: Stage
+
+    private var stage: some View {
+        ZStack(alignment: .bottom) {
+            StadiumBackdrop(crowdFill: 0.85)
+            PlayerAvatarView(look: look.wearingOnlyUnlocked(starsEarned: store.starsEarned),
+                             size: 230, pose: pose, back: showBack)
+                .id(showBack)
+                .transition(.asymmetric(insertion: .scale(scale: 0.6).combined(with: .opacity), removal: .opacity))
+                .padding(.bottom, 6)
+                .onTapGesture {
+                    let moves: [PlayerAvatarView.Pose] = [.wave, .dance, .kick, .cheer]
+                    let next = moves[((moves.firstIndex(of: pose) ?? -1) + 1) % moves.count]
+                    tap += 1
+                    withAnimation(.spring(response: 0.4, dampingFraction: 0.7)) { pose = next }
+                }
+                .accessibilityHint("Tap to see a move")
+            HStack {
+                Spacer()
+                Button {
+                    tap += 1
+                    withAnimation(.spring(response: 0.45, dampingFraction: 0.75)) { showBack.toggle() }
+                } label: {
+                    Label(showBack ? "Front" : "Back", systemImage: "arrow.triangle.2.circlepath")
+                        .font(.headline)
+                        .padding(.horizontal, 14).padding(.vertical, 10)
+                        .background(.ultraThinMaterial, in: Capsule())
+                }
+                .buttonStyle(SquishyButtonStyle())
+                .padding(12)
+            }
+            .frame(maxHeight: .infinity, alignment: .top)
+        }
+        .frame(height: 290)
+        .clipped()
+    }
+
+    private var tabBar: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 10) {
+                ForEach(Tab.allCases) { item in
+                    let selected = tab == item
+                    Button {
+                        tap += 1
+                        withAnimation(.snappy) {
+                            tab = item
+                            if item == .jersey { showBack = false }
+                        }
+                    } label: {
+                        VStack(spacing: 4) {
+                            Image(systemName: item.icon).font(.title2)
+                            Text(item.label).font(.subheadline.bold())
+                        }
+                        .frame(width: 84, height: 66)
+                        .foregroundStyle(selected ? .white : .primary)
+                        .background(selected ? palette.primary : Theme.cardBackground,
+                                    in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                        .scaleEffect(selected ? 1.05 : 1)
+                    }
+                    .buttonStyle(SquishyButtonStyle())
+                    .accessibilityAddTraits(selected ? .isSelected : [])
+                }
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 10)
+        }
+        .background(.bar)
+    }
+
+    @ViewBuilder
+    private var tabContent: some View {
+        switch tab {
+        case .hair:
+            section("Style") { chips(PlayerLook.HairStyle.allCases, label: \.label, selection: $look.hairStyle) }
+            section("Colour") { swatches(PlayerLook.hairColors, selection: $look.hairColor) }
+        case .face:
+            section("Skin") { swatches(PlayerLook.skinTones, selection: $look.skin) }
+            section("Face shape") { chips(PlayerLook.FaceShape.allCases, label: \.label, selection: $look.face) }
+            section("Extras") {
+                HStack(spacing: 12) {
+                    bigToggle("Freckles", icon: "sparkles", isOn: $look.freckles)
+                    bigToggle("Glasses", icon: "eyeglasses", isOn: $look.glasses)
+                }
+            }
+        case .eyes:
+            section("Eye colour") { swatches(PlayerLook.eyeColors, selection: $look.eyeColor) }
+        case .clothes:
+            section("Outfit") { chips(PlayerLook.Outfit.allCases, label: \.label, selection: $look.outfit) }
+            section("Hat") {
+                chips(PlayerLook.Hat.allCases, label: \.label, selection: Binding(
+                    get: { look.hat },
+                    set: { look.hat = $0; look.hatChosen = true }
+                ))
+            }
+        case .jersey:
+            section("Main colour") { swatches(PlayerLook.jerseyColors, selection: $look.jerseyMain) }
+            section("Stripe colour") { swatches(PlayerLook.jerseyColors, selection: $look.jerseyTrim) }
+            section("Band colour") { swatches(PlayerLook.jerseyColors, selection: $look.jerseyAccent) }
+            section("Number") {
+                HStack(spacing: 16) {
+                    numberButton("minus", -1)
+                    Text("\(look.number)")
+                        .font(.system(size: 54, weight: .black, design: .rounded))
+                        .monospacedDigit()
+                        .frame(minWidth: 90)
+                        .contentTransition(.numericText())
+                    numberButton("plus", 1)
+                }
+                .frame(maxWidth: .infinity)
+            }
+            section("Name on the back") {
+                TextField("Name", text: Binding(
+                    get: { look.backName },
+                    set: { look.backName = String($0.uppercased().prefix(12)) }
+                ))
+                .textFieldStyle(.roundedBorder)
+                .font(.title2.weight(.heavy))
+                .onSubmit { withAnimation { showBack = true } }
+            }
+        case .gear:
+            section("Unlock gear with your stars") { gear }
+        }
+    }
+
+    private func numberButton(_ icon: String, _ change: Int) -> some View {
+        Button {
+            withAnimation(.snappy) { look.number = min(99, max(1, look.number + change)) }
+        } label: {
+            Image(systemName: icon)
+                .font(.title.bold())
+                .frame(width: 64, height: 64)
+                .background(Theme.cardBackground, in: Circle())
+        }
+        .buttonStyle(SquishyButtonStyle())
+        .accessibilityLabel(change > 0 ? "Number up" : "Number down")
     }
 
     // MARK: Gear
 
     private var gear: some View {
-        VStack(spacing: 10) {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 12)], spacing: 12) {
             ForEach(PlayerLook.Gear.allCases) { item in
                 let unlocked = store.starsEarned >= item.stars
-                HStack(spacing: 12) {
-                    Text(unlocked ? item.icon : "🔒").font(.title)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(item.label).font(.headline)
-                        Text(unlocked ? "Unlocked!" : "Unlocks at \(item.stars) stars")
+                let wearing = look.isWearing(item) && unlocked
+                Button {
+                    guard unlocked else { return }
+                    look.setWearing(item, !wearing)
+                } label: {
+                    VStack(spacing: 6) {
+                        Text(unlocked ? item.icon : "🔒").font(.system(size: 40))
+                        Text(item.label).font(.headline).multilineTextAlignment(.center)
+                        Text(unlocked ? (wearing ? "Wearing" : "Tap to wear") : "\(item.stars) stars")
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                     }
-                    Spacer()
-                    Toggle(item.label, isOn: Binding(
-                        get: { look.isWearing(item) && unlocked },
-                        set: { look.setWearing(item, $0) }
-                    ))
-                    .labelsHidden()
-                    .disabled(!unlocked)
+                    .frame(maxWidth: .infinity, minHeight: 130)
+                    .background(wearing ? palette.primary.opacity(0.18) : Theme.cardBackground,
+                                in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous)
+                        .stroke(wearing ? palette.primary : .clear, lineWidth: 3))
+                    .opacity(unlocked ? 1 : 0.55)
                 }
+                .buttonStyle(SquishyButtonStyle())
+                .foregroundStyle(.primary)
+                .accessibilityLabel("\(item.label), \(unlocked ? (wearing ? "wearing" : "unlocked") : "locked")")
             }
         }
     }
 
     // MARK: Pieces
 
-    private func group<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
+    private func section<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             Text(title).font(.title3.bold())
             content()
         }
-        .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.cardBackground, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .transition(.opacity.combined(with: .move(edge: .bottom)))
+    }
+
+    private func bigToggle(_ title: String, icon: String, isOn: Binding<Bool>) -> some View {
+        Button {
+            isOn.wrappedValue.toggle()
+        } label: {
+            Label(title, systemImage: icon)
+                .font(.headline)
+                .frame(maxWidth: .infinity, minHeight: 60)
+                .foregroundStyle(isOn.wrappedValue ? .white : .primary)
+                .background(isOn.wrappedValue ? palette.primary : Theme.cardBackground,
+                            in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        }
+        .buttonStyle(SquishyButtonStyle())
+        .accessibilityAddTraits(isOn.wrappedValue ? .isSelected : [])
     }
 
     private func swatches(_ colors: [Color], selection: Binding<Int>) -> some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 52), spacing: 10)], spacing: 10) {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 70), spacing: 14)], spacing: 14) {
             ForEach(colors.indices, id: \.self) { index in
                 let selected = selection.wrappedValue == index
                 Button {
-                    selection.wrappedValue = index
+                    withAnimation(.spring(response: 0.3, dampingFraction: 0.6)) { selection.wrappedValue = index }
                 } label: {
                     Circle()
-                        .fill(colors[index])
-                        .frame(width: 48, height: 48)
-                        .overlay(Circle().stroke(Color.primary.opacity(0.15), lineWidth: 1))
-                        .overlay(Circle().stroke(Color.primary, lineWidth: selected ? 4 : 0).padding(-5))
-                        .scaleEffect(selected ? 1.08 : 1)
+                        .fill(colors[index].gradient)
+                        .frame(width: 62, height: 62)
+                        .overlay(Circle().stroke(Color.primary.opacity(0.18), lineWidth: 1))
+                        .overlay {
+                            if selected {
+                                Image(systemName: "checkmark")
+                                    .font(.title2.weight(.black))
+                                    .foregroundStyle(.white)
+                                    .shadow(color: .black.opacity(0.6), radius: 2)
+                            }
+                        }
+                        .overlay(Circle().stroke(palette.primary, lineWidth: selected ? 4 : 0).padding(-6))
+                        .scaleEffect(selected ? 1.1 : 1)
                 }
                 .buttonStyle(SquishyButtonStyle())
                 .accessibilityLabel("Colour \(index + 1)\(selected ? ", chosen" : "")")
@@ -191,49 +326,23 @@ struct PlayerMakerView: View {
     }
 
     private func chips<T: Hashable & Identifiable>(_ items: [T], label: KeyPath<T, String>, selection: Binding<T>) -> some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 110), spacing: 10)], spacing: 10) {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 120), spacing: 12)], spacing: 12) {
             ForEach(items) { item in
                 let selected = selection.wrappedValue == item
                 Button {
-                    selection.wrappedValue = item
+                    withAnimation(.snappy) { selection.wrappedValue = item }
                 } label: {
                     Text(item[keyPath: label])
                         .font(.headline)
-                        .frame(maxWidth: .infinity, minHeight: 44)
-                        .background(selected ? Color.accentColor.opacity(0.2) : Color(.tertiarySystemFill),
-                                    in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)
-                            .stroke(selected ? Color.accentColor : .clear, lineWidth: 2))
+                        .frame(maxWidth: .infinity, minHeight: 58)
+                        .foregroundStyle(selected ? .white : .primary)
+                        .background(selected ? palette.primary : Theme.cardBackground,
+                                    in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                 }
                 .buttonStyle(SquishyButtonStyle())
-                .foregroundStyle(.primary)
+                .accessibilityAddTraits(selected ? .isSelected : [])
             }
         }
-    }
-}
-
-/// The back of the jersey, with the name and number.
-struct JerseyBackView: View {
-    let look: PlayerLook
-    var size: CGFloat = 200
-
-    var body: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: size * 0.12, style: .continuous)
-                .fill(look.main)
-                .frame(width: size * 0.8, height: size * 0.85)
-            VStack(spacing: size * 0.02) {
-                Text(look.backName.isEmpty ? " " : look.backName)
-                    .font(.system(size: size * 0.11, weight: .heavy, design: .rounded))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.5)
-                Text("\(look.number)")
-                    .font(.system(size: size * 0.38, weight: .black, design: .rounded))
-            }
-            .foregroundStyle(look.trim == look.main ? .white : look.trim)
-            .frame(width: size * 0.7)
-        }
-        .accessibilityLabel("Jersey back: \(look.backName), number \(look.number)")
     }
 }
 

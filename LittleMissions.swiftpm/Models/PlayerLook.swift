@@ -59,7 +59,9 @@ struct PlayerLook: Codable, Hashable {
     var glasses = false
     var face: FaceShape = .oval
     var outfit: Outfit = .footy
-    var hat: Hat = .cap
+    var hat: Hat = .none
+    /// True once the child has picked a hat themselves in the builder.
+    var hatChosen = false
     var jerseyMain = 0
     var jerseyTrim = 1
     var jerseyAccent = 2
@@ -84,7 +86,10 @@ struct PlayerLook: Codable, Hashable {
         glasses = try c.decodeIfPresent(Bool.self, forKey: .glasses) ?? false
         face = try c.decodeIfPresent(FaceShape.self, forKey: .face) ?? d.face
         outfit = try c.decodeIfPresent(Outfit.self, forKey: .outfit) ?? d.outfit
-        hat = try c.decodeIfPresent(Hat.self, forKey: .hat) ?? d.hat
+        hatChosen = try c.decodeIfPresent(Bool.self, forKey: .hatChosen) ?? false
+        // Older players wore a cap or beanie by default, which hid the hair.
+        // Hats are off unless the child picked one in the new builder.
+        hat = hatChosen ? (try c.decodeIfPresent(Hat.self, forKey: .hat) ?? d.hat) : .none
         jerseyAccent = try c.decodeIfPresent(Int.self, forKey: .jerseyAccent) ?? d.jerseyAccent
         jerseyMain = try c.decodeIfPresent(Int.self, forKey: .jerseyMain) ?? d.jerseyMain
         jerseyTrim = try c.decodeIfPresent(Int.self, forKey: .jerseyTrim) ?? d.jerseyTrim
