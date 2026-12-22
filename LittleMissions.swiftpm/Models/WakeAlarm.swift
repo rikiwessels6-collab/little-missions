@@ -3,6 +3,7 @@ import SwiftUI
 import UserNotifications
 #if canImport(AlarmKit)
 import AlarmKit
+import ActivityKit
 #endif
 
 /// The wake-up alarm on the child's iPad.
@@ -160,8 +161,11 @@ final class WakeAlarm: ObservableObject {
         var scheduledAny = false
         for date in mornings {
             let configuration = AlarmManager.AlarmConfiguration<WakeAlarmMetadata>(
+                countdownDuration: nil,
                 schedule: .fixed(date),
                 attributes: attributes,
+                stopIntent: nil,
+                secondaryIntent: nil,
                 sound: alertSound
             )
             let id = UUID.derived(from: "wake-alarm-\(DateKey.key(for: date))")

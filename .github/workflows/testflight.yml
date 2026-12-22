@@ -1,6 +1,6 @@
 name: Upload to TestFlight
 
-# Run manually only: GitHub → Actions → "Upload to TestFlight" → Run workflow.
+# Run manually only (from the GitHub Actions tab): GitHub → Actions → "Upload to TestFlight" → Run workflow.
 # Needs the one-off setup and repository secrets in docs/TESTFLIGHT.md.
 #
 # Apple's automatic signing can't set up an iCloud app with an API key, so
