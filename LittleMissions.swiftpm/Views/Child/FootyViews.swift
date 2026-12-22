@@ -236,3 +236,99 @@ struct PlayerOfMatchCard: View {
         }
     }
 }
+
+// MARK: - The try moment
+
+/// A full-width stadium moment when part of the day is done: the child's
+/// player sprints in, dives over the line (or kicks, for soccer), the crowd
+/// goes up with camera flashes, then the player jumps up cheering.
+struct TryMomentStage: View {
+    var title: String
+    @Environment(\.effects) private var effects
+    @Environment(\.palette) private var palette
+
+    enum Phase { case waiting, running, scoring, cheering }
+    @State private var phase: Phase = .waiting
+
+    var body: some View {
+        GeometryReader { geo in
+            let w = geo.size.width
+            ZStack(alignment: .bottom) {
+                StadiumBackdrop(crowdFill: 1)
+                CameraFlashes()
+                // The try line
+                Rectangle().fill(.white.opacity(0.85))
+                    .frame(width: 4, height: 70)
+                    .position(x: w * 0.7, y: geo.size.height - 40)
+                PlayerFigure(mood: mood, size: 150)
+                    .rotationEffect(.degrees(phase == .scoring && palette.sport != .soccer ? 68 : 0), anchor: .bottom)
+                    .offset(y: phase == .scoring && palette.sport != .soccer ? 34 : 0)
+                    .position(x: playerX(w), y: geo.size.height - 82)
+                Text(title)
+                    .font(.system(size: phase == .cheering ? 64 : 20, weight: .black, design: .rounded))
+                    .foregroundStyle(.white)
+                    .shadow(color: palette.primary, radius: 0, x: 4, y: 4)
+                    .shadow(color: .black.opacity(0.4), radius: 6)
+                    .opacity(phase == .cheering ? 1 : 0)
+                    .scaleEffect(phase == .cheering ? 1 : 0.3)
+                    .position(x: w / 2, y: 52)
+            }
+        }
+        .frame(height: 300)
+        .clipShape(RoundedRectangle(cornerRadius: 30, style: .continuous))
+        .accessibilityElement()
+        .accessibilityLabel("\(title)! Your player scores.")
+        .onAppear(perform: play)
+    }
+
+    private var mood: PlayerFigure.Mood {
+        switch phase {
+        case .waiting, .running: return .idle
+        case .scoring: return palette.sport == .soccer ? .kick : .idle
+        case .cheering: return .cheer
+        }
+    }
+
+    private func playerX(_ w: CGFloat) -> CGFloat {
+        switch phase {
+        case .waiting: return -80
+        case .running: return w * 0.55
+        case .scoring: return w * 0.72
+        case .cheering: return w * 0.5
+        }
+    }
+
+    private func play() {
+        guard effects.animates else { phase = .cheering; return }
+        withAnimation(.easeIn(duration: 0.7)) { phase = .running }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) {
+            withAnimation(.spring(response: 0.35, dampingFraction: 0.7)) { phase = .scoring }
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+            withAnimation(.spring(response: 0.5, dampingFraction: 0.55)) { phase = .cheering }
+        }
+    }
+}
+
+/// Little bursts of light in the stands, like phones and cameras going off.
+private struct CameraFlashes: View {
+    @Environment(\.effects) private var effects
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 15.0, paused: !effects.animates)) { context in
+            let t = context.date.timeIntervalSinceReferenceDate
+            Canvas { ctx, size in
+                guard effects.animates else { return }
+                for i in 0..<14 {
+                    let cycle = (t * 1.7 + Double(i) * 0.37).truncatingRemainder(dividingBy: 2.2)
+                    guard cycle < 0.12 else { continue }
+                    let x = CGFloat((i * 137) % 100) / 100 * size.width
+                    let y = size.height * (0.16 + CGFloat((i * 59) % 100) / 100 * 0.26)
+                    ctx.fill(Path(ellipseIn: CGRect(x: x - 4, y: y - 4, width: 8, height: 8)), with: .color(.white))
+                    ctx.fill(Path(ellipseIn: CGRect(x: x - 10, y: y - 10, width: 20, height: 20)), with: .color(.white.opacity(0.25)))
+                }
+            }
+        }
+        .allowsHitTesting(false)
+    }
+}

@@ -436,26 +436,8 @@ struct PartDoneOverlay: View {
             }
             ScrollView {
             VStack(spacing: 18) {
-                if palette.sport == .soccer || palette.celebration == .footy {
-                    HStack(alignment: .bottom, spacing: 8) {
-                        PlayerFigure(mood: .dance, size: 120)
-                            .offset(x: runIn ? 0 : -420)
-                            .opacity(runIn ? 1 : 0)
-                        CelebrationArt(size: playerOfMatch ? 160 : 190)
-                    }
-                } else {
-                    HStack(spacing: 16) {
-                        PlayerFigure(mood: .dance, size: 120)
-                            .offset(x: runIn ? 0 : -420)
-                            .opacity(runIn ? 1 : 0)
-                        Text(Footy.partDoneTitle(sport: palette.sport, part: part))
-                            .font(.system(size: 64, weight: .black, design: .rounded))
-                            .foregroundStyle(palette.primary)
-                            .shadow(color: palette.highlight, radius: 0, x: 4, y: 4)
-                            .scaleEffect(pop ? 1 : 0.3)
-                    }
-                    CelebrationArt(size: playerOfMatch ? 150 : 190)
-                }
+                TryMomentStage(title: Footy.partDoneTitle(sport: palette.sport, part: part))
+                CelebrationArt(size: playerOfMatch ? 110 : 130)
                 Text(Footy.partDoneLine(sport: palette.sport, part: part, partLabel: part.label(on: store.activeBoard)))
                     .font(.title.bold())
                     .multilineTextAlignment(.center)
