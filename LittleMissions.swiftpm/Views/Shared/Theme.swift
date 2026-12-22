@@ -23,7 +23,7 @@ struct Palette {
     var celebration: CelebrationStyle
     var cheers: [String] = []
     var badgePhotoID: String? = nil
-    var sport: Sport = .afl
+    var sport: Sport = .league
 
     /// One of the parent's team cheers or the side's cheer, or nil if none are set.
     var randomCheer: String? { (cheers + [theme.sideCheer].compactMap { $0 }).randomElement() }

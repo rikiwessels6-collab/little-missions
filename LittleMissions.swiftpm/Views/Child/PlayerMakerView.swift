@@ -240,6 +240,8 @@ struct JerseyBackView: View {
 /// The "My player" card on My stars.
 struct MyPlayerCard: View {
     @EnvironmentObject private var store: MissionStore
+    @Environment(\.palette) private var palette
+    @Environment(\.effects) private var effects
     @State private var editing = false
 
     var body: some View {
@@ -266,6 +268,8 @@ struct MyPlayerCard: View {
         .fullScreenCover(isPresented: $editing) {
             PlayerMakerView()
                 .environmentObject(store)
+                .environment(\.palette, palette)
+                .environment(\.effects, effects)
         }
     }
 }

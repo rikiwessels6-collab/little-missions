@@ -7,6 +7,7 @@ struct ParentHomeView: View {
     /// True when shown inside another navigation stack (on a parent's phone).
     var embedded = false
     @State private var showPlayerMaker = false
+    @Environment(\.palette) private var palette
 
     var body: some View {
         if embedded {
@@ -158,6 +159,7 @@ struct ParentHomeView: View {
             .fullScreenCover(isPresented: $showPlayerMaker) {
                 PlayerMakerView()
                     .environmentObject(store)
+                    .environment(\.palette, palette)
             }
     }
 }

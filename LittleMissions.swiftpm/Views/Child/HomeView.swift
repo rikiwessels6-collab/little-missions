@@ -149,6 +149,7 @@ struct HomeView: View {
             PlayerMakerView()
                 .environmentObject(store)
                 .environment(\.effects, effects)
+                .environment(\.palette, palette)
         }
         .fullScreenCover(isPresented: $showStars) {
             StarsView()
