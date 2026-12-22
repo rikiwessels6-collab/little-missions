@@ -446,6 +446,17 @@ enum ColorTheme: String, Codable, CaseIterable, Identifiable {
     case maroonGold
     case maroonGoldBlue
     case ocean
+    case sunset
+    case forest
+    case galaxy
+    case candy
+    case rainbow
+    case mint
+    case lava
+    case berry
+    case sky
+    case lemon
+    case midnight
 
     var id: String { rawValue }
 
@@ -456,6 +467,17 @@ enum ColorTheme: String, Codable, CaseIterable, Identifiable {
         case .ocean: return "Ocean"
         case .maroonGold: return "Maroon and gold"
         case .maroonGoldBlue: return "Maroon, gold and blue"
+        case .sunset: return "Sunset"
+        case .forest: return "Forest"
+        case .galaxy: return "Galaxy"
+        case .candy: return "Candy"
+        case .rainbow: return "Rainbow"
+        case .mint: return "Mint"
+        case .lava: return "Lava"
+        case .berry: return "Berry"
+        case .sky: return "Sky"
+        case .lemon: return "Lemon"
+        case .midnight: return "Midnight"
         }
     }
 
@@ -471,7 +493,78 @@ enum ColorTheme: String, Codable, CaseIterable, Identifiable {
         }
     }
 
-    var isFooty: Bool { self != .ocean }
+    var isFooty: Bool { self == .teamMaroon || self == .teamBlue || self == .maroonGold || self == .maroonGoldBlue }
+
+    private static func rgb(_ r: Double, _ g: Double, _ b: Double) -> Color { Color(red: r, green: g, blue: b) }
+
+    var primary: Color {
+        switch self {
+        case .ocean: return .teal
+        case .maroonGold, .maroonGoldBlue, .teamMaroon: return Theme.maroon
+        case .teamBlue: return Theme.skyBlue
+        case .sunset: return Self.rgb(0.93, 0.36, 0.25)
+        case .forest: return Self.rgb(0.18, 0.5, 0.28)
+        case .galaxy: return Self.rgb(0.36, 0.22, 0.72)
+        case .candy: return Self.rgb(0.93, 0.35, 0.62)
+        case .rainbow: return Self.rgb(0.55, 0.3, 0.85)
+        case .mint: return Self.rgb(0.2, 0.66, 0.56)
+        case .lava: return Self.rgb(0.8, 0.18, 0.1)
+        case .berry: return Self.rgb(0.6, 0.15, 0.45)
+        case .sky: return Self.rgb(0.2, 0.55, 0.9)
+        case .lemon: return Self.rgb(0.85, 0.62, 0.0)
+        case .midnight: return Self.rgb(0.12, 0.16, 0.4)
+        }
+    }
+
+    var secondary: Color {
+        switch self {
+        case .ocean: return .blue
+        case .maroonGold, .teamMaroon: return Theme.gold
+        case .maroonGoldBlue: return Theme.blue
+        case .teamBlue: return Theme.navy
+        case .sunset: return Self.rgb(0.98, 0.65, 0.2)
+        case .forest: return Self.rgb(0.55, 0.38, 0.2)
+        case .galaxy: return Self.rgb(0.1, 0.12, 0.35)
+        case .candy: return Self.rgb(0.45, 0.78, 0.95)
+        case .rainbow: return Self.rgb(0.2, 0.7, 0.95)
+        case .mint: return Self.rgb(0.55, 0.85, 0.75)
+        case .lava: return Self.rgb(0.2, 0.2, 0.22)
+        case .berry: return Self.rgb(0.95, 0.45, 0.6)
+        case .sky: return Self.rgb(0.6, 0.82, 1.0)
+        case .lemon: return Self.rgb(0.35, 0.7, 0.3)
+        case .midnight: return Self.rgb(0.45, 0.55, 0.95)
+        }
+    }
+
+    var highlight: Color {
+        switch self {
+        case .ocean, .teamBlue: return Theme.star
+        case .maroonGold, .maroonGoldBlue, .teamMaroon: return Theme.gold
+        case .sunset: return Self.rgb(1.0, 0.85, 0.3)
+        case .forest: return Self.rgb(0.95, 0.8, 0.3)
+        case .galaxy: return Self.rgb(1.0, 0.6, 0.9)
+        case .candy: return Self.rgb(1.0, 0.85, 0.35)
+        case .rainbow: return Self.rgb(1.0, 0.8, 0.2)
+        case .mint: return Self.rgb(1.0, 0.7, 0.6)
+        case .lava: return Self.rgb(1.0, 0.6, 0.1)
+        case .berry: return Self.rgb(1.0, 0.8, 0.85)
+        case .sky: return Self.rgb(1.0, 0.85, 0.3)
+        case .lemon: return Self.rgb(1.0, 0.9, 0.3)
+        case .midnight: return Self.rgb(1.0, 0.85, 0.4)
+        }
+    }
+
+    var confetti: [Color] {
+        switch self {
+        case .ocean: return [.pink, .orange, .yellow, .green, .teal, .blue, .purple]
+        case .maroonGold: return [Theme.maroon, Theme.gold, .white, Theme.maroon, Theme.gold]
+        case .maroonGoldBlue: return [Theme.maroon, Theme.gold, Theme.blue, .white]
+        case .teamMaroon: return [Theme.maroon, Theme.gold, .white, Theme.maroon]
+        case .teamBlue: return [Theme.skyBlue, Theme.navy, .white, Theme.skyBlue]
+        case .rainbow: return [.red, .orange, .yellow, .green, .blue, .purple, .pink]
+        default: return [primary, secondary, highlight, .white, primary]
+        }
+    }
 }
 
 enum CelebrationStyle: String, Codable, CaseIterable, Identifiable {
@@ -510,6 +603,13 @@ enum Sport: String, Codable, CaseIterable, Identifiable {
     case afl
     case soccer
     case cricket
+    case netball
+    case space
+    case dinosaurs
+    case sea
+    case unicorns
+    case dance
+    case art
 
     var id: String { rawValue }
 
@@ -519,19 +619,44 @@ enum Sport: String, Codable, CaseIterable, Identifiable {
         case .afl: return "AFL"
         case .soccer: return "Soccer"
         case .cricket: return "Cricket"
+        case .netball: return "Netball"
+        case .space: return "Space"
+        case .dinosaurs: return "Dinosaurs"
+        case .sea: return "Ocean"
+        case .unicorns: return "Unicorns"
+        case .dance: return "Dance"
+        case .art: return "Art"
         }
     }
 
+    /// The picture for this theme.
     var ball: String {
         switch self {
         case .afl, .league: return "🏉"
         case .soccer: return "⚽️"
         case .cricket: return "🏏"
+        case .netball: return "🏐"
+        case .space: return "🚀"
+        case .dinosaurs: return "🦕"
+        case .sea: return "🐠"
+        case .unicorns: return "🦄"
+        case .dance: return "💃"
+        case .art: return "🎨"
         }
     }
 
-    /// The ball in the kicking game.
-    var playBall: String { self == .cricket ? "🔴" : ball }
+    /// What the child flicks in the reward game.
+    var playBall: String {
+        switch self {
+        case .cricket: return "🔴"
+        case .space: return "☄️"
+        case .dinosaurs: return "🍃"
+        case .sea: return "🐟"
+        case .unicorns, .dance: return "⭐️"
+        case .art: return "🖌️"
+        default: return ball
+        }
+    }
 
     var figureIcon: String {
         switch self {
@@ -539,6 +664,44 @@ enum Sport: String, Codable, CaseIterable, Identifiable {
         case .afl: return "figure.australian.football"
         case .soccer: return "figure.soccer"
         case .cricket: return "figure.cricket"
+        case .netball: return "figure.basketball"
+        case .space: return "moon.stars.fill"
+        case .dinosaurs: return "lizard.fill"
+        case .sea: return "fish.fill"
+        case .unicorns: return "sparkles"
+        case .dance: return "figure.dance"
+        case .art: return "paintpalette.fill"
+        }
+    }
+
+    /// Footy codes with a field, posts and a kicking game.
+    var isFooty: Bool { self == .league || self == .afl || self == .soccer }
+
+    /// Themes that aren't a ball sport: their own world, words and game.
+    var isWorld: Bool { WorldWords.words(for: self) != nil && self != .netball }
+
+    /// A light tag on the theme picker. Every theme is open to everyone.
+    var tag: String {
+        switch self {
+        case .league, .afl, .soccer, .cricket, .netball: return "Sport"
+        case .space, .dinosaurs, .sea: return "Adventure"
+        case .unicorns, .dance, .art: return "Creative"
+        }
+    }
+
+    /// Colours that suit the theme, offered first.
+    var suggestedColors: [ColorTheme] {
+        switch self {
+        case .league, .afl: return [.teamMaroon, .teamBlue, .maroonGold, .maroonGoldBlue]
+        case .soccer: return [.forest, .sky, .lava, .midnight]
+        case .cricket: return [.forest, .sky, .midnight, .maroonGold]
+        case .netball: return [.berry, .sky, .candy, .mint]
+        case .space: return [.galaxy, .midnight, .lava, .sky]
+        case .dinosaurs: return [.forest, .lava, .lemon, .mint]
+        case .sea: return [.ocean, .mint, .sky, .midnight]
+        case .unicorns: return [.rainbow, .candy, .berry, .galaxy]
+        case .dance: return [.candy, .berry, .galaxy, .sunset]
+        case .art: return [.rainbow, .sunset, .lemon, .mint]
         }
     }
 }
@@ -579,6 +742,9 @@ enum Season {
         case .cricket:
             names = [("Backyard", "🌱"), ("Juniors", "🥉"), ("Second XI", "🥈"), ("First XI", "🥇"),
                      ("State squad", "🌟"), ("Captain", "🎖️"), ("Champions", "🏆")]
+        default:
+            guard let words = WorldWords.words(for: sport) else { return levels }
+            names = words.ladder
         }
         return zip(levels, names).map { level, name in
             SeasonLevel(name: name.0, icon: name.1, stars: level.stars, unlocks: level.unlocks)

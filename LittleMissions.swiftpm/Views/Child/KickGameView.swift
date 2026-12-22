@@ -150,6 +150,9 @@ struct KickGameView: View {
         case .league: return "Points: \(goals * 2)"
         case .soccer: return "Goals: \(goals)"
         case .cricket: return "Wickets: \(goals)"
+        default:
+            let w = WorldWords.words(for: palette.sport)
+            return w.map { $0.fill($0.score, count: goals) } ?? "Score: \(goals)"
         }
     }
 
@@ -161,9 +164,12 @@ struct KickGameView: View {
             case .afl: return "GOAL! 6 points"
             case .soccer: return "GOAL!"
             case .cricket: return "BOWLED HIM!"
+            default: return WorldWords.words(for: palette.sport)?.hit ?? "YES!"
             }
         case .behind: return "BEHIND! 1 point"
-        case .miss: return palette.sport == .league ? "Just wide." : (palette.sport == .cricket ? "Past the off stump." : "Just missed.")
+        case .miss:
+            if let w = WorldWords.words(for: palette.sport) { return w.miss }
+            return palette.sport == .league ? "Just wide." : (palette.sport == .cricket ? "Past the off stump." : "Just missed.")
         }
     }
 
@@ -180,7 +186,7 @@ struct KickGameView: View {
                 Text("So close! Still on the board.").font(.title2)
             }
             if outcome == .miss {
-                Text(palette.sport == .cricket ? "Bowl another one." : "Have another kick.").font(.title2)
+                Text(WorldWords.words(for: palette.sport)?.tryAgain ?? (palette.sport == .cricket ? "Bowl another one." : "Have another kick.")).font(.title2)
             }
         }
         .padding(24)
@@ -210,6 +216,9 @@ struct KickGameView: View {
         case .afl: return "Final score: \(goals).\(behinds) (\(goals * 6 + behinds))"
         case .soccer: return "You scored \(goals) goal\(goals == 1 ? "" : "s")."
         case .cricket: return goals == 0 ? "Good bowling! The fifty still counts." : "You took \(goals) wicket\(goals == 1 ? "" : "s")!"
+        default:
+            let w = WorldWords.words(for: palette.sport)
+            return w.map { $0.fill($0.score, count: goals) } ?? "You scored \(goals)!"
         }
     }
 
@@ -250,7 +259,7 @@ struct KickGameView: View {
             if offset < goalHalf { return .goal }
             if offset < behindHalf { return .behind }
             return .miss
-        case .league, .soccer, .cricket:
+        default:
             return offset < goalWidth * 0.42 ? .goal : .miss
         }
     }

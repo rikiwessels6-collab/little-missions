@@ -28,43 +28,14 @@ struct Palette {
     /// One of the parent's team cheers or the side's cheer, or nil if none are set.
     var randomCheer: String? { (cheers + [theme.sideCheer].compactMap { $0 }).randomElement() }
 
-    var primary: Color {
-        switch theme {
-        case .ocean: return .teal
-        case .maroonGold, .maroonGoldBlue, .teamMaroon: return Theme.maroon
-        case .teamBlue: return Theme.skyBlue
-        }
-    }
-
-    var secondary: Color {
-        switch theme {
-        case .ocean: return .blue
-        case .maroonGold, .teamMaroon: return Theme.gold
-        case .maroonGoldBlue: return Theme.blue
-        case .teamBlue: return Theme.navy
-        }
-    }
-
-    var highlight: Color {
-        switch theme {
-        case .ocean: return Theme.star
-        case .maroonGold, .maroonGoldBlue, .teamMaroon: return Theme.gold
-        case .teamBlue: return Theme.star
-        }
-    }
+    var primary: Color { theme.primary }
+    var secondary: Color { theme.secondary }
+    var highlight: Color { theme.highlight }
 
     var isFooty: Bool { celebration == .footy }
 
     /// Colours for confetti in this theme.
-    var confetti: [Color] {
-        switch theme {
-        case .ocean: return [.pink, .orange, .yellow, .green, .teal, .blue, .purple]
-        case .maroonGold: return [Theme.maroon, Theme.gold, .white, Theme.maroon, Theme.gold]
-        case .maroonGoldBlue: return [Theme.maroon, Theme.gold, Theme.blue, .white]
-        case .teamMaroon: return [Theme.maroon, Theme.gold, .white, Theme.maroon]
-        case .teamBlue: return [Theme.skyBlue, Theme.navy, .white, Theme.skyBlue]
-        }
-    }
+    var confetti: [Color] { theme.confetti }
 
     static let standard = Palette(theme: .ocean, celebration: .stars)
 

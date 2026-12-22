@@ -21,11 +21,20 @@ struct ParentSettingsView: View {
             }
 
             Section {
-                Picker("Sport", selection: $settings.sport) {
-                    ForEach(Sport.allCases) { Text("\($0.ball) \($0.label)").tag($0) }
+                Picker("Theme", selection: $settings.sport) {
+                    ForEach(["Sport", "Adventure", "Creative"], id: \.self) { tag in
+                        Section(tag) {
+                            ForEach(Sport.allCases.filter { $0.tag == tag }) { Text("\($0.ball) \($0.label)").tag($0) }
+                        }
+                    }
                 }
                 Picker("Colours", selection: $settings.colorTheme) {
-                    ForEach(ColorTheme.allCases) { Text($0.label).tag($0) }
+                    Section("Suits \(settings.sport.label)") {
+                        ForEach(settings.sport.suggestedColors) { Text($0.label).tag($0) }
+                    }
+                    Section("All colours") {
+                        ForEach(ColorTheme.allCases.filter { !settings.sport.suggestedColors.contains($0) }) { Text($0.label).tag($0) }
+                    }
                 }
                 Picker("Celebrations", selection: $settings.celebrationStyle) {
                     ForEach(CelebrationStyle.allCases) { Text($0.label).tag($0) }

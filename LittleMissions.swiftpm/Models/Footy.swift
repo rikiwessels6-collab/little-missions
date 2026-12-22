@@ -24,6 +24,9 @@ enum Footy {
     /// A short call when a job is ticked.
     static func call(sport: Sport, name: String, done: Int, total: Int) -> String {
         let finished = done >= total && total > 0
+        if let w = WorldWords.words(for: sport) {
+            return w.fill((finished ? w.doneCalls : w.tickCalls).randomElement() ?? "", name: name, left: total - done)
+        }
         switch sport {
         case .league:
             if finished { return [
@@ -76,6 +79,8 @@ enum Footy {
                 "Quick single, \(name) is running hard. \(runs) runs.",
                 "Straight down the ground from \(name)! \(runs) runs."
             ].randomElement()!
+        default:
+            return "Nice one, \(name)!"
         }
     }
 
@@ -88,6 +93,7 @@ enum Footy {
     // MARK: Finishing a part of the day
 
     static func partDoneTitle(sport: Sport, part: DayPart) -> String {
+        if let w = WorldWords.words(for: sport) { return w.title }
         switch sport {
         case .league: return "TRY!"
         case .afl:
@@ -98,10 +104,12 @@ enum Footy {
             }
         case .soccer: return "GOAL!"
         case .cricket: return "FIFTY!"
+        default: return "DONE!"
         }
     }
 
     static func partDoneLine(sport: Sport, part: DayPart, partLabel: String) -> String {
+        if let w = WorldWords.words(for: sport) { return w.fill(w.line, part: partLabel.lowercased()) }
         switch sport {
         case .league:
             return "You scored with all your \(partLabel.lowercased()) jobs."
@@ -111,63 +119,75 @@ enum Footy {
             return "All your \(partLabel.lowercased()) jobs are done."
         case .cricket:
             return "Raise the bat! All your \(partLabel.lowercased()) jobs are done."
+        default:
+            return "All your \(partLabel.lowercased()) jobs are done."
         }
     }
 
     // MARK: Kicking game
 
     static func kickButton(sport: Sport) -> String {
+        if let w = WorldWords.words(for: sport) { return w.gameButton }
         switch sport {
         case .league: return "Kick the conversion!"
         case .afl: return "Kick for goal!"
         case .soccer: return "Take a penalty!"
         case .cricket: return "Bowl at the stumps!"
+        default: return "Play the bonus game!"
         }
     }
 
     static func kickTitle(sport: Sport) -> String {
+        if let w = WorldWords.words(for: sport) { return w.gameTitle }
         switch sport {
         case .league: return "Conversion kick"
         case .afl: return "Set shot for goal"
         case .soccer: return "Penalty kicks"
         case .cricket: return "Hit the stumps"
+        default: return "Bonus game"
         }
     }
 
     // MARK: Golden point
 
     static func goldenPointTitle(sport: Sport) -> String {
+        if let w = WorldWords.words(for: sport) { return w.early }
         switch sport {
         case .league: return "Golden point!"
         case .afl: return "Before the siren!"
         case .soccer: return "Early goal!"
         case .cricket: return "Quick fifty!"
+        default: return "Early finish!"
         }
     }
 
     // MARK: End of day award
 
     static func awardTitle(sport: Sport) -> String {
+        if let w = WorldWords.words(for: sport) { return w.awardTitle }
         switch sport {
-        case .league, .soccer, .cricket: return "Player of the match"
         case .afl: return "Best on ground"
+        default: return "Player of the match"
         }
     }
 
     static func awardLine(sport: Sport, name: String) -> String {
+        if let w = WorldWords.words(for: sport) { return w.fill(w.awardLine, name: name) }
         switch sport {
         case .league: return "\(name) ran the whole game today. The crowd is on its feet!"
         case .afl: return "The umpires give \(name) 3 votes. Best on ground!"
         case .soccer: return "\(name) played a blinder today!"
         case .cricket: return "A century for \(name)! Helmet off, bat raised, the crowd is on its feet!"
+        default: return "\(name) was brilliant today!"
         }
     }
 
     static func awardIcon(sport: Sport) -> String {
+        if let w = WorldWords.words(for: sport) { return w.awardIcon }
         switch sport {
-        case .league, .soccer: return "🏅"
         case .cricket: return "💯"
         case .afl: return "🥇"
+        default: return "🏅"
         }
     }
 }

@@ -19,15 +19,19 @@ struct LivingStadiumBackground: View {
             GeometryReader { geo in
                 let w = geo.size.width, h = geo.size.height
                 ZStack(alignment: .top) {
-                    sky
-                    if night {
-                        stars(t: t, w: w, h: h)
+                    if palette.sport.isWorld {
+                        WorldScene(theme: palette.sport, part: part, progress: progress, t: t)
                     } else {
-                        sun.position(x: w * 0.82, y: h * 0.09)
-                        clouds(t: t, w: w, h: h)
+                        sky
+                        if night {
+                            stars(t: t, w: w, h: h)
+                        } else {
+                            sun.position(x: w * 0.82, y: h * 0.09)
+                            clouds(t: t, w: w, h: h)
+                        }
+                        stands(t: t, w: w, h: h)
+                        grass(w: w, h: h)
                     }
-                    stands(t: t, w: w, h: h)
-                    grass(w: w, h: h)
                     // A soft wash keeps the tiles easy to read.
                     Rectangle().fill(washColor)
                 }
@@ -233,6 +237,18 @@ struct FieldMarkings: View {
                     Ellipse().stroke(line, lineWidth: 2).frame(width: w * 0.32, height: h * 0.22).position(x: w / 2, y: h * 0.5)
                     Rectangle().stroke(line, lineWidth: 2).frame(width: w * 0.5, height: h * 0.14).position(x: w / 2, y: h * 0.07)
                     soccerGoal.frame(width: 150, height: 56).position(x: w / 2, y: -20)
+                case .netball:
+                    // A court in thirds, with the shooting circle and ring
+                    Rectangle().stroke(line, lineWidth: 3).frame(width: w * 0.8, height: h * 0.9).position(x: w / 2, y: h * 0.48)
+                    Rectangle().fill(line).frame(width: w * 0.8, height: 2).position(x: w / 2, y: h * 0.33)
+                    Rectangle().fill(line).frame(width: w * 0.8, height: 2).position(x: w / 2, y: h * 0.63)
+                    Circle().stroke(line, lineWidth: 2).frame(width: 40, height: 40).position(x: w / 2, y: h * 0.48)
+                    Ellipse().stroke(line, lineWidth: 2).frame(width: w * 0.4, height: h * 0.3).position(x: w / 2, y: h * 0.03)
+                    VStack(spacing: 0) {
+                        Circle().stroke(Color.orange, lineWidth: 4).frame(width: 34, height: 12)
+                        Rectangle().fill(Color(white: 0.85)).frame(width: 5, height: 100)
+                    }
+                    .position(x: w / 2, y: -46)
                 case .cricket:
                     Ellipse().stroke(line, lineWidth: 3)
                         .frame(width: w * 1.25, height: h * 1.4)
@@ -251,6 +267,8 @@ struct FieldMarkings: View {
                         .frame(width: 120, height: 46)
                         .overlay(RoundedRectangle(cornerRadius: 3).stroke(Color.black.opacity(0.2), lineWidth: 1))
                         .position(x: w / 2, y: -14)
+                default:
+                    EmptyView()
                 }
             }
         }

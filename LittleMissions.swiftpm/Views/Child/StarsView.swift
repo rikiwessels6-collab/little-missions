@@ -39,7 +39,7 @@ struct StarsView: View {
         let count = store.playerOfMatchCount
         switch store.settings.sport {
         case .afl: return "\(count * 3) votes this season, best on ground \(count) time\(count == 1 ? "" : "s")"
-        case .league, .soccer, .cricket: return "Player of the match \(count) time\(count == 1 ? "" : "s")"
+        default: return "\(Footy.awardTitle(sport: store.settings.sport)) \(count) time\(count == 1 ? "" : "s")"
         }
     }
 
@@ -116,18 +116,19 @@ struct MyStylePicker: View {
                 }
             }
 
-            Text("My sport").font(.title3.bold())
+            Text("My world").font(.title3.bold())
                 .padding(.top, 4)
-            Picker("My sport", selection: Binding(
+            ThemeWorldPicker(selection: Binding(
                 get: { store.settings.sport },
                 set: { value in
                     var s = store.settings
+                    // A new world starts in colours that suit it, unless the current ones already do.
+                    if !value.suggestedColors.contains(s.colorTheme), let first = value.suggestedColors.first {
+                        s.colorTheme = first
+                    }
                     s.sport = value
                     store.updateSettings(s)
-                })) {
-                ForEach(Sport.allCases) { Text("\($0.ball) \($0.label)").tag($0) }
-            }
-            .pickerStyle(.segmented)
+                }))
             .controlSize(.large)
 
             Text("When I finish").font(.title3.bold())
@@ -370,5 +371,46 @@ struct BadgesCard: View {
         }
         .padding(18)
         .background(Theme.cardBackground, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+    }
+}
+
+/// Big cards to pick a world: sports, adventures and creative themes.
+/// Every theme is open to everyone; the tags only group them.
+struct ThemeWorldPicker: View {
+    @Binding var selection: Sport
+    @Environment(\.palette) private var palette
+    @Environment(\.effects) private var effects
+    @State private var tap = 0
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            ForEach(["Sport", "Adventure", "Creative"], id: \.self) { tag in
+                Text(tag).font(.headline).foregroundStyle(.secondary)
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 110), spacing: 12)], spacing: 12) {
+                    ForEach(Sport.allCases.filter { $0.tag == tag }) { theme in
+                        let selected = selection == theme
+                        Button {
+                            tap += 1
+                            withAnimation(.spring(response: 0.4, dampingFraction: 0.65)) { selection = theme }
+                        } label: {
+                            VStack(spacing: 6) {
+                                Text(theme.ball).font(.system(size: 40))
+                                    .scaleEffect(selected ? 1.15 : 1)
+                                Text(theme.label).font(.subheadline.bold())
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.7)
+                            }
+                            .frame(maxWidth: .infinity, minHeight: 96)
+                            .foregroundStyle(selected ? .white : .primary)
+                            .background(selected ? palette.primary : Theme.cardBackground,
+                                        in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                        }
+                        .buttonStyle(SquishyButtonStyle())
+                        .accessibilityAddTraits(selected ? .isSelected : [])
+                    }
+                }
+            }
+        }
+        .softHaptic(.impact(weight: .light), trigger: tap, enabled: effects.hapticsOn)
     }
 }

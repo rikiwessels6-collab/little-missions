@@ -180,6 +180,28 @@ private struct PlayerDrawing: View {
     private var inKit: Bool { look.outfit == .footy }
     private var cricketKit: Bool { inKit && sport == .cricket }
     static let cream = Color(red: 0.97, green: 0.95, blue: 0.88)
+    static let dinoGreen = Color(red: 0.35, green: 0.68, blue: 0.3)
+    static let wetsuit = Color(red: 0.1, green: 0.14, blue: 0.28)
+
+    /// The theme's own outfit (space suit, dino hoodie, wetsuit and so on), when the footy kit is on.
+    private var worldKit: Sport? { inKit && (sport.isWorld || sport == .netball) ? sport : nil }
+
+    /// The colour of the top for the kit being worn.
+    private var kitTop: Color {
+        if cricketKit { return Self.cream }
+        switch worldKit {
+        case .space?: return Color(white: 0.95)
+        case .dinosaurs?: return Self.dinoGreen
+        case .sea?: return Self.wetsuit
+        case .art?: return Self.cream
+        default: return look.topColor
+        }
+    }
+
+    /// Long sleeves for the space suit, dino hoodie and wetsuit.
+    private var worldLongSleeves: Bool {
+        worldKit == .space || worldKit == .dinosaurs || worldKit == .sea
+    }
 
     private var sockColor: Color {
         guard inKit else { return .white }
@@ -188,6 +210,10 @@ private struct PlayerDrawing: View {
         case .afl: return look.main
         case .soccer: return look.main
         case .cricket: return .white
+        case .space: return Color(white: 0.9)
+        case .sea: return Self.wetsuit
+        case .dinosaurs: return Self.dinoGreen
+        default: return look.main
         }
     }
 
@@ -213,7 +239,7 @@ private struct PlayerDrawing: View {
                     .position(x: 40 * u, y: 52 * u)
             }
             TorsoShape()
-                .fill((cricketKit ? Self.cream : look.topColor).gradient)
+                .fill(kitTop.gradient)
                 .overlay(kitPattern.clipShape(TorsoShape()))
                 .overlay(TorsoShape().stroke(outline, lineWidth: line))
                 .frame(width: 30 * u, height: 25 * u)
@@ -230,6 +256,8 @@ private struct PlayerDrawing: View {
                 switch look.outfit {
                 case .footy:
                     switch sport {
+                    case .netball, .space, .dinosaurs, .sea, .unicorns, .dance, .art:
+                        worldPattern(w: w, h: h)
                     case .league:
                         ChevronShape().fill(look.trim).frame(width: w, height: h * 0.4).position(x: w / 2, y: h * 0.3)
                         Rectangle().fill(look.accent).frame(width: w, height: h * 0.12).position(x: w / 2, y: h * 0.86)
@@ -278,6 +306,111 @@ private struct PlayerDrawing: View {
         }
     }
 
+    /// Patterns on the top for each theme's outfit.
+    @ViewBuilder
+    private func worldPattern(w: CGFloat, h: CGFloat) -> some View {
+        switch sport {
+        case .netball:
+            // A bib with the playing position
+            RoundedRectangle(cornerRadius: 3 * u).fill(Color.white)
+                .frame(width: w * 0.46, height: h * 0.36).position(x: w / 2, y: h * 0.42)
+            Text("GA").font(.system(size: 7 * u, weight: .black, design: .rounded))
+                .foregroundStyle(look.main).position(x: w / 2, y: h * 0.42)
+        case .space:
+            Rectangle().fill(look.main).frame(width: w, height: h * 0.1).position(x: w / 2, y: h * 0.75)
+            RoundedRectangle(cornerRadius: 2 * u).fill(look.trim)
+                .frame(width: w * 0.22, height: h * 0.18).position(x: w * 0.68, y: h * 0.32)
+            Circle().fill(look.main).frame(width: 3 * u).position(x: w * 0.3, y: h * 0.32)
+            if back { backText(look.main, w: w, h: h) }
+        case .dinosaurs:
+            // A dino hoodie with a light tummy and spots
+            Ellipse().fill(Color(red: 0.85, green: 0.92, blue: 0.6)).frame(width: w * 0.5, height: h * 0.6).position(x: w / 2, y: h * 0.62)
+            ForEach(0..<3, id: \.self) { i in
+                Circle().fill(Color.black.opacity(0.12)).frame(width: 3 * u)
+                    .position(x: w * [0.15, 0.85, 0.2][i], y: h * [0.3, 0.45, 0.75][i])
+            }
+        case .sea:
+            Rectangle().fill(look.main).frame(width: w * 0.12, height: h).position(x: w * 0.3, y: h / 2)
+            Rectangle().fill(look.trim).frame(width: w * 0.06, height: h).position(x: w * 0.4, y: h / 2)
+            Capsule().fill(Color(white: 0.8)).frame(width: 1 * u, height: h * 0.5).position(x: w / 2, y: h * 0.3)
+        case .unicorns:
+            VStack(spacing: 0) {
+                ForEach([Color.red, .orange, .yellow, .green, .blue, .purple], id: \.self) { c in
+                    Rectangle().fill(c.opacity(0.8))
+                }
+            }
+            .frame(width: w, height: h)
+            Text("⭐️").font(.system(size: 8 * u)).position(x: w / 2, y: h * 0.45)
+        case .dance:
+            ForEach(0..<14, id: \.self) { i in
+                Circle().fill([look.trim, Color.white, look.accent][i % 3].opacity(0.9))
+                    .frame(width: 1.8 * u)
+                    .position(x: w * CGFloat((i * 37) % 100) / 100, y: h * CGFloat((i * 53) % 100) / 100)
+            }
+            Capsule().fill(look.trim).frame(width: w, height: h * 0.08).position(x: w / 2, y: h * 0.8)
+        case .art:
+            // A smock with paint splats and a pocket
+            ForEach(0..<6, id: \.self) { i in
+                Ellipse().fill([Color.red, .blue, .yellow, .green, .purple, .orange][i].opacity(0.85))
+                    .frame(width: CGFloat(3 + i % 3) * u, height: CGFloat(2 + i % 2) * u)
+                    .position(x: w * CGFloat((i * 41 + 13) % 100) / 100, y: h * CGFloat((i * 29 + 17) % 100) / 100)
+            }
+            RoundedRectangle(cornerRadius: 1.5 * u).stroke(Color.black.opacity(0.25), lineWidth: 0.8 * u)
+                .frame(width: w * 0.3, height: h * 0.18).position(x: w / 2, y: h * 0.7)
+        default:
+            EmptyView()
+        }
+    }
+
+    /// Something on the head for each theme, when no hat is picked.
+    @ViewBuilder
+    private func worldHeadwear(_ world: Sport) -> some View {
+        switch world {
+        case .unicorns:
+            // A unicorn horn headband
+            HornShape().fill(LinearGradient(colors: [Theme.gold, .pink], startPoint: .bottom, endPoint: .top))
+                .overlay(HornShape().stroke(outline, lineWidth: line))
+                .frame(width: 8 * u, height: 16 * u)
+                .position(x: 40 * u, y: 2 * u)
+        case .dinosaurs:
+            // Spikes from the hoodie along the top of the head
+            SpikesShape(count: 4).fill(Color(red: 0.95, green: 0.55, blue: 0.2))
+                .overlay(SpikesShape(count: 4).stroke(outline, lineWidth: line))
+                .frame(width: 26 * u, height: 9 * u)
+                .position(x: 40 * u, y: 2 * u)
+        case .sea:
+            // Goggles pushed up on the forehead
+            HStack(spacing: 1 * u) {
+                Circle().fill(Color.cyan.opacity(0.6)).overlay(Circle().stroke(Color(white: 0.2), lineWidth: 1.4 * u))
+                Circle().fill(Color.cyan.opacity(0.6)).overlay(Circle().stroke(Color(white: 0.2), lineWidth: 1.4 * u))
+            }
+            .frame(width: 22 * u, height: 10 * u)
+            .position(x: 40 * u, y: 17 * u)
+        case .space:
+            // A headset with a microphone
+            Capsule().stroke(Color(white: 0.3), lineWidth: 1.6 * u)
+                .frame(width: 50 * u, height: 30 * u)
+                .position(x: 40 * u, y: 20 * u)
+                .mask(Rectangle().frame(width: 60 * u, height: 16 * u).position(x: 40 * u, y: 10 * u))
+            Circle().fill(Color(white: 0.3)).frame(width: 6 * u).position(x: 64 * u, y: 33 * u)
+        case .art:
+            // A beret
+            Ellipse().fill(Color(red: 0.75, green: 0.1, blue: 0.2).gradient)
+                .overlay(Ellipse().stroke(outline, lineWidth: line))
+                .frame(width: 34 * u, height: 12 * u)
+                .rotationEffect(.degrees(-12))
+                .position(x: 36 * u, y: 8 * u)
+        case .dance:
+            // A sparkly headband
+            Capsule().fill(look.trim)
+                .frame(width: 44 * u, height: 3 * u)
+                .position(x: 40 * u, y: 12 * u)
+            Text("✨").font(.system(size: 7 * u)).position(x: 54 * u, y: 10 * u)
+        default:
+            EmptyView()
+        }
+    }
+
     private func number(_ colour: Color) -> some View {
         Text("\(look.number)")
             .font(.system(size: 10 * u, weight: .black, design: .rounded))
@@ -310,19 +443,19 @@ private struct PlayerDrawing: View {
         let angle = left ? armAngles.left : armAngles.right
         let sleeveLong: Bool = {
             switch look.outfit {
-            case .footy: return sport == .league
+            case .footy: return sport == .league || worldLongSleeves
             case .tee: return false
             case .hoodie: return true
             }
         }()
-        let sleeveColour: Color = look.outfit == .footy ? PlayerLook.navy : look.topColor
+        let sleeveColour: Color = look.outfit == .footy ? (worldLongSleeves ? kitTop : PlayerLook.navy) : look.topColor
         let bare = look.outfit == .footy && sport == .afl
         return VStack(spacing: -1.5 * u) {
             ZStack(alignment: .top) {
                 Capsule().fill((sleeveLong ? sleeveColour : look.skinColor).gradient)
                 if !bare && !sleeveLong {
                     // Short sleeve in the top colour
-                    Capsule().fill((cricketKit ? Self.cream : look.topColor).gradient).frame(height: 6 * u)
+                    Capsule().fill(kitTop.gradient).frame(height: 6 * u)
                 } else if look.outfit == .footy && sport == .league {
                     Capsule().fill(look.topColor.gradient).frame(height: 6 * u)
                 }
@@ -380,6 +513,7 @@ private struct PlayerDrawing: View {
                 if !look.headgear { hat }
                 if look.headgear { headgear }
             }
+            if let world = worldKit, look.hat == .none, !look.headgear { worldHeadwear(world) }
         }
     }
 
@@ -900,5 +1034,17 @@ struct PlayerFigure: View {
         case .kick: return .kick
         case .dance: return .dance
         }
+    }
+}
+
+/// A unicorn horn.
+struct HornShape: Shape {
+    func path(in r: CGRect) -> Path {
+        var p = Path()
+        p.move(to: CGPoint(x: r.midX, y: r.minY))
+        p.addLine(to: CGPoint(x: r.maxX, y: r.maxY))
+        p.addLine(to: CGPoint(x: r.minX, y: r.maxY))
+        p.closeSubpath()
+        return p
     }
 }

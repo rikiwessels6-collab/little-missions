@@ -54,6 +54,10 @@ struct FieldProgressCard: View {
 
     private var headline: String {
         guard total > 0 else { return "No jobs to play" }
+        if let w = WorldWords.words(for: sport) {
+            if finished { return w.finished }
+            return done == 0 ? w.start : w.fill(w.going, left: total - done)
+        }
         switch sport {
         case .league:
             if finished { return "Try scored!" }
@@ -70,6 +74,8 @@ struct FieldProgressCard: View {
             if finished { return "Fifty! Raise the bat!" }
             if done == 0 { return "Padded up. Every job is runs!" }
             return "\(50 - Footy.runs(done: done, total: total)) runs to your fifty"
+        default:
+            return "\(total - done) more to go"
         }
     }
 
@@ -155,6 +161,10 @@ struct FieldProgressCard: View {
             }
         case .cricket:
             StumpsView(height: 48, falling: false)
+        default:
+            Text(WorldWords.words(for: sport)?.target ?? "⭐️")
+                .font(.system(size: 40))
+                .scaleEffect(finished ? 1.25 : 1)
         }
     }
 }
@@ -306,8 +316,8 @@ struct TryMomentStage: View {
         case .scoring:
             switch palette.sport {
             case .soccer: return .kick
-            case .cricket: return .wave
             case .league, .afl: return .idle
+            default: return .wave
             }
         case .cheering: return .cheer
         }

@@ -322,7 +322,7 @@ struct FootyTry: View {
                     .offset(x: dive ? 0 : -size * 0.6, y: dive ? -4 : -size * 0.45)
             }
             .frame(height: size * 0.8)
-            Text(palette.sport == .league ? "TRY!" : (palette.sport == .cricket ? "SIX!" : "GOAL!"))
+            Text(palette.sport == .league ? "TRY!" : (palette.sport == .cricket ? "SIX!" : (WorldWords.words(for: palette.sport)?.title ?? "GOAL!")))
                 .font(.system(size: size * 0.28, weight: .black, design: .rounded))
                 .foregroundStyle(palette.primary)
                 .scaleEffect(dive ? 1 : 0.2)
@@ -545,6 +545,10 @@ struct GoalPosts: View {
             .offset(y: size * 0.02)
         case .cricket:
             StumpsView(height: (height ?? size) * 0.55)
+        default:
+            Text(WorldWords.words(for: sport)?.target ?? "⭐️")
+                .font(.system(size: (height ?? size) * 0.55))
+                .shadow(color: .black.opacity(0.2), radius: 4, y: 3)
         }
     }
 
