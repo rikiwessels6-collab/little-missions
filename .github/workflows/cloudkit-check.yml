@@ -1,0 +1,32 @@
+name: Check iCloud schema
+
+# Read-only: prints the Development and Production schemas.
+on:
+  push:
+    branches: [claude/project-thread-x9qu9j]
+    paths: [.github/workflows/cloudkit-check.yml]
+  workflow_dispatch:
+
+env:
+  CONTAINER: iCloud.com.boundaryline.littlemissions
+
+jobs:
+  check:
+    runs-on: macos-15
+    timeout-minutes: 10
+    steps:
+      - name: Read both schemas
+        env:
+          CK_TOKEN: ${{ secrets.CLOUDKIT_MANAGEMENT_TOKEN }}
+          TEAM: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          xcrun cktool save-token --type management --method file "$CK_TOKEN"
+          for env in development production; do
+            echo "===== $env ====="
+            xcrun cktool export-schema --team-id "$TEAM" --container-id "$CONTAINER" \
+              --environment $env --output-file "$RUNNER_TEMP/$env.ckdb" || true
+            cat "$RUNNER_TEMP/$env.ckdb" 2>/dev/null
+          done
+      - name: Remove the token
+        if: always()
+        run: xcrun cktool remove-token --type management 2>/dev/null || true
