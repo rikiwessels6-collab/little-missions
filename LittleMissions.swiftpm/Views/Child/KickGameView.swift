@@ -60,7 +60,7 @@ struct KickGameView: View {
                     .frame(width: postSize(goalWidth), height: goalWidth)
                     .position(x: goalCentreX * size.width, y: goalY)
 
-                if !finished, store.settings.avatar != nil {
+                if !finished {
                     // The child's player lines up the kick.
                     PlayerFigure(mood: isFlying ? .kick : .idle, size: 130)
                         .position(x: start.x - 95, y: start.y + 5)

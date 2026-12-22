@@ -15,9 +15,14 @@ struct PlayerAvatarView: View {
     var pose: Pose = .idle
 
     @Environment(\.effects) private var effects
+    @Environment(\.palette) private var palette
     @State private var beat = false
 
     private var u: CGFloat { size / 100 } // one unit; the player is 100 units tall
+    private var sport: Sport { palette.sport }
+    private var inKit: Bool { look.outfit == .footy }
+    /// AFL guernseys have no sleeves.
+    private var bareArms: Bool { inKit && sport == .afl }
 
     var body: some View {
         ZStack {
@@ -78,6 +83,34 @@ struct PlayerAvatarView: View {
         }
     }
 
+    /// Long white socks for league, hooped socks for AFL, team socks for soccer.
+    @ViewBuilder
+    private var socks: some View {
+        if !inKit {
+            Rectangle().fill(Color.white).frame(width: 8 * u, height: 5 * u)
+        } else {
+            switch sport {
+            case .league:
+                Rectangle().fill(Color.white)
+                    .frame(width: 8 * u, height: 13 * u)
+                    .overlay(Rectangle().stroke(Color.black.opacity(0.08), lineWidth: 0.5))
+            case .afl:
+                VStack(spacing: 0) {
+                    ForEach(0..<4, id: \.self) { i in
+                        Rectangle().fill(i % 2 == 0 ? look.main : look.trim).frame(height: 3.25 * u)
+                    }
+                }
+                .frame(width: 8 * u)
+            case .soccer:
+                VStack(spacing: 0) {
+                    Rectangle().fill(look.trim).frame(height: 2 * u)
+                    Rectangle().fill(look.main).frame(height: 11 * u)
+                }
+                .frame(width: 8 * u)
+            }
+        }
+    }
+
     private var bootColor: Color {
         if look.goldenBoots { return Theme.gold }
         if look.colouredBoots { return Color(red: 0.2, green: 0.85, blue: 0.4) }
@@ -87,10 +120,7 @@ struct PlayerAvatarView: View {
     private func leg(boot: Color) -> some View {
         VStack(spacing: 0) {
             Rectangle().fill(look.skinColor).frame(width: 7 * u, height: look.longSocks ? 5 * u : 11 * u)
-            // Long white footy socks, or short socks
-            Rectangle().fill(Color.white)
-                .frame(width: 8 * u, height: look.longSocks ? 13 * u : 5 * u)
-                .overlay(Rectangle().stroke(Color.black.opacity(0.08), lineWidth: 0.5))
+            socks
             Capsule().fill(boot).frame(width: 13 * u, height: 5 * u)
                 .offset(x: 2 * u)
         }
@@ -108,18 +138,7 @@ struct PlayerAvatarView: View {
                 .frame(width: 34 * u, height: 34 * u)
             switch look.outfit {
             case .footy:
-                // A gold chevron and a blue band, no logos.
-                ChevronShape()
-                    .fill(look.trim)
-                    .frame(width: 34 * u, height: 12 * u)
-                    .offset(y: -6 * u)
-                Rectangle().fill(look.accent).frame(width: 34 * u, height: 4 * u).offset(y: 13 * u)
-                Text("\(look.number)")
-                    .font(.system(size: 12 * u, weight: .black, design: .rounded))
-                    .foregroundStyle(look.trim == look.main ? .white : look.trim)
-                    .shadow(color: .black.opacity(0.25), radius: 0, x: 0.6 * u, y: 0.6 * u)
-                    .offset(y: 5 * u)
-                Capsule().fill(look.trim).frame(width: 12 * u, height: 3 * u).offset(y: -16 * u)
+                kitDetails
             case .tee:
                 Capsule().fill(PlayerLook.teeGrey.opacity(0.7)).frame(width: 11 * u, height: 3 * u).offset(y: -16 * u)
             case .hoodie:
@@ -133,6 +152,43 @@ struct PlayerAvatarView: View {
             }
         }
         .offset(y: 2 * u)
+    }
+
+    /// The front of the kit for each sport. Original designs, no logos.
+    @ViewBuilder
+    private var kitDetails: some View {
+        let numberColor: Color = look.trim == look.main ? .white : look.trim
+        switch sport {
+        case .league:
+            // Jersey: a chevron and a band.
+            ChevronShape().fill(look.trim).frame(width: 34 * u, height: 12 * u).offset(y: -6 * u)
+            Rectangle().fill(look.accent).frame(width: 34 * u, height: 4 * u).offset(y: 13 * u)
+            numberText(numberColor).offset(y: 5 * u)
+            Capsule().fill(look.trim).frame(width: 12 * u, height: 3 * u).offset(y: -16 * u)
+        case .afl:
+            // Guernsey: a V yoke at the neck and a hoop near the bottom.
+            VYokeShape().fill(look.trim).frame(width: 34 * u, height: 12 * u).offset(y: -11 * u)
+            Rectangle().fill(look.accent).frame(width: 34 * u, height: 3 * u).offset(y: 12 * u)
+            numberText(numberColor).offset(y: 3 * u)
+        case .soccer:
+            // Soccer kit: a collar, a side stripe and a number.
+            HStack {
+                Rectangle().fill(look.trim).frame(width: 2.5 * u)
+                Spacer()
+                Rectangle().fill(look.trim).frame(width: 2.5 * u)
+            }
+            .frame(width: 34 * u, height: 26 * u)
+            .offset(y: 3 * u)
+            Capsule().fill(look.trim).frame(width: 14 * u, height: 4 * u).offset(y: -15.5 * u)
+            numberText(numberColor).offset(y: 3 * u)
+        }
+    }
+
+    private func numberText(_ color: Color) -> some View {
+        Text("\(look.number)")
+            .font(.system(size: 12 * u, weight: .black, design: .rounded))
+            .foregroundStyle(color)
+            .shadow(color: .black.opacity(0.25), radius: 0, x: 0.6 * u, y: 0.6 * u)
     }
 
     private var arms: some View {
@@ -154,10 +210,11 @@ struct PlayerAvatarView: View {
 
     private func arm(armband: Bool) -> some View {
         VStack(spacing: 0) {
-            Rectangle().fill(look.topColor).frame(width: 8 * u, height: 8 * u)
+            Rectangle().fill(bareArms ? look.skinColor : look.topColor)
+                .frame(width: bareArms ? 6.5 * u : 8 * u, height: 8 * u)
             ZStack {
-                Rectangle().fill(look.longSleeves ? look.sleeveColor : look.skinColor)
-                    .frame(width: look.longSleeves ? 7.5 * u : 6.5 * u, height: 12 * u)
+                Rectangle().fill(longSleeves ? look.sleeveColor : look.skinColor)
+                    .frame(width: longSleeves ? 7.5 * u : 6.5 * u, height: 12 * u)
                 if armband {
                     Rectangle().fill(Theme.gold).frame(width: 8 * u, height: 3.5 * u)
                         .overlay(Text("C").font(.system(size: 3 * u, weight: .black)))
@@ -167,6 +224,15 @@ struct PlayerAvatarView: View {
             Circle().fill(look.skinColor).frame(width: 8 * u, height: 8 * u)
         }
         .frame(height: 28 * u, alignment: .top)
+    }
+
+    /// League keeps the navy long-sleeve under the jersey; soccer and AFL kits show arms.
+    private var longSleeves: Bool {
+        switch look.outfit {
+        case .footy: return sport == .league
+        case .tee: return false
+        case .hoodie: return true
+        }
     }
 
     private var head: some View {
@@ -360,6 +426,20 @@ struct SpikesShape: Shape {
     }
 }
 
+/// The V-shaped yoke at the neck of an AFL guernsey.
+struct VYokeShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        var p = Path()
+        p.move(to: CGPoint(x: rect.minX, y: rect.minY))
+        p.addLine(to: CGPoint(x: rect.maxX, y: rect.minY))
+        p.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY * 0.5))
+        p.addLine(to: CGPoint(x: rect.midX, y: rect.maxY))
+        p.addLine(to: CGPoint(x: rect.minX, y: rect.maxY * 0.5))
+        p.closeSubpath()
+        return p
+    }
+}
+
 /// A short fringe that sweeps across the forehead.
 struct FringeShape: Shape {
     func path(in rect: CGRect) -> Path {
@@ -402,11 +482,9 @@ struct PlayerFigure: View {
     }
 
     var body: some View {
-        if let look = store.settings.avatar {
-            PlayerAvatarView(look: look.wearingOnlyUnlocked(starsEarned: store.starsEarned), size: size, pose: pose)
-        } else {
-            BuddyFigure(mood: buddyMood, size: size, levelIcon: levelIcon)
-        }
+        // The child's player, or the starting player until they make their own.
+        PlayerAvatarView(look: (store.settings.avatar ?? PlayerLook()).wearingOnlyUnlocked(starsEarned: store.starsEarned),
+                         size: size, pose: pose)
     }
 
     private var pose: PlayerAvatarView.Pose {
