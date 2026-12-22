@@ -97,8 +97,7 @@ struct ParentSettingsView: View {
                 Text("Full fun has confetti. Calm keeps the gentle movements without confetti. Off has no animations. Sounds are off to start with.")
             }
 
-            Section("Energy") {
-                Stepper("Spoons in a full day: \(settings.maxSpoons)", value: $settings.maxSpoons, in: 3...10)
+            Section("Rest") {
                 Stepper("\"I need a rest\" lasts \(settings.calmPassMinutes) minutes", value: $settings.calmPassMinutes, in: 2...30)
             }
 

@@ -25,7 +25,7 @@ final class MissionStore: ObservableObject {
 
         if let raw = try? Data(contentsOf: fileURL),
            let decoded = try? JSONDecoder.app.decode(AppData.self, from: raw) {
-            data = decoded
+            data = Self.addingHolidayBoardIfNeeded(Self.removingRetiredItems(decoded))
         } else {
             data = SampleData.makeAppData()
         }
@@ -45,6 +45,7 @@ final class MissionStore: ObservableObject {
 
     /// Replaces the data with a version merged with another device's copy.
     func applySynced(_ merged: AppData) {
+        let merged = Self.removingRetiredItems(merged)
         guard merged != data else { return }
         data = merged
         scheduleSave()
@@ -62,6 +63,29 @@ final class MissionStore: ObservableObject {
     func saveNow() {
         guard let raw = try? JSONEncoder.app.encode(data) else { return }
         try? raw.write(to: fileURL, options: [.atomic])
+    }
+
+    /// Drops plan items of kinds the app no longer uses (like the old energy check).
+    static func removingRetiredItems(_ input: AppData) -> AppData {
+        var d = input
+        for (key, items) in d.templates {
+            d.templates[key] = items.filter { $0.kind != .retired }
+        }
+        for (key, plan) in d.days {
+            d.days[key] = DayPlan(dateKey: plan.dateKey, items: plan.items.filter { $0.kind != .retired })
+        }
+        return d
+    }
+
+    /// Older saves had one board only: add the starter holiday tiles once.
+    static func addingHolidayBoardIfNeeded(_ input: AppData) -> AppData {
+        var d = input
+        guard !d.settings.holidayBoardSeeded else { return d }
+        if !d.tiles.contains(where: { $0.board == .holiday }) {
+            d.tiles += SampleData.holidayTiles()
+        }
+        d.settings.holidayBoardSeeded = true
+        return d
     }
 
     // MARK: Settings
@@ -228,12 +252,19 @@ final class MissionStore: ObservableObject {
 
     // MARK: Job board
 
+    var activeBoard: TileBoard { data.settings.activeBoard }
+
+    /// The tiles the child sees now, on the board in use.
     func tiles(for part: DayPart, on date: Date = Date()) -> [RoutineTile] {
-        data.tiles.filter { $0.part == part && $0.shows(on: date) }
+        data.tiles.filter { $0.board == activeBoard && $0.part == part && (activeBoard == .holiday || $0.shows(on: date)) }
     }
 
-    func allTiles(for part: DayPart) -> [RoutineTile] {
-        data.tiles.filter { $0.part == part }
+    func allTiles(for part: DayPart, board: TileBoard) -> [RoutineTile] {
+        data.tiles.filter { $0.board == board && $0.part == part }
+    }
+
+    func setActiveBoard(_ board: TileBoard) {
+        change { $0.settings.activeBoard = board }
     }
 
     func isTileDone(_ id: UUID, dateKey: String) -> Bool {
@@ -290,49 +321,13 @@ final class MissionStore: ObservableObject {
     }
 
     /// Reorders tiles within one part of the day.
-    func moveTiles(in part: DayPart, from offsets: IndexSet, to destination: Int) {
+    func moveTiles(in part: DayPart, board: TileBoard, from offsets: IndexSet, to destination: Int) {
         change { d in
-            var partTiles = d.tiles.filter { $0.part == part }
+            var partTiles = d.tiles.filter { $0.part == part && $0.board == board }
             partTiles.move(fromOffsets: offsets, toOffset: destination)
-            let others = d.tiles.filter { $0.part != part }
+            let others = d.tiles.filter { !($0.part == part && $0.board == board) }
             d.tiles = others + partTiles
         }
-    }
-
-    // MARK: Spoons
-
-    func recordSpoonCheck(spoons: Int, moment: SpoonMoment) {
-        change { $0.spoonChecks.append(SpoonCheck(date: Date(), moment: moment, spoons: spoons)) }
-    }
-
-    func latestSpoonCheck(on dateKey: String) -> SpoonCheck? {
-        data.spoonChecks
-            .filter { DateKey.key(for: $0.date) == dateKey }
-            .max { $0.date < $1.date }
-    }
-
-    /// Spoons left: the latest check, minus what finished activities used,
-    /// plus one for each rest finished since then.
-    func spoonsLeft(on dateKey: String) -> Int? {
-        guard let check = latestSpoonCheck(on: dateKey) else { return nil }
-        var spoons = check.spoons
-        for item in items(for: dateKey) where item.isDone {
-            guard let doneAt = item.doneAt, doneAt > check.date else { continue }
-            switch item.kind {
-            case .rest: spoons += 1
-            case .spoonCheck: break
-            default: spoons -= item.spoonCost
-            }
-        }
-        return min(max(spoons, 0), data.settings.maxSpoons)
-    }
-
-    var recentSpoonChecks: [SpoonCheck] {
-        data.spoonChecks.sorted { $0.date > $1.date }
-    }
-
-    func clearSpoonHistory() {
-        change { $0.spoonChecks.removeAll() }
     }
 
     // MARK: Stars
@@ -340,7 +335,9 @@ final class MissionStore: ObservableObject {
     var starTotal: Int { data.starEvents.reduce(0) { $0 + $1.amount } }
 
     /// All stars ever earned (swapping stars for rewards does not move you down the ladder).
-    var starsEarned: Int { data.starEvents.filter { $0.amount > 0 }.reduce(0) { $0 + $1.amount } }
+    var starsEarned: Int {
+        data.starEvents.filter { $0.amount > 0 && !($0.key?.hasPrefix("refund-") ?? false) }.reduce(0) { $0 + $1.amount }
+    }
 
     /// A ladder step reached but not celebrated yet on this device.
     var unseenLevel: SeasonLevel? {
@@ -450,8 +447,49 @@ final class MissionStore: ObservableObject {
         change { $0.rewards.removeAll { $0.id == id } }
     }
 
+    /// The child swaps stars for a reward. A grown-up then gives it.
+    @discardableResult
+    func buyReward(_ reward: Reward) -> RewardClaim? {
+        guard starTotal >= reward.cost else { return nil }
+        let claim = RewardClaim(rewardID: reward.id, title: reward.title, icon: reward.icon, cost: reward.cost, date: Date())
+        change { d in
+            d.starEvents.append(StarEvent(date: Date(), reason: "Swapped for \(reward.title)", amount: -reward.cost, key: "claim-\(claim.id)"))
+            d.claims.append(claim)
+        }
+        onTick?("swapped stars for \(reward.title)")
+        return claim
+    }
+
+    /// A grown-up swaps stars for a reward and gives it straight away.
     func giveReward(_ reward: Reward) {
-        change { $0.starEvents.append(StarEvent(date: Date(), reason: "Swapped for \(reward.title)", amount: -reward.cost)) }
+        if let claim = buyReward(reward) { markClaimGiven(claim.id) }
+    }
+
+    /// Rewards swapped for, still waiting for a grown-up.
+    var claimsToGive: [RewardClaim] {
+        data.claims.filter { !$0.given && !$0.refunded }.sorted { $0.date < $1.date }
+    }
+
+    var recentGivenClaims: [RewardClaim] {
+        Array(data.claims.filter { $0.given }.sorted { ($0.givenAt ?? $0.date) > ($1.givenAt ?? $1.date) }.prefix(10))
+    }
+
+    func markClaimGiven(_ id: UUID) {
+        change { d in
+            if let index = d.claims.firstIndex(where: { $0.id == id }) {
+                d.claims[index].given = true
+                d.claims[index].givenAt = Date()
+            }
+        }
+    }
+
+    /// Cancels a swap and gives the stars back. The ladder does not move.
+    func refundClaim(_ id: UUID) {
+        guard let claim = data.claims.first(where: { $0.id == id }), !claim.given, !claim.refunded else { return }
+        change { d in
+            if let index = d.claims.firstIndex(where: { $0.id == id }) { d.claims[index].refunded = true }
+            d.starEvents.append(StarEvent(date: Date(), reason: "Stars back for \(claim.title)", amount: claim.cost, key: "refund-\(claim.id)"))
+        }
     }
 
     // MARK: Start again

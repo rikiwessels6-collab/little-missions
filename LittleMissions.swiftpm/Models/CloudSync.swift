@@ -299,7 +299,9 @@ final class CloudSync: ObservableObject {
         for tick in fresh.suffix(5) {
             let content = UNMutableNotificationContent()
             content.title = "Little Missions"
-            content.body = "\(name) ticked off \(tick.0)."
+            content.body = tick.0.hasPrefix("swapped stars for ")
+                ? "\(name) \(tick.0). It is waiting for you to give it."
+                : "\(name) ticked off \(tick.0)."
             content.sound = .default
             let request = UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil)
             UNUserNotificationCenter.current().add(request)

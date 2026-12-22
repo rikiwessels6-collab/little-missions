@@ -67,7 +67,7 @@ struct Palette {
         case .activity: return secondary
         case .mission: return primary
         case .rest: return Theme.calm
-        case .spoonCheck: return .purple
+        case .retired: return .gray
         case .jobs: return highlight
         }
     }
@@ -105,43 +105,6 @@ struct IconView: View {
 
     static func isSymbol(_ name: String) -> Bool {
         !name.isEmpty && UIImage(systemName: name) != nil
-    }
-}
-
-/// A row of spoons: full spoons for what is left, faded spoons for the rest.
-struct SpoonRow: View {
-    let filled: Int
-    let total: Int
-    var size: CGFloat = 28
-
-    var body: some View {
-        HStack(spacing: size * 0.15) {
-            ForEach(0..<max(total, 0), id: \.self) { index in
-                Text("🥄")
-                    .font(.system(size: size))
-                    .opacity(index < filled ? 1 : 0.18)
-                    .scaleEffect(index < filled ? 1 : 0.85)
-            }
-        }
-        .animation(.spring(response: 0.4, dampingFraction: 0.6), value: filled)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(filled) of \(total) spoons")
-    }
-}
-
-/// Small spoon icons that show how much energy an item uses.
-struct SpoonCostBadge: View {
-    let cost: Int
-
-    var body: some View {
-        if cost > 0 {
-            HStack(spacing: 1) {
-                ForEach(0..<cost, id: \.self) { _ in
-                    Text("🥄").font(.caption)
-                }
-            }
-            .accessibilityLabel("Uses \(cost) spoon\(cost == 1 ? "" : "s")")
-        }
     }
 }
 

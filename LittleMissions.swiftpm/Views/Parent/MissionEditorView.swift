@@ -24,7 +24,6 @@ struct MissionsListView: View {
                                     .foregroundStyle(.secondary)
                             }
                             Spacer()
-                            SpoonCostBadge(cost: mission.spoonCost)
                         }
                     }
                 }
@@ -62,7 +61,6 @@ struct MissionEditorView: View {
                 Section("Mission") {
                     TextField("Name, for example Morning routine", text: $mission.title)
                     IconPickerRow(icon: $mission.icon)
-                    Stepper("Spoons it uses: \(mission.spoonCost)", value: $mission.spoonCost, in: 0...3)
                     Picker("How it runs", selection: $mission.style) {
                         ForEach(MissionStyle.allCases) { Text($0.label).tag($0) }
                     }

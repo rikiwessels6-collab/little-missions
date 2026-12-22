@@ -3,7 +3,7 @@ import Foundation
 /// Joins this device's data with another device's copy.
 ///
 /// The copy edited most recently wins for plans, jobs, missions and rewards.
-/// Things that only ever get added (ticks, stars, spoon checks) are combined,
+/// Things that only ever get added (ticks, stars, brave tries) are combined,
 /// so a tick on the iPad is never lost when a parent edits at the same time.
 /// Settings that belong to one device (sounds, colours, PIN, badge photo) stay
 /// as they are on this device.
@@ -34,11 +34,9 @@ enum SyncMerge {
             result.days[key] = plan
         }
 
-        // Stars and spoon checks: combine by id.
+        // Stars: combine by id.
         let starIDs = Set(result.starEvents.map(\.id))
         result.starEvents += other.starEvents.filter { !starIDs.contains($0.id) }
-        let checkIDs = Set(result.spoonChecks.map(\.id))
-        result.spoonChecks += other.spoonChecks.filter { !checkIDs.contains($0.id) }
 
         // Brave tries, feelings and facts: combine.
         let braveIDs = Set(result.braveTries.map(\.id))
@@ -46,6 +44,19 @@ enum SyncMerge {
         let feelingIDs = Set(result.feelingChecks.map(\.id))
         result.feelingChecks += other.feelingChecks.filter { !feelingIDs.contains($0.id) }
         result.unlockedFacts += other.unlockedFacts.filter { !result.unlockedFacts.contains($0) }
+
+        // Reward swaps: combine, and given or refunded on either device stays so.
+        for claim in other.claims {
+            if let index = result.claims.firstIndex(where: { $0.id == claim.id }) {
+                if claim.given && !result.claims[index].given {
+                    result.claims[index].given = true
+                    result.claims[index].givenAt = claim.givenAt
+                }
+                result.claims[index].refunded = result.claims[index].refunded || claim.refunded
+            } else {
+                result.claims.append(claim)
+            }
+        }
 
         // Cheers: combine, and a cheer seen on either device stays seen.
         for cheer in other.cheers {
@@ -68,6 +79,7 @@ enum SyncMerge {
         settings.seenLevelStars = local.settings.seenLevelStars
         settings.sport = local.settings.sport
         settings.readAloudOn = local.settings.readAloudOn
+        settings.holidayBoardSeeded = local.settings.holidayBoardSeeded || remote.settings.holidayBoardSeeded
         result.settings = settings
 
         result.lastEdit = max(local.lastEdit, remote.lastEdit)

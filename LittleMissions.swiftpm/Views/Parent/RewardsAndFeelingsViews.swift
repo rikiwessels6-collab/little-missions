@@ -1,5 +1,4 @@
 import SwiftUI
-import Charts
 
 // MARK: - Rewards and stars
 
@@ -11,6 +10,33 @@ struct RewardsEditorView: View {
 
     var body: some View {
         List {
+            if !store.claimsToGive.isEmpty {
+                Section {
+                    ForEach(store.claimsToGive) { claim in
+                        HStack {
+                            IconView(icon: claim.icon, size: 24).frame(width: 34)
+                            VStack(alignment: .leading) {
+                                Text(claim.title)
+                                Text("\(claim.cost) stars, \(claim.date.formatted(.dateTime.weekday(.wide).hour().minute()))")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Button("Given") { store.markClaimGiven(claim.id) }
+                                .buttonStyle(.borderedProminent)
+                        }
+                        .swipeActions {
+                            Button("Give stars back") { store.refundClaim(claim.id) }
+                                .tint(.orange)
+                        }
+                    }
+                } header: {
+                    Text("To give")
+                } footer: {
+                    Text("Your child swapped stars for these in the reward shop. Tap Given when you hand it over. Swipe to give the stars back instead.")
+                }
+            }
+
             Section {
                 HStack {
                     Text("Stars now")
@@ -60,7 +86,7 @@ struct RewardsEditorView: View {
             } header: {
                 Text("Rewards")
             } footer: {
-                Text("\"Give\" swaps stars for the reward when you hand it over.")
+                Text("Your child can swap stars for these in the reward shop. \"Give\" swaps the stars for them, if you hand one over yourself.")
             }
         }
         .navigationTitle("Rewards and stars")
@@ -99,70 +125,6 @@ struct RewardEditor: View {
                     }
                 }
             }
-        }
-    }
-}
-
-// MARK: - Spoon check history
-
-struct SpoonHistoryView: View {
-    @EnvironmentObject private var store: MissionStore
-    @State private var confirmClear = false
-
-    private var lastTwoWeeks: [SpoonCheck] {
-        let cutoff = Calendar.current.date(byAdding: .day, value: -14, to: Date()) ?? Date()
-        return store.recentSpoonChecks.filter { $0.date >= cutoff }
-    }
-
-    var body: some View {
-        List {
-            Section {
-                if lastTwoWeeks.isEmpty {
-                    Text("No spoon checks in the last two weeks yet.")
-                        .foregroundStyle(.secondary)
-                } else {
-                    Chart(lastTwoWeeks) { check in
-                        PointMark(
-                            x: .value("Day", check.date, unit: .day),
-                            y: .value("Spoons", check.spoons)
-                        )
-                        .foregroundStyle(by: .value("When", check.moment.label))
-                        .symbolSize(90)
-                    }
-                    .chartYScale(domain: 0...store.settings.maxSpoons)
-                    .frame(height: 220)
-                    .padding(.vertical, 8)
-                }
-            } header: {
-                Text("Last two weeks")
-            } footer: {
-                Text("Look for times of day that are often low. Plan rest before them, and move demanding things earlier.")
-            }
-
-            Section("All checks") {
-                ForEach(store.recentSpoonChecks.prefix(100)) { check in
-                    HStack {
-                        VStack(alignment: .leading) {
-                            Text(check.date.formatted(.dateTime.weekday(.abbreviated).day().month()))
-                            Text("\(check.moment.label), \(check.date.formatted(date: .omitted, time: .shortened))")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                        Spacer()
-                        SpoonRow(filled: check.spoons, total: store.settings.maxSpoons, size: 16)
-                    }
-                }
-            }
-
-            if !store.recentSpoonChecks.isEmpty {
-                Section {
-                    Button("Clear spoon history", role: .destructive) { confirmClear = true }
-                }
-            }
-        }
-        .navigationTitle("Spoon checks")
-        .confirmationDialog("Clear all spoon checks?", isPresented: $confirmClear, titleVisibility: .visible) {
-            Button("Clear", role: .destructive) { store.clearSpoonHistory() }
         }
     }
 }

@@ -1,7 +1,7 @@
 import SwiftUI
 import Combine
 
-/// The child's main screen: today's plan, what is next, spoons and stars.
+/// The child's main screen: job board, today's plan, what is next and stars.
 struct HomeView: View {
     @EnvironmentObject private var store: MissionStore
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -106,6 +106,9 @@ struct HomeView: View {
             if let i = args.firstIndex(of: "-startTab"), i + 1 < args.count,
                let tab = Day.allCases.first(where: { "\($0)" == args[i + 1] }) {
                 day = tab
+            }
+            if let i = args.firstIndex(of: "-startTab"), i + 1 < args.count, args[i + 1] == "stars" {
+                showStars = true
             }
         }
         .onReceive(minuteTimer) { _ in

@@ -27,13 +27,17 @@ struct ParentPhoneHomeView: View {
                         Image(systemName: "star.fill").foregroundStyle(palette.highlight)
                         Text("\(store.starTotal) stars")
                         Spacer()
-                        if let spoons = store.spoonsLeft(on: DateKey.today) {
-                            SpoonRow(filled: spoons, total: store.settings.maxSpoons, size: 16)
-                        } else {
-                            Text("No spoon check yet").foregroundStyle(.secondary)
-                        }
+                        Label(store.activeBoard.label, systemImage: store.activeBoard.icon)
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
                     }
                     .font(.headline)
+                    if !store.claimsToGive.isEmpty {
+                        NavigationLink { RewardsEditorView() } label: {
+                            Label("\(store.claimsToGive.count) reward\(store.claimsToGive.count == 1 ? "" : "s") to give", systemImage: "gift.fill")
+                                .foregroundStyle(.orange)
+                        }
+                    }
                 } header: {
                     Text("\(store.settings.childName) today")
                 }
@@ -59,7 +63,7 @@ struct ParentPhoneHomeView: View {
                             }
                         } header: {
                             HStack {
-                                Label(part.label, systemImage: part.icon)
+                                Label(part.label(on: store.activeBoard), systemImage: part.icon)
                                 Spacer()
                                 Text("\(store.doneCount(for: part, dateKey: DateKey.today)) of \(tiles.count)")
                             }

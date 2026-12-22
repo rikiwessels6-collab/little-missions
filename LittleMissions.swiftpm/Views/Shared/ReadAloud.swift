@@ -86,9 +86,9 @@ enum ReadAloudText {
     static func jobs(_ store: MissionStore, part: DayPart, dateKey: String) -> String {
         let tiles = store.tiles(for: part)
         let left = tiles.filter { !store.isTileDone($0.id, dateKey: dateKey) }.map(\.title)
-        if tiles.isEmpty { return "There are no \(part.label.lowercased()) jobs today." }
-        if left.isEmpty { return "All your \(part.label.lowercased()) jobs are done. Well done." }
-        return "\(part.label) jobs. Still to do: \(list(left))."
+        if tiles.isEmpty { return "There are no \(part.label(on: store.activeBoard).lowercased()) jobs today." }
+        if left.isEmpty { return "All your \(part.label(on: store.activeBoard).lowercased()) jobs are done. Well done." }
+        return "\(part.label(on: store.activeBoard)) jobs. Still to do: \(list(left))."
     }
 
     static func plan(_ store: MissionStore, dateKey: String) -> String {

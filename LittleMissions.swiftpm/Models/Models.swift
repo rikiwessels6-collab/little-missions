@@ -33,7 +33,6 @@ struct Mission: Identifiable, Codable, Hashable {
     var blockCount: Int = 3
     /// Minutes per block. When nil, the default from settings is used.
     var blockMinutes: Int? = nil
-    var spoonCost: Int = 1
 }
 
 // MARK: - Job board
@@ -61,6 +60,12 @@ enum DayPart: String, Codable, CaseIterable, Identifiable {
         }
     }
 
+    /// The name shown for this part of the day on a board.
+    func label(on board: TileBoard) -> String {
+        if board == .holiday && self == .afterSchool { return "Afternoon" }
+        return label
+    }
+
     /// The part of the day it is now.
     static func current(at date: Date = Date()) -> DayPart {
         let hour = Calendar.current.component(.hour, from: date)
@@ -71,6 +76,28 @@ enum DayPart: String, Codable, CaseIterable, Identifiable {
 }
 
 /// One picture tile on the job board, like "Brush teeth".
+/// Which set of job tiles is in use: school days, or days at home in the holidays.
+enum TileBoard: String, Codable, CaseIterable, Identifiable {
+    case school
+    case holiday
+
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .school: return "School days"
+        case .holiday: return "Holidays"
+        }
+    }
+
+    var icon: String {
+        switch self {
+        case .school: return "backpack.fill"
+        case .holiday: return "sun.max.fill"
+        }
+    }
+}
+
 struct RoutineTile: Identifiable, Codable, Hashable {
     var id = UUID()
     var title: String
@@ -81,11 +108,30 @@ struct RoutineTile: Identifiable, Codable, Hashable {
     var missionID: UUID? = nil
     /// Only show on Monday to Friday.
     var schoolDaysOnly: Bool = false
+    /// The board this tile belongs to.
+    var board: TileBoard = .school
+    /// If set, tapping the tile shows a shrinking timer ring for this many minutes.
+    var timerMinutes: Int? = nil
 
     func shows(on date: Date) -> Bool {
         guard schoolDaysOnly else { return true }
         let weekday = Calendar.current.component(.weekday, from: date)
         return weekday >= 2 && weekday <= 6
+    }
+}
+
+extension RoutineTile {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        title = try c.decodeIfPresent(String.self, forKey: .title) ?? "Job"
+        icon = try c.decodeIfPresent(String.self, forKey: .icon) ?? "⭐️"
+        photoID = try c.decodeIfPresent(String.self, forKey: .photoID)
+        part = try c.decodeIfPresent(DayPart.self, forKey: .part) ?? .morning
+        missionID = try c.decodeIfPresent(UUID.self, forKey: .missionID)
+        schoolDaysOnly = try c.decodeIfPresent(Bool.self, forKey: .schoolDaysOnly) ?? false
+        board = try c.decodeIfPresent(TileBoard.self, forKey: .board) ?? .school
+        timerMinutes = try c.decodeIfPresent(Int.self, forKey: .timerMinutes)
     }
 }
 
@@ -95,48 +141,37 @@ enum PlanItemKind: String, Codable, CaseIterable, Identifiable {
     case activity
     case mission
     case rest
-    case spoonCheck
     case jobs
+    /// A kind that is no longer used (for example the old energy check).
+    /// Items like this are removed when the app loads.
+    case retired
 
     var id: String { rawValue }
+
+    /// The kinds a parent can add.
+    static var editable: [PlanItemKind] { [.activity, .mission, .rest, .jobs] }
+
+    init(from decoder: Decoder) throws {
+        let raw = try decoder.singleValueContainer().decode(String.self)
+        self = PlanItemKind(rawValue: raw) ?? .retired
+    }
 
     var label: String {
         switch self {
         case .activity: return "Activity"
         case .mission: return "Mission"
         case .rest: return "Rest"
-        case .spoonCheck: return "Spoon check"
         case .jobs: return "Job board"
+        case .retired: return "Removed"
         }
     }
 
     var defaultIcon: String {
         switch self {
-        case .activity: return "star.fill"
+        case .activity, .retired: return "star.fill"
         case .mission: return "flag.checkered"
         case .rest: return "leaf.fill"
-        case .spoonCheck: return "🥄"
         case .jobs: return "square.grid.2x2.fill"
-        }
-    }
-}
-
-enum SpoonMoment: String, Codable, CaseIterable, Identifiable {
-    case beforeSchool
-    case recess
-    case afterSchool
-    case evening
-    case other
-
-    var id: String { rawValue }
-
-    var label: String {
-        switch self {
-        case .beforeSchool: return "Before school"
-        case .recess: return "Recess"
-        case .afterSchool: return "After school"
-        case .evening: return "Evening"
-        case .other: return "Other"
         }
     }
 }
@@ -149,9 +184,7 @@ struct PlanItem: Identifiable, Codable, Hashable {
     /// Minutes after midnight.
     var minuteOfDay: Int
     var missionID: UUID? = nil
-    var spoonCost: Int = 0
     var restMinutes: Int = 10
-    var spoonMoment: SpoonMoment? = nil
     /// For a job board item: which part of the day's jobs it opens.
     var jobPart: DayPart? = nil
     /// A pre-warning: this item is different from the usual plan.
@@ -198,14 +231,7 @@ struct DayPlan: Codable, Hashable {
     var items: [PlanItem]
 }
 
-// MARK: - Spoons, stars, rewards
-
-struct SpoonCheck: Identifiable, Codable, Hashable {
-    var id = UUID()
-    var date: Date
-    var moment: SpoonMoment
-    var spoons: Int
-}
+// MARK: - Stars and rewards
 
 struct StarEvent: Identifiable, Codable, Hashable {
     var id = UUID()
@@ -221,6 +247,20 @@ struct Reward: Identifiable, Codable, Hashable {
     var title: String
     var icon: String
     var cost: Int
+}
+
+/// A reward the child swapped stars for, waiting for a grown-up to give it.
+struct RewardClaim: Identifiable, Codable, Hashable {
+    var id = UUID()
+    var rewardID: UUID
+    var title: String
+    var icon: String
+    var cost: Int
+    var date: Date
+    var given: Bool = false
+    var givenAt: Date? = nil
+    /// A grown-up gave the stars back instead.
+    var refunded: Bool = false
 }
 
 // MARK: - Brave tries, feelings and cheers
@@ -403,7 +443,6 @@ enum Season {
 
 struct AppSettings: Codable, Hashable {
     var childName: String = "Alex"
-    var maxSpoons: Int = 5
     var blockMinutes: Int = 6
     var breakMinutes: Int = 2
     var calmPassMinutes: Int = 5
@@ -422,6 +461,10 @@ struct AppSettings: Codable, Hashable {
     var readAloudOn: Bool = true
     /// The highest ladder step this device has celebrated.
     var seenLevelStars: Int = 0
+    /// Which job board the child sees.
+    var activeBoard: TileBoard = .school
+    /// The starter holiday tiles have been added once.
+    var holidayBoardSeeded: Bool = false
 
     init() {}
 
@@ -429,7 +472,6 @@ struct AppSettings: Codable, Hashable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         let d = AppSettings()
         childName = try c.decodeIfPresent(String.self, forKey: .childName) ?? d.childName
-        maxSpoons = try c.decodeIfPresent(Int.self, forKey: .maxSpoons) ?? d.maxSpoons
         blockMinutes = try c.decodeIfPresent(Int.self, forKey: .blockMinutes) ?? d.blockMinutes
         breakMinutes = try c.decodeIfPresent(Int.self, forKey: .breakMinutes) ?? d.breakMinutes
         calmPassMinutes = try c.decodeIfPresent(Int.self, forKey: .calmPassMinutes) ?? d.calmPassMinutes
@@ -445,6 +487,8 @@ struct AppSettings: Codable, Hashable {
         seenLevelStars = try c.decodeIfPresent(Int.self, forKey: .seenLevelStars) ?? 0
         sport = try c.decodeIfPresent(Sport.self, forKey: .sport) ?? d.sport
         readAloudOn = try c.decodeIfPresent(Bool.self, forKey: .readAloudOn) ?? d.readAloudOn
+        activeBoard = try c.decodeIfPresent(TileBoard.self, forKey: .activeBoard) ?? d.activeBoard
+        holidayBoardSeeded = try c.decodeIfPresent(Bool.self, forKey: .holidayBoardSeeded) ?? false
     }
 }
 
@@ -457,9 +501,9 @@ struct AppData: Codable, Equatable {
     var templates: [String: [PlanItem]] = [:]
     /// Plans for actual dates, keyed "yyyy-MM-dd".
     var days: [String: DayPlan] = [:]
-    var spoonChecks: [SpoonCheck] = []
     var starEvents: [StarEvent] = []
     var rewards: [Reward] = []
+    var claims: [RewardClaim] = []
     var tiles: [RoutineTile] = []
     /// Tiles done on each date, keyed "yyyy-MM-dd".
     var tilesDone: [String: [UUID]] = [:]
@@ -481,9 +525,9 @@ struct AppData: Codable, Equatable {
         missions = try c.decodeIfPresent([Mission].self, forKey: .missions) ?? []
         templates = try c.decodeIfPresent([String: [PlanItem]].self, forKey: .templates) ?? [:]
         days = try c.decodeIfPresent([String: DayPlan].self, forKey: .days) ?? [:]
-        spoonChecks = try c.decodeIfPresent([SpoonCheck].self, forKey: .spoonChecks) ?? []
         starEvents = try c.decodeIfPresent([StarEvent].self, forKey: .starEvents) ?? []
         rewards = try c.decodeIfPresent([Reward].self, forKey: .rewards) ?? []
+        claims = try c.decodeIfPresent([RewardClaim].self, forKey: .claims) ?? []
         tiles = try c.decodeIfPresent([RoutineTile].self, forKey: .tiles) ?? []
         tilesDone = try c.decodeIfPresent([String: [UUID]].self, forKey: .tilesDone) ?? [:]
         lastEdit = try c.decodeIfPresent(Date.self, forKey: .lastEdit) ?? .distantPast

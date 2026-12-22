@@ -14,6 +14,29 @@ enum SampleData {
         "Take 3 slow, big breaths"
     ]
 
+    /// Starter tiles for days at home. Fixed ids, so two devices never add them twice.
+    static func holidayTiles() -> [RoutineTile] {
+        let list: [(String, String, DayPart, Int?)] = [
+            ("Eat breakfast", "🥣", .morning, nil),
+            ("Get dressed", "👕", .morning, 5),
+            ("Brush teeth", "🪥", .morning, 2),
+            ("Make bed", "🛏️", .morning, nil),
+            ("Tidy room", "🧸", .morning, 10),
+            ("Outside play", "⚽️", .afterSchool, nil),
+            ("Have a snack", "🍎", .afterSchool, nil),
+            ("Help at home", "🧺", .afterSchool, 5),
+            ("Quiet time", "🧩", .afterSchool, nil),
+            ("Shower", "🚿", .bedtime, nil),
+            ("Pyjamas on", "🩳", .bedtime, nil),
+            ("Brush teeth", "🪥", .bedtime, 2),
+            ("Read a book", "📚", .bedtime, nil)
+        ]
+        return list.enumerated().map { index, entry in
+            RoutineTile(id: UUID.derived(from: "holiday-tile-\(index)"), title: entry.0, icon: entry.1,
+                        part: entry.2, board: .holiday, timerMinutes: entry.3)
+        }
+    }
+
     static func makeAppData() -> AppData {
         var data = AppData()
 
@@ -25,8 +48,7 @@ enum SampleData {
                 MissionStep(text: "Put your drink bottle in your bag", icon: "💧"),
                 MissionStep(text: "Put your hat in your bag", icon: "🧢"),
                 MissionStep(text: "Put your reader in your bag", icon: "📘")
-            ],
-            spoonCost: 0
+            ]
         )
 
         let homework = Mission(
@@ -35,8 +57,7 @@ enum SampleData {
             style: .blocks,
             steps: [],
             blockCount: 3,
-            blockMinutes: nil,
-            spoonCost: 2
+            blockMinutes: nil
         )
 
         let tidy = Mission(
@@ -47,15 +68,14 @@ enum SampleData {
                 MissionStep(text: "Put toys in the toy box", icon: "🧸"),
                 MissionStep(text: "Put books on the shelf", icon: "📚"),
                 MissionStep(text: "Make your bed", icon: "🛏️")
-            ],
-            spoonCost: 1
+            ]
         )
 
         data.missions = [bag, homework, tidy]
 
         // The picture job board.
         data.tiles = [
-            RoutineTile(title: "Get dressed", icon: "👕", part: .morning),
+            RoutineTile(title: "Get dressed", icon: "👕", part: .morning, timerMinutes: 5),
             RoutineTile(title: "Eat breakfast", icon: "🥣", part: .morning),
             RoutineTile(title: "Brush teeth", icon: "🪥", part: .morning),
             RoutineTile(title: "Make bed", icon: "🛏️", part: .morning),
@@ -77,27 +97,23 @@ enum SampleData {
         func t(_ h: Int, _ m: Int) -> Int { h * 60 + m }
 
         let schoolDay: [PlanItem] = [
-            PlanItem(kind: .jobs, title: "Morning jobs", icon: "sunrise.fill", minuteOfDay: t(7, 0), spoonCost: 1, jobPart: .morning),
-            PlanItem(kind: .spoonCheck, title: "Spoon check", icon: "🥄", minuteOfDay: t(7, 50), spoonMoment: .beforeSchool),
-            PlanItem(kind: .activity, title: "School", icon: "🏫", minuteOfDay: t(8, 30), spoonCost: 2),
-            PlanItem(kind: .spoonCheck, title: "Spoon check", icon: "🥄", minuteOfDay: t(11, 0), spoonMoment: .recess),
-            PlanItem(kind: .activity, title: "Home time", icon: "🏠", minuteOfDay: t(15, 0), spoonCost: 1),
-            PlanItem(kind: .spoonCheck, title: "Spoon check", icon: "🥄", minuteOfDay: t(15, 20), spoonMoment: .afterSchool),
+            PlanItem(kind: .jobs, title: "Morning jobs", icon: "sunrise.fill", minuteOfDay: t(7, 0), jobPart: .morning),
+            PlanItem(kind: .activity, title: "School", icon: "🏫", minuteOfDay: t(8, 30)),
+            PlanItem(kind: .activity, title: "Home time", icon: "🏠", minuteOfDay: t(15, 0)),
             PlanItem(kind: .rest, title: "Quiet rest", icon: "leaf.fill", minuteOfDay: t(15, 30), restMinutes: 20),
-            PlanItem(kind: .jobs, title: "After school jobs", icon: "house.fill", minuteOfDay: t(16, 0), spoonCost: 2, jobPart: .afterSchool),
-            PlanItem(kind: .activity, title: "Dinner", icon: "🍝", minuteOfDay: t(17, 45), spoonCost: 0),
-            PlanItem(kind: .jobs, title: "Bedtime jobs", icon: "moon.stars.fill", minuteOfDay: t(19, 0), spoonCost: 1, jobPart: .bedtime)
+            PlanItem(kind: .jobs, title: "After school jobs", icon: "house.fill", minuteOfDay: t(16, 0), jobPart: .afterSchool),
+            PlanItem(kind: .activity, title: "Dinner", icon: "🍝", minuteOfDay: t(17, 45)),
+            PlanItem(kind: .jobs, title: "Bedtime jobs", icon: "moon.stars.fill", minuteOfDay: t(19, 0), jobPart: .bedtime)
         ]
 
         let weekend: [PlanItem] = [
-            PlanItem(kind: .jobs, title: "Morning jobs", icon: "sunrise.fill", minuteOfDay: t(7, 30), spoonCost: 1, jobPart: .morning),
-            PlanItem(kind: .spoonCheck, title: "Spoon check", icon: "🥄", minuteOfDay: t(8, 30), spoonMoment: .other),
-            PlanItem(kind: .mission, title: tidy.title, icon: tidy.icon, minuteOfDay: t(9, 0), missionID: tidy.id, spoonCost: 1),
-            PlanItem(kind: .activity, title: "Outside play", icon: "⚽️", minuteOfDay: t(10, 0), spoonCost: 2),
+            PlanItem(kind: .jobs, title: "Morning jobs", icon: "sunrise.fill", minuteOfDay: t(7, 30), jobPart: .morning),
+            PlanItem(kind: .mission, title: tidy.title, icon: tidy.icon, minuteOfDay: t(9, 0), missionID: tidy.id),
+            PlanItem(kind: .activity, title: "Outside play", icon: "⚽️", minuteOfDay: t(10, 0)),
             PlanItem(kind: .rest, title: "Quiet rest", icon: "leaf.fill", minuteOfDay: t(13, 0), restMinutes: 20),
-            PlanItem(kind: .activity, title: "Free play", icon: "🧩", minuteOfDay: t(14, 0), spoonCost: 0),
-            PlanItem(kind: .activity, title: "Dinner", icon: "🍝", minuteOfDay: t(17, 45), spoonCost: 0),
-            PlanItem(kind: .jobs, title: "Bedtime jobs", icon: "moon.stars.fill", minuteOfDay: t(19, 15), spoonCost: 1, jobPart: .bedtime)
+            PlanItem(kind: .activity, title: "Free play", icon: "🧩", minuteOfDay: t(14, 0)),
+            PlanItem(kind: .activity, title: "Dinner", icon: "🍝", minuteOfDay: t(17, 45)),
+            PlanItem(kind: .jobs, title: "Bedtime jobs", icon: "moon.stars.fill", minuteOfDay: t(19, 15), jobPart: .bedtime)
         ]
 
         // Calendar weekdays: 1 = Sunday ... 7 = Saturday.
@@ -108,9 +124,14 @@ enum SampleData {
             data.templates[key] = weekend.map { $0.freshCopy() }
         }
 
+        data.tiles += holidayTiles()
+        data.settings.holidayBoardSeeded = true
+
         data.rewards = [
             Reward(title: "Pick the movie", icon: "🎬", cost: 10),
-            Reward(title: "Extra game time", icon: "🎮", cost: 15),
+            Reward(title: "Extra screen time", icon: "🎮", cost: 15),
+            Reward(title: "Pick what's for dinner", icon: "🍕", cost: 20),
+            Reward(title: "Trip to the park", icon: "🛝", cost: 25),
             Reward(title: "Science kit", icon: "🔬", cost: 40)
         ]
 

@@ -12,30 +12,14 @@ struct PlanEditorView: View {
 
     private var items: [PlanItem] { store.items(in: target) }
 
-    private var totalSpoons: Int {
-        items.filter { $0.kind == .activity || $0.kind == .mission }.reduce(0) { $0 + $1.spoonCost }
-    }
-
     var body: some View {
         List {
-            if stackedPairs > 0 {
-                Section {
-                    Button {
-                        addRests()
-                    } label: {
-                        Label("Add a rest between big-energy items", systemImage: "leaf.fill")
-                    }
-                } footer: {
-                    Text("This plan has \(stackedPairs == 1 ? "one place" : "\(stackedPairs) places") where two big-energy items come one after the other.")
-                }
-            }
             Section {
-                ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+                ForEach(items) { item in
                     Button {
                         editing = item
                     } label: {
-                        ParentPlanRow(item: item, showDone: target.isDate,
-                                      stackedAfterBigItem: index > 0 && Self.isStacked(items[index - 1], item))
+                        ParentPlanRow(item: item, showDone: target.isDate)
                     }
                     .foregroundStyle(.primary)
                 }
@@ -51,7 +35,7 @@ struct PlanEditorView: View {
                     Label("Add to this plan", systemImage: "plus.circle.fill")
                 }
             } footer: {
-                Text("Big-energy items planned today: \(totalSpoons) spoons. Your child has up to \(store.settings.maxSpoons) spoons at a time. Put demanding things earlier in the day, with a rest between them.")
+                Text("Put demanding things earlier in the day, with a rest between them.")
             }
 
             if case .date(let key) = target {
@@ -84,34 +68,11 @@ struct PlanEditorView: View {
         }
     }
 
-    /// Two demanding things one after the other, with no rest between.
-    static func isStacked(_ first: PlanItem, _ second: PlanItem) -> Bool {
-        first.spoonCost >= 2 && second.spoonCost >= 2 && first.kind != .rest && second.kind != .rest
-    }
-
-    private var stackedPairs: Int {
-        guard items.count > 1 else { return 0 }
-        return (1..<items.count).filter { Self.isStacked(items[$0 - 1], items[$0]) }.count
-    }
-
-    private func addRests() {
-        let current = items
-        guard current.count > 1 else { return }
-        for i in 1..<current.count where Self.isStacked(current[i - 1], current[i]) {
-            let first = current[i - 1], second = current[i]
-            let minute = second.minuteOfDay > first.minuteOfDay
-                ? (first.minuteOfDay + second.minuteOfDay) / 2
-                : second.minuteOfDay
-            let rest = PlanItem(kind: .rest, title: "Quiet rest", icon: "leaf.fill", minuteOfDay: minute, restMinutes: 10)
-            store.saveItem(rest, in: target)
-        }
-    }
 }
 
 struct ParentPlanRow: View {
     let item: PlanItem
     let showDone: Bool
-    var stackedAfterBigItem: Bool = false
     @Environment(\.palette) private var palette
 
     var body: some View {
@@ -130,14 +91,8 @@ struct ParentPlanRow: View {
                         .font(.caption)
                         .foregroundStyle(Theme.change)
                 }
-                if stackedAfterBigItem {
-                    Label("Comes straight after another big-energy item", systemImage: "exclamationmark.triangle.fill")
-                        .font(.caption)
-                        .foregroundStyle(.orange)
-                }
             }
             Spacer()
-            SpoonCostBadge(cost: item.kind == .rest || item.kind == .spoonCheck ? 0 : item.spoonCost)
             if showDone && item.isDone {
                 Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
             }
@@ -149,7 +104,7 @@ struct ParentPlanRow: View {
         case .activity: return "Activity"
         case .mission: return "Mission"
         case .rest: return "Rest, \(item.restMinutes) minutes"
-        case .spoonCheck: return "Spoon check, \(item.spoonMoment?.label ?? "Other")"
+        case .retired: return "Removed"
         case .jobs: return "Job board, \((item.jobPart ?? .morning).label.lowercased()) jobs"
         }
     }
@@ -169,7 +124,7 @@ struct PlanItemEditor: View {
             Form {
                 Section {
                     Picker("Type", selection: $item.kind) {
-                        ForEach(PlanItemKind.allCases) { Text($0.label).tag($0) }
+                        ForEach(PlanItemKind.editable) { Text($0.label).tag($0) }
                     }
                     .onChange(of: item.kind) { _, kind in
                         applyDefaults(for: kind)
@@ -192,7 +147,6 @@ struct PlanItemEditor: View {
                             if let mission = store.mission(id: id) {
                                 item.title = mission.title
                                 item.icon = mission.icon
-                                item.spoonCost = mission.spoonCost
                             }
                         }
                     }
@@ -212,30 +166,16 @@ struct PlanItemEditor: View {
                         )) {
                             ForEach(DayPart.allCases) { Text($0.label).tag($0) }
                         }
-                        Stepper("Spoons it uses: \(item.spoonCost)", value: $item.spoonCost, in: 0...3)
                     } footer: {
                         Text("Opens that part of the job board. It ticks itself when every job there is done.")
                     }
-                case .activity, .mission:
-                    Section {
-                        Stepper("Spoons it uses: \(item.spoonCost)", value: $item.spoonCost, in: 0...3)
-                    } footer: {
-                        Text("0 is easy. 3 is very tiring, like a full school day or sport.")
-                    }
+                case .activity, .mission, .retired:
+                    EmptyView()
                 case .rest:
                     Section {
                         Stepper("Rest for \(item.restMinutes) minutes", value: $item.restMinutes, in: 2...60)
                     } footer: {
                         Text("Rest is part of the plan. It is never something to earn.")
-                    }
-                case .spoonCheck:
-                    Section("When") {
-                        Picker("Moment", selection: Binding(
-                            get: { item.spoonMoment ?? .other },
-                            set: { item.spoonMoment = $0 }
-                        )) {
-                            ForEach(SpoonMoment.allCases) { Text($0.label).tag($0) }
-                        }
                     }
                 }
 
@@ -278,20 +218,14 @@ struct PlanItemEditor: View {
     private func applyDefaults(for kind: PlanItemKind) {
         switch kind {
         case .rest:
-            if item.title.isEmpty || PlanItemKind.allCases.map(\.label).contains(item.title) { item.title = "Quiet rest" }
+            if item.title.isEmpty || PlanItemKind.editable.map(\.label).contains(item.title) { item.title = "Quiet rest" }
             item.icon = "leaf.fill"
-            item.spoonCost = 0
-        case .spoonCheck:
-            item.title = "Spoon check"
-            item.icon = "🥄"
-            item.spoonCost = 0
-            if item.spoonMoment == nil { item.spoonMoment = .other }
         case .jobs:
             let part = item.jobPart ?? DayPart.current()
             item.jobPart = part
             item.title = "\(part.label) jobs"
             item.icon = part.icon
-        case .mission, .activity:
+        case .mission, .activity, .retired:
             break
         }
     }

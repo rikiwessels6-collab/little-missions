@@ -15,6 +15,8 @@ struct JobsBoardView: View {
     @State private var partDone: DayPart?
     @State private var active: ActiveScreen?
     @State private var missionTile: RoutineTile?
+    @State private var timerTile: RoutineTile?
+    @State private var timerFinished: RoutineTile?
     @State private var kickPart: DayPart?
     @State private var fact: ScienceFact?
 
@@ -26,18 +28,30 @@ struct JobsBoardView: View {
                 VStack(spacing: 18) {
                     BuddyStrip(part: part, dateKey: dateKey)
                     PartPicker(part: $part, dateKey: dateKey)
-                    EnergyBar(dateKey: dateKey) {
-                        active = .spoonCheck(nil)
-                    } rest: {
-                        active = .calmCorner
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 12) {
+                            ReadAloudButton(text: { ReadAloudText.jobs(store, part: part, dateKey: dateKey) })
+                            Spacer()
+                            BraveTryButton()
+                            RestButton { active = .calmCorner }
+                        }
+                        VStack(alignment: .leading, spacing: 10) {
+                            HStack {
+                                ReadAloudButton(text: { ReadAloudText.jobs(store, part: part, dateKey: dateKey) })
+                                Spacer()
+                                RestButton { active = .calmCorner }
+                            }
+                            BraveTryButton()
+                        }
                     }
-                    HStack {
-                        ReadAloudButton(text: { ReadAloudText.jobs(store, part: part, dateKey: dateKey) })
-                        Spacer()
-                        BraveTryButton()
+                    if store.activeBoard == .holiday {
+                        Label("Holiday jobs", systemImage: TileBoard.holiday.icon)
+                            .font(.headline)
+                            .foregroundStyle(.orange)
+                            .frame(maxWidth: .infinity, alignment: .leading)
                     }
                     if tiles.isEmpty {
-                        InfoCard(icon: part.icon, text: "There are no \(part.label.lowercased()) jobs today.")
+                        InfoCard(icon: part.icon, text: "There are no \(part.label(on: store.activeBoard).lowercased()) jobs today.")
                     } else {
                         LazyVGrid(columns: [GridItem(.adaptive(minimum: 160, maximum: 240), spacing: 16)], spacing: 16) {
                             ForEach(tiles) { tile in
@@ -88,6 +102,15 @@ struct JobsBoardView: View {
         }
         .celebration(trigger: celebrate, confetti: false, star: true)
         .softHaptic(.success, trigger: tileTick, enabled: effects.hapticsOn)
+        .fullScreenCover(item: $timerTile, onDismiss: finishTimerTileIfNeeded) { tile in
+            TileTimerView(tile: tile) {
+                timerFinished = tile
+            }
+            .environmentObject(store)
+            .environment(\.effects, effects)
+            .environment(\.palette, palette)
+            .tint(palette.primary)
+        }
         .fullScreenCover(item: $active, onDismiss: finishMissionTileIfNeeded) { screen in
             Group {
                 switch screen {
@@ -97,8 +120,6 @@ struct JobsBoardView: View {
                     }
                 case .rest(_, let minutes):
                     CalmSpaceView(minutes: minutes) {}
-                case .spoonCheck:
-                    SpoonCheckView(moment: momentNow) { _ in }
                 case .calmCorner:
                     CalmCornerView()
                 }
@@ -110,14 +131,6 @@ struct JobsBoardView: View {
         }
     }
 
-    private var momentNow: SpoonMoment {
-        switch DayPart.current() {
-        case .morning: return .beforeSchool
-        case .afterSchool: return .afterSchool
-        case .bedtime: return .evening
-        }
-    }
-
     private func tap(_ tile: RoutineTile) {
         if store.isTileDone(tile.id, dateKey: dateKey) { return }
         if let mission = store.mission(id: tile.missionID) {
@@ -125,6 +138,17 @@ struct JobsBoardView: View {
             active = .mission(PlanItem(kind: .mission, title: mission.title, icon: mission.icon, minuteOfDay: 0), mission)
             return
         }
+        if tile.timerMinutes != nil {
+            timerTile = tile
+            return
+        }
+        markDone(tile)
+    }
+
+    /// When the child says a timed job is done, tick the tile.
+    private func finishTimerTileIfNeeded() {
+        guard let tile = timerFinished else { return }
+        timerFinished = nil
         markDone(tile)
     }
 
@@ -184,6 +208,10 @@ struct JobTile: View {
                     .foregroundStyle(done ? .secondary : .primary)
                 if tile.missionID != nil && !done {
                     Label("Show me the steps", systemImage: "play.circle.fill")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(palette.primary)
+                } else if let minutes = tile.timerMinutes, !done {
+                    Label("\(minutes) minute timer", systemImage: "timer")
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(palette.primary)
                 }
@@ -248,7 +276,7 @@ struct PartPicker: View {
                         HStack(spacing: 6) {
                             Image(systemName: done == total && total > 0 ? "checkmark.circle.fill" : p.icon)
                                 .contentTransition(.symbolEffect(.replace))
-                            Text(p.label).lineLimit(1).minimumScaleFactor(0.7)
+                            Text(p.label(on: store.activeBoard)).lineLimit(1).minimumScaleFactor(0.7)
                         }
                         .font(.headline)
                         Text(total == 0 ? "No jobs" : "\(done) of \(total)")
@@ -272,41 +300,20 @@ struct PartPicker: View {
     }
 }
 
-/// Spoons and a rest button, in one small strip above the tiles.
-struct EnergyBar: View {
-    @EnvironmentObject private var store: MissionStore
-    let dateKey: String
-    let check: () -> Void
-    let rest: () -> Void
+/// "I need a rest": opens the calm corner.
+struct RestButton: View {
+    let action: () -> Void
 
     var body: some View {
-        HStack(spacing: 12) {
-            Button(action: check) {
-                HStack(spacing: 8) {
-                    if let left = store.spoonsLeft(on: dateKey) {
-                        SpoonRow(filled: left, total: store.settings.maxSpoons, size: 22)
-                    } else {
-                        Text("🥄").font(.title2)
-                        Text("Check my spoons").font(.headline)
-                    }
-                }
+        Button(action: action) {
+            Label("I need a rest", systemImage: "leaf.fill")
+                .font(.headline)
                 .padding(.horizontal, 14)
                 .padding(.vertical, 10)
-                .background(Theme.cardBackground, in: Capsule())
-            }
-            .buttonStyle(SquishyButtonStyle())
-            .foregroundStyle(.primary)
-            Spacer()
-            Button(action: rest) {
-                Label("I need a rest", systemImage: "leaf.fill")
-                    .font(.headline)
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 10)
-                    .background(Theme.calm.opacity(0.3), in: Capsule())
-            }
-            .buttonStyle(SquishyButtonStyle())
-            .foregroundStyle(.primary)
+                .background(Theme.calm.opacity(0.3), in: Capsule())
         }
+        .buttonStyle(SquishyButtonStyle())
+        .foregroundStyle(.primary)
     }
 }
 
@@ -315,6 +322,7 @@ struct EnergyBar: View {
 struct PartDoneOverlay: View {
     let part: DayPart
     let close: () -> Void
+    @EnvironmentObject private var store: MissionStore
     let kick: () -> Void
     let showFact: () -> Void
     @Environment(\.effects) private var effects
@@ -330,7 +338,7 @@ struct PartDoneOverlay: View {
             }
             VStack(spacing: 20) {
                 CelebrationArt(size: 220)
-                Text("All your \(part.label.lowercased()) jobs are done.")
+                Text("All your \(part.label(on: store.activeBoard).lowercased()) jobs are done.")
                     .font(.largeTitle.bold())
                     .multilineTextAlignment(.center)
                 Button(action: kick) {

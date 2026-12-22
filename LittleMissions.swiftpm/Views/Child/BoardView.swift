@@ -4,20 +4,18 @@ import SwiftUI
 enum ActiveScreen: Identifiable {
     case mission(PlanItem, Mission)
     case rest(PlanItem?, Int)
-    case spoonCheck(PlanItem?)
     case calmCorner
 
     var id: String {
         switch self {
         case .mission(let item, _): return "mission-\(item.id)"
         case .rest(let item, _): return "rest-\(item?.id.uuidString ?? "pass")"
-        case .spoonCheck(let item): return "spoon-\(item?.id.uuidString ?? "now")"
         case .calmCorner: return "calm-corner"
         }
     }
 }
 
-/// The "What's next" board: Now, Then, spoons, and the whole plan.
+/// The "What's next" board: Now, Then, and the whole plan.
 struct BoardView: View {
     @EnvironmentObject private var store: MissionStore
     @Environment(\.effects) private var effects
@@ -70,10 +68,6 @@ struct BoardView: View {
                     CalmSpaceView(minutes: minutes) {
                         if let item { store.setDone(true, itemID: item.id, dateKey: dateKey) }
                     }
-                case .spoonCheck(let item):
-                    SpoonCheckView(moment: item?.spoonMoment ?? .other) { _ in
-                        if let item { store.setDone(true, itemID: item.id, dateKey: dateKey) }
-                    }
                 case .calmCorner:
                     CalmCornerView()
                 }
@@ -113,11 +107,6 @@ struct BoardView: View {
                 ChangeBanner(title: "Tomorrow has a change", items: tomorrowChanges, action: showTomorrow)
             }
             NowNextCard(dateKey: dateKey) { open($0) }
-            SpoonsCard(dateKey: dateKey) {
-                active = .spoonCheck(nil)
-            } restNow: {
-                active = .rest(nil, store.settings.calmPassMinutes)
-            }
             Button {
                 active = .calmCorner
             } label: {
@@ -175,8 +164,8 @@ struct BoardView: View {
             }
         case .rest:
             active = .rest(item, item.restMinutes)
-        case .spoonCheck:
-            active = .spoonCheck(item)
+        case .retired:
+            break
         case .activity:
             activityItem = item
         case .jobs:
@@ -285,7 +274,6 @@ struct PlanItemCard: View {
                 }
             }
             Spacer(minLength: 0)
-            SpoonCostBadge(cost: item.kind == .rest || item.kind == .spoonCheck ? 0 : item.spoonCost)
             ZStack {
                 if item.isDone {
                     Image(systemName: "checkmark.circle.fill")

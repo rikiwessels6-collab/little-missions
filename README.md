@@ -4,11 +4,13 @@ A calm, fun daily routine app for kids, by Boundary Line Apps. Built in SwiftUI 
 
 ## What it does
 
-- **My jobs:** a picture board of big tiles for each part of the day (morning, after school, bedtime). Tap a tile when the job is done. Tiles can use your own photos.
+- **My jobs:** a picture board of big tiles for each part of the day (morning, after school, bedtime). Tap a tile when the job is done. Tiles can use your own photos. A separate holiday board holds jobs for days at home, switched in parent mode.
+- **Job timer:** a tile can show a ring that shrinks over a few minutes (5 by default), so a child can see how long is left without asking.
 - **One step at a time:** a tile or plan item can open a mission that shows one step per screen, each with a picture and a big Done button.
 - **Today's plan:** a "what's next" board with Now and Then, so a child can check the plan instead of asking. Parents can mark changes ahead of time, and tomorrow's changes show the day before.
-- **Spoon check:** a simple energy check with spoons at set times. Rest is built into the plan, and "I need a rest" opens a calm breathing space.
-- **Effort stars:** stars for having a go, each finished block and each job. Stars are never taken away. Parents set rewards to swap them for.
+- **Rest button:** "I need a rest" opens a calm breathing space at any time. Rest is built into the plan, never earned.
+- **Effort stars:** stars for having a go, each finished block and each job. Stars are never taken away.
+- **Reward shop:** the child swaps stars for rewards a parent sets, like extra screen time or a park trip. The reward then waits in parent mode until it is handed over.
 - **Short blocks:** 5 to 8 minute timers with a movement break between them.
 - **Fun:** Boots the buddy reacts and cheers, confetti, bouncy ticks and flying stars, a kick-for-goal game after each part of the day, and a season ladder that unlocks new celebrations (goal, fireworks, trophy, rocket). Pick AFL footy, rugby league or soccer, and colours. A parent setting tones effects down or off.
 - **Extras:** tomorrow's plan in pictures at bedtime, "Read it to me" buttons, brave try badges, a calm corner (feelings faces, breathing, "go jump"), a science fact or experiment unlocked after each part of the day, and cheers from home.

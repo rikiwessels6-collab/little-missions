@@ -201,10 +201,7 @@ struct BuddyStrip: View {
     private var greeting: String {
         let left = store.tiles(for: part).count - store.doneCount(for: part, dateKey: dateKey)
         if store.isPartDone(part, dateKey: dateKey) {
-            return "All \(part.label.lowercased()) jobs are done. Great effort!"
-        }
-        if let spoons = store.spoonsLeft(on: dateKey), spoons <= 1 {
-            return "Your spoons are low. A rest is a good idea."
+            return "All \(part.label(on: store.activeBoard).lowercased()) jobs are done. Great effort!"
         }
         return left == 1 ? "1 job to go." : "\(left) jobs to go. Let's start."
     }

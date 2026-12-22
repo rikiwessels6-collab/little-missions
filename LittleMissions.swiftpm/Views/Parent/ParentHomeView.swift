@@ -91,16 +91,19 @@ struct ParentHomeView: View {
                     NavigationLink {
                         RewardsEditorView()
                     } label: {
-                        Label("Rewards and stars", systemImage: "star.fill")
+                        HStack {
+                            Label("Rewards and stars", systemImage: "star.fill")
+                            Spacer()
+                            if !store.claimsToGive.isEmpty {
+                                Text("\(store.claimsToGive.count) to give")
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(.orange)
+                            }
+                        }
                     }
                 }
 
-                Section("Energy and feelings") {
-                    NavigationLink {
-                        SpoonHistoryView()
-                    } label: {
-                        Label("Spoon checks", systemImage: "chart.xyaxis.line")
-                    }
+                Section("Feelings") {
                     NavigationLink {
                         FeelingsAndBraveView()
                     } label: {

@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The child's stars: how many, what they were for, and the reward ladder.
+/// The child's stars: how many, what they were for, and the reward shop.
 /// Also where the child picks their colours and celebration style.
 struct StarsView: View {
     @EnvironmentObject private var store: MissionStore
@@ -13,11 +13,11 @@ struct StarsView: View {
             ScrollView {
                 VStack(spacing: 24) {
                     totalCard
+                    RewardShopView()
                     SeasonLadderView()
                     BadgesCard()
                     MyFactsView()
                     MyStylePicker()
-                    ladder
                     recent
                 }
                 .padding()
@@ -51,38 +51,6 @@ struct StarsView: View {
         .frame(maxWidth: .infinity)
         .padding(24)
         .background(Theme.cardBackground, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
-    }
-
-    /// Rewards shown as a ladder to climb, with a cup at the top.
-    private var ladder: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text("Rewards")
-                .font(.title2.bold())
-            if store.rewards.isEmpty {
-                Text("A grown-up can add rewards in parent mode.")
-                    .foregroundStyle(.secondary)
-            }
-            ForEach(store.rewards.reversed()) { reward in
-                let reached = store.starTotal >= reward.cost
-                HStack(spacing: 14) {
-                    IconView(icon: reward.icon, size: 34)
-                        .frame(width: 54, height: 54)
-                        .background((reached ? palette.highlight : Color.secondary).opacity(0.18), in: Circle())
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(reward.title).font(.title3.weight(.semibold))
-                        ProgressView(value: Double(min(store.starTotal, reward.cost)), total: Double(max(reward.cost, 1)))
-                            .tint(reached ? .green : palette.primary)
-                        Text(reached ? "You have enough stars. Ask a grown-up." : "\(reward.cost - store.starTotal) more stars")
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                    }
-                    Text("\(reward.cost) ⭐️")
-                        .font(.headline)
-                }
-                .padding(14)
-                .background(Theme.cardBackground, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-            }
-        }
     }
 
     private var recent: some View {

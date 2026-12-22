@@ -5,12 +5,29 @@ import PhotosUI
 struct JobBoardEditorView: View {
     @EnvironmentObject private var store: MissionStore
     @State private var editing: RoutineTile?
+    @State private var board: TileBoard = .school
+    @State private var loaded = false
 
     var body: some View {
         List {
+            Section {
+                Picker("Board in use", selection: Binding(
+                    get: { store.activeBoard },
+                    set: { store.setActiveBoard($0) }
+                )) {
+                    ForEach(TileBoard.allCases) { Label($0.label, systemImage: $0.icon).tag($0) }
+                }
+                Picker("Editing", selection: $board) {
+                    ForEach(TileBoard.allCases) { Text($0.label).tag($0) }
+                }
+                .pickerStyle(.segmented)
+            } footer: {
+                Text("The child sees the board in use. Switch to Holidays for days at home, and back when school starts.")
+            }
+
             ForEach(DayPart.allCases) { part in
                 Section {
-                    ForEach(store.allTiles(for: part)) { tile in
+                    ForEach(store.allTiles(for: part, board: board)) { tile in
                         Button {
                             editing = tile
                         } label: {
@@ -26,7 +43,8 @@ struct JobBoardEditorView: View {
                                 }
                                 VStack(alignment: .leading) {
                                     Text(tile.title).foregroundStyle(.primary)
-                                    let notes = [tile.schoolDaysOnly ? "School days only" : nil,
+                                    let notes = [tile.schoolDaysOnly && board == .school ? "School days only" : nil,
+                                                 tile.timerMinutes.map { "\($0) minute timer" },
                                                  store.mission(id: tile.missionID).map { "Opens \($0.title)" }]
                                         .compactMap { $0 }
                                     if !notes.isEmpty {
@@ -39,23 +57,29 @@ struct JobBoardEditorView: View {
                         }
                     }
                     .onDelete { offsets in
-                        let list = store.allTiles(for: part)
+                        let list = store.allTiles(for: part, board: board)
                         store.deleteTiles(offsets.map { list[$0].id })
                     }
                     .onMove { from, to in
-                        store.moveTiles(in: part, from: from, to: to)
+                        store.moveTiles(in: part, board: board, from: from, to: to)
                     }
                     Button {
-                        editing = RoutineTile(title: "", icon: "⭐️", part: part)
+                        editing = RoutineTile(title: "", icon: "⭐️", part: part, board: board)
                     } label: {
-                        Label("Add a \(part.label.lowercased()) job", systemImage: "plus.circle.fill")
+                        Label("Add a \(part.label(on: board).lowercased()) job", systemImage: "plus.circle.fill")
                     }
                 } header: {
-                    Label(part.label, systemImage: part.icon)
+                    Label(part.label(on: board), systemImage: part.icon)
                 }
             }
         }
         .navigationTitle("Job board")
+        .onAppear {
+            if !loaded {
+                board = store.activeBoard
+                loaded = true
+            }
+        }
         .toolbar { EditButton() }
         .sheet(item: $editing) { tile in
             TileEditorView(tile: tile)
@@ -89,9 +113,14 @@ struct TileEditorView: View {
                     TextField("Name, for example Brush teeth", text: $tile.title)
                     IconPickerRow(icon: $tile.icon)
                     Picker("Part of the day", selection: $tile.part) {
-                        ForEach(DayPart.allCases) { Text($0.label).tag($0) }
+                        ForEach(DayPart.allCases) { Text($0.label(on: tile.board)).tag($0) }
                     }
-                    Toggle("School days only (Monday to Friday)", isOn: $tile.schoolDaysOnly)
+                    Picker("Board", selection: $tile.board) {
+                        ForEach(TileBoard.allCases) { Text($0.label).tag($0) }
+                    }
+                    if tile.board == .school {
+                        Toggle("School days only (Monday to Friday)", isOn: $tile.schoolDaysOnly)
+                    }
                 }
 
                 Section {
@@ -119,6 +148,25 @@ struct TileEditorView: View {
                     }
                 } footer: {
                     Text("Link a mission to show the job one step at a time, or as short timed blocks. The tile ticks when the mission is finished.")
+                }
+
+                if tile.missionID == nil {
+                    Section {
+                        Toggle("Show a timer ring", isOn: Binding(
+                            get: { tile.timerMinutes != nil },
+                            set: { tile.timerMinutes = $0 ? 5 : nil }
+                        ))
+                        if let minutes = tile.timerMinutes {
+                            Stepper("\(minutes) minute\(minutes == 1 ? "" : "s")", value: Binding(
+                                get: { minutes },
+                                set: { tile.timerMinutes = $0 }
+                            ), in: 1...30)
+                        }
+                    } header: {
+                        Text("Timer")
+                    } footer: {
+                        Text("A ring shrinks as time passes, so they can see how long is left without asking. It is a guide, never a race.")
+                    }
                 }
             }
             .navigationTitle(tile.title.isEmpty ? "New job" : tile.title)
@@ -150,6 +198,7 @@ struct TileEditorView: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") {
                         if tile.title.trimmingCharacters(in: .whitespaces).isEmpty { tile.title = "Job" }
+                        if tile.missionID != nil { tile.timerMinutes = nil }
                         store.saveTile(tile)
                         dismiss()
                     }
