@@ -17,6 +17,8 @@ final class MissionStore: ObservableObject {
     @Published private(set) var profiles: [ChildProfile] = []
     /// The child whose board is showing.
     @Published private(set) var profileID: String = ChildProfile.mainID
+    /// Goes up when a board for a child who isn't showing changes (the parent app watches it).
+    @Published private(set) var boardsRevision = 0
     /// Called after switching child (used by family sync).
     var onProfileSwitch: (() -> Void)?
 
@@ -27,13 +29,19 @@ final class MissionStore: ObservableObject {
     /// Called when the child adds a photo for a job (photo id, job title).
     var onProof: ((String, String) -> Void)?
 
+    /// True when this device already had a saved board when the app opened
+    /// (an existing install being updated, not a fresh one).
+    let hadSavedBoardAtLaunch: Bool
+
     init() {
         let savedProfiles = Self.loadProfileList()
         let active = UserDefaults.standard.string(forKey: "profiles.active") ?? ChildProfile.mainID
         let id = savedProfiles.contains(where: { $0.id == active }) ? active : ChildProfile.mainID
         profileID = id
         fileURL = Self.fileURL(for: id)
-        data = Self.loadData(for: id) ?? SampleData.makeAppData()
+        let saved = Self.loadData(for: id)
+        hadSavedBoardAtLaunch = saved != nil || !savedProfiles.isEmpty
+        data = saved ?? SampleData.makeAppData()
         profiles = savedProfiles.isEmpty ? [ChildProfile(id: ChildProfile.mainID, name: data.settings.childName)] : savedProfiles
         ensureUpcomingPlans()
     }
@@ -111,6 +119,10 @@ final class MissionStore: ObservableObject {
         guard let index = profiles.firstIndex(where: { $0.id == id }) else { return }
         profiles[index].icon = icon
         saveProfileList()
+        // Shared with the family, so the other devices show the same picture.
+        if id == profileID, data.settings.childIcon != icon {
+            change { $0.settings.childIcon = icon }
+        }
     }
 
     /// Removes a child and their board from this device. The first child stays.
@@ -134,20 +146,28 @@ final class MissionStore: ObservableObject {
         if let raw = try? JSONEncoder.app.encode(merged) {
             try? raw.write(to: Self.fileURL(for: id), options: [.atomic])
         }
+        boardsRevision += 1
         let name = merged.settings.childName
         if let index = profiles.firstIndex(where: { $0.id == id }) {
-            if profiles[index].name != name { profiles[index].name = name; saveProfileList() }
+            let icon = merged.settings.childIcon ?? profiles[index].icon
+            if profiles[index].name != name || profiles[index].icon != icon {
+                profiles[index].name = name
+                profiles[index].icon = icon
+                saveProfileList()
+            }
         } else {
-            profiles.append(ChildProfile(id: id, name: name))
+            profiles.append(ChildProfile(id: id, name: name, icon: merged.settings.childIcon ?? "🙂"))
             saveProfileList()
         }
     }
 
     /// Keeps the child's name on the profile list in step with settings.
-    private func syncProfileName() {
-        guard let index = profiles.firstIndex(where: { $0.id == profileID }),
-              profiles[index].name != data.settings.childName else { return }
+    func syncProfileName() {
+        guard let index = profiles.firstIndex(where: { $0.id == profileID }) else { return }
+        let icon = data.settings.childIcon ?? profiles[index].icon
+        guard profiles[index].name != data.settings.childName || profiles[index].icon != icon else { return }
         profiles[index].name = data.settings.childName
+        profiles[index].icon = icon
         saveProfileList()
     }
 
@@ -168,6 +188,7 @@ final class MissionStore: ObservableObject {
         guard merged != data else { return }
         data = merged
         scheduleSave()
+        syncProfileName()
     }
 
     private func scheduleSave() {
@@ -240,7 +261,13 @@ final class MissionStore: ObservableObject {
     var settings: AppSettings { data.settings }
 
     func updateSettings(_ settings: AppSettings) {
-        change { $0.settings = settings }
+        change { d in
+            var settings = settings
+            if settings.sport != d.settings.sport || settings.colorTheme != d.settings.colorTheme {
+                settings.themeSetAt = Date()
+            }
+            d.settings = settings
+        }
     }
 
     // MARK: Day plans
@@ -403,16 +430,9 @@ final class MissionStore: ObservableObject {
     var activeBoard: TileBoard { board(for: DateKey.today) }
 
     /// The board a date uses: the planner's choice, or school on weekdays and weekend on Saturday and Sunday.
-    func board(for dateKey: String) -> TileBoard {
-        if let chosen = data.dayBoards[dateKey] { return chosen }
-        return automaticBoard(for: dateKey)
-    }
+    func board(for dateKey: String) -> TileBoard { data.board(for: dateKey) }
 
-    func automaticBoard(for dateKey: String) -> TileBoard {
-        guard data.settings.autoBoards, let date = DateKey.date(for: dateKey) else { return .school }
-        let weekday = Calendar.current.component(.weekday, from: date)
-        return (weekday == 1 || weekday == 7) ? .weekend : .school
-    }
+    func automaticBoard(for dateKey: String) -> TileBoard { data.automaticBoard(for: dateKey) }
 
     func isBoardChosen(for dateKey: String) -> Bool { data.dayBoards[dateKey] != nil }
 
@@ -427,23 +447,11 @@ final class MissionStore: ObservableObject {
     }
 
     /// The tiles the child sees on a date: that day's board, plus any one-off events.
-    func tiles(for part: DayPart, on date: Date = Date()) -> [RoutineTile] {
-        let key = DateKey.key(for: date)
-        let board = board(for: key)
-        let usual = data.tiles.filter { $0.board == board && $0.part == part && (board != .school || $0.shows(on: date)) }
-        let oneOffs = events(on: key).filter { $0.part == part }.map { event in
-            RoutineTile(id: event.id, title: event.timeText.map { "\(event.title), \($0)" } ?? event.title,
-                        icon: event.icon, part: event.part, board: board, isOneOff: true)
-        }
-        return usual + oneOffs
-    }
+    func tiles(for part: DayPart, on date: Date = Date()) -> [RoutineTile] { data.tiles(for: part, on: date) }
 
     // MARK: Planner events
 
-    func events(on dateKey: String) -> [PlannerEvent] {
-        data.events.filter { $0.dateKey == dateKey }
-            .sorted { ($0.minuteOfDay ?? 0, $0.title) < ($1.minuteOfDay ?? 0, $1.title) }
-    }
+    func events(on dateKey: String) -> [PlannerEvent] { data.events(on: dateKey) }
 
     func saveEvent(_ event: PlannerEvent) {
         change { d in
@@ -466,9 +474,7 @@ final class MissionStore: ObservableObject {
     }
 
 
-    func isTileDone(_ id: UUID, dateKey: String) -> Bool {
-        data.tilesDone[dateKey]?.contains(id) ?? false
-    }
+    func isTileDone(_ id: UUID, dateKey: String) -> Bool { data.isTileDone(id, dateKey: dateKey) }
 
     func doneCount(for part: DayPart, dateKey: String) -> Int {
         tiles(for: part).filter { isTileDone($0.id, dateKey: dateKey) }.count

@@ -8,6 +8,8 @@ struct ParentHomeView: View {
     var embedded = false
     @State private var showPlayerMaker = false
     @State private var shortcut: Shortcut?
+    @State private var setupTarget: SetupTarget?
+    @State private var confirmParentDevice = false
     @Environment(\.palette) private var palette
 
     var body: some View {
@@ -33,6 +35,18 @@ struct ParentHomeView: View {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 12)], spacing: 12) {
                     bigLink("Edit board", icon: "square.grid.2x2.fill", color: palette.primary, to: .board)
                     bigLink("Rewards", icon: "gift.fill", color: .orange, to: .rewards)
+                    Button {
+                        setupTarget = SetupTarget(mode: .child(store.profileID))
+                    } label: {
+                        VStack(spacing: 10) {
+                            Image(systemName: "wand.and.stars").font(.system(size: 34, weight: .semibold))
+                            Text("Guided setup").font(.title3.bold())
+                        }
+                        .foregroundStyle(.white)
+                        .frame(maxWidth: .infinity, minHeight: 120)
+                        .background(Color.purple.gradient, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                    }
+                    .buttonStyle(SquishyButtonStyle())
                     if CloudSync.isAvailable {
                         bigLink("Family", icon: "person.2.fill", color: .blue, to: .family)
                     }
@@ -77,6 +91,10 @@ struct ParentHomeView: View {
             case .rewards: RewardsEditorView()
             case .family: FamilySharingView()
             }
+        }
+        .sheet(item: $setupTarget) { target in
+            ChildSetupFlow(mode: target.mode)
+                .environmentObject(store)
         }
         .fullScreenCover(isPresented: $showPlayerMaker) {
             PlayerMakerView()
@@ -130,6 +148,13 @@ struct ParentHomeView: View {
                             FamilySharingView()
                         } label: {
                             Label("Family sharing", systemImage: "person.2.fill")
+                        }
+                        if CloudSync.shared.role == .off {
+                            Button {
+                                confirmParentDevice = true
+                            } label: {
+                                Label("Make this a parent device instead", systemImage: "arrow.left.arrow.right")
+                            }
                         }
                     } footer: {
                         Text("Link parents' phones so you can change jobs from your phone and get an alert when a job is ticked off.")
@@ -259,5 +284,13 @@ struct ParentHomeView: View {
                 }
             }
             .navigationTitle("More")
+            .confirmationDialog("Make this a parent device?", isPresented: $confirmParentDevice, titleVisibility: .visible) {
+                Button("Make it a parent device", role: .destructive) {
+                    UserDefaults.standard.set("parent", forKey: "device.purpose")
+                    dismiss()
+                }
+            } message: {
+                Text("This device stops showing the kids' board and opens the parent app once you scan your family's QR code. Stars and ticks already on it are added to the family board when it links.")
+            }
     }
 }
