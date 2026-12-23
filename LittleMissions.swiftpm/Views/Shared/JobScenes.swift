@@ -260,6 +260,7 @@ enum WashingScene {
     static func draw(_ ctx: inout GraphicsContext, t: Double) {
         let w = t * 2 * .pi * 1.5
         let dx = CGFloat(sin(w)) * 6, dy = CGFloat(cos(w)) * 3
+        let handScale: CGFloat = 1.4
 
         // Basin and tap.
         let basin = Path(roundedRect: CGRect(x: 12, y: 78, width: 76, height: 16), cornerRadius: 8)
@@ -279,13 +280,15 @@ enum WashingScene {
 
         // Two hands rubbing in circles, opposite ways.
         var left = ctx
-        left.translateBy(x: 42 + dx, y: 64 + dy)
+        left.translateBy(x: 40 + dx, y: 66 + dy)
         left.rotate(by: .degrees(18 + Double(dy) * 1.5))
+        left.scaleBy(x: handScale, y: handScale)
         hand(&left, mirrored: false)
-        SceneArt.foam(&ctx, around: CGPoint(x: 50, y: 60), spread: 9, puffs: 9, t: t)
+        SceneArt.foam(&ctx, around: CGPoint(x: 50, y: 60), spread: 12, puffs: 10, t: t)
         var right = ctx
-        right.translateBy(x: 58 - dx, y: 64 - dy)
+        right.translateBy(x: 60 - dx, y: 66 - dy)
         right.rotate(by: .degrees(-18 - Double(dy) * 1.5))
+        right.scaleBy(x: handScale, y: handScale)
         hand(&right, mirrored: true)
         SceneArt.foam(&ctx, around: CGPoint(x: 50 - dx * 0.5, y: 54), spread: 6, puffs: 6, t: t + 1)
         SceneArt.risingBubbles(&ctx, from: CGPoint(x: 50, y: 50), count: 8, rise: 42, t: t)
@@ -303,8 +306,8 @@ enum DressingScene {
         p.addLine(to: CGPoint(x: 82, y: 18))
         p.addLine(to: CGPoint(x: 72, y: 24))
         p.addLine(to: CGPoint(x: 68, y: 19))
-        p.addLine(to: CGPoint(x: 68, y: 40))
-        p.addQuadCurve(to: CGPoint(x: 32, y: 40), control: CGPoint(x: 50, y: 43))
+        p.addLine(to: CGPoint(x: 69, y: 46))
+        p.addQuadCurve(to: CGPoint(x: 31, y: 46), control: CGPoint(x: 50, y: 50))
         p.addLine(to: CGPoint(x: 32, y: 19))
         p.addLine(to: CGPoint(x: 28, y: 24))
         p.addLine(to: CGPoint(x: 18, y: 18))
@@ -349,8 +352,12 @@ enum DressingScene {
         top.translateBy(x: 0, y: shirtTop)
         let shape = shirtPath()
         top.fill(shape, with: .linearGradient(Gradient(colors: [shirt.opacity(0.9), shirt]),
-                                              startPoint: CGPoint(x: 50, y: 0), endPoint: CGPoint(x: 50, y: 42)))
+                                              startPoint: CGPoint(x: 50, y: 0), endPoint: CGPoint(x: 50, y: 48)))
         top.fill(Path(CGRect(x: 32, y: 22, width: 36, height: 5)), with: .color(stripe))
+        var hem = Path()
+        hem.move(to: CGPoint(x: 31.5, y: 42.5))
+        hem.addQuadCurve(to: CGPoint(x: 68.5, y: 42.5), control: CGPoint(x: 50, y: 46.5))
+        top.stroke(hem, with: .color(.black.opacity(0.12)), lineWidth: 1)
         top.stroke(shape, with: .color(.black.opacity(0.18)), lineWidth: 1.2)
         var collar = Path()
         collar.move(to: CGPoint(x: 41, y: 0))
