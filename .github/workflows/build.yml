@@ -1,0 +1,87 @@
+name: Build check
+
+on:
+  push:
+    branches: ["claude/**", "main"]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Xcode version
+        run: xcodebuild -version
+
+      - name: Type-check the app code for iPad and iPhone
+        shell: bash
+        working-directory: LittleMissions.swiftpm
+        run: |
+          SDK=$(xcrun --sdk iphonesimulator --show-sdk-path)
+          find . -name '*.swift' ! -name Package.swift -print0 \
+            | xargs -0 xcrun swiftc -typecheck -parse-as-library -swift-version 5 \
+                -sdk "$SDK" -target arm64-apple-ios17.0-simulator
+
+      - name: Build the Swift Playgrounds app package
+        shell: bash
+        working-directory: LittleMissions.swiftpm
+        run: |
+          xcodebuild -list
+          xcodebuild build -scheme "Little Missions" \
+            -destination 'generic/platform=iOS Simulator' \
+            CODE_SIGNING_ALLOWED=NO 2>&1 | tail -80
+
+      - name: Screenshots on an iPad simulator
+        shell: bash
+        working-directory: LittleMissions.swiftpm
+        run: |
+          DEVICE=$(xcrun simctl list devices available | grep -m1 -E "iPad Pro 13-inch|iPad Pro \(12.9-inch\)" | sed -E 's/^ *(.*) \(([0-9A-F-]{36})\).*/\2/')
+          echo "Device: $DEVICE"
+          xcodebuild build -scheme "Little Missions" -destination "id=$DEVICE" \
+            -derivedDataPath build CODE_SIGNING_ALLOWED=NO > /dev/null
+          APP=$(find build/Build/Products -maxdepth 2 -name "Little Missions.app" | head -1)
+          xcrun simctl boot "$DEVICE"
+          xcrun simctl bootstatus "$DEVICE" -b
+          xcrun simctl install "$DEVICE" "$APP"
+          mkdir -p ../screenshots
+          for tab in jobs today tomorrow stars player briefing; do
+            xcrun simctl terminate "$DEVICE" com.boundaryline.littlemissions || true
+            xcrun simctl launch "$DEVICE" com.boundaryline.littlemissions -startTab "$tab"
+            sleep 6
+            xcrun simctl io "$DEVICE" screenshot "../screenshots/$tab.png"
+          done
+          # Small copies printed into the log, so they can be checked without downloads.
+          for f in ../screenshots/*.png; do
+            sips -Z 1000 -s format jpeg -s formatOptions 60 "$f" --out "${f%.png}.jpg" > /dev/null
+            echo "SHOT-BEGIN $(basename "$f")"; base64 -i "${f%.png}.jpg" | tr -d '\n'; echo; echo "SHOT-END"
+          done
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: screenshots
+          path: screenshots/
+
+  xcode-app:
+    # The TestFlight version: same code, with iCloud family sharing switched on.
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Build for the iOS Simulator (unsigned)
+        shell: bash
+        run: |
+          xcodebuild build -project LittleMissions.xcodeproj -scheme LittleMissions \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build CODE_SIGNING_ALLOWED=NO 2>&1 | tail -40
+          # Make sure the app really contains the compiled program.
+          APP=$(find build/Build/Products -maxdepth 2 -name "Little Missions.app" | head -1)
+          test -f "$APP/Little Missions" || { echo "::error::The app has no program inside. No Swift files were compiled."; ls -la "$APP"; exit 1; }
+          echo "App program found: $(du -h "$APP/Little Missions" | cut -f1)"

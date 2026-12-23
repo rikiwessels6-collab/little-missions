@@ -1,0 +1,149 @@
+name: Add iCloud record types
+
+# One-off. TestFlight builds always use iCloud's live (Production) setup, so
+# the app can't create the "share" record type itself. This adds it to the
+# Development schema with Apple's cktool and a CloudKit management token.
+# Afterwards, deploy Development to Production in the CloudKit Console.
+# Needs the CLOUDKIT_MANAGEMENT_TOKEN and APPLE_TEAM_ID secrets.
+on:
+  workflow_dispatch:
+
+env:
+  CONTAINER: iCloud.com.boundaryline.littlemissions
+
+jobs:
+  schema:
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - name: Save the management token
+        env:
+          CK_TOKEN: ${{ secrets.CLOUDKIT_MANAGEMENT_TOKEN }}
+        run: |
+          if [ -z "$CK_TOKEN" ]; then echo "::error::The CLOUDKIT_MANAGEMENT_TOKEN secret is missing"; exit 1; fi
+          xcrun cktool save-token --type management --method file "$CK_TOKEN"
+
+      - name: Read the Development schema
+        env:
+          TEAM: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          xcrun cktool export-schema --team-id "$TEAM" --container-id "$CONTAINER" \
+            --environment development --output-file "$RUNNER_TEMP/dev.ckdb"
+          cat "$RUNNER_TEMP/dev.ckdb"
+
+      - name: Add any missing record types and import them
+        env:
+          TEAM: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          python3 - "$RUNNER_TEMP/dev.ckdb" "$RUNNER_TEMP/new.ckdb" <<'PY'
+          import sys
+          src, dst = sys.argv[1], sys.argv[2]
+          schema = open(src).read().rstrip()
+          types = {
+              '"cloudkit.share"': '''
+              RECORD TYPE "cloudkit.share" (
+                  "___createTime" TIMESTAMP,
+                  "___createdBy"  REFERENCE,
+                  "___etag"       STRING,
+                  "___modTime"    TIMESTAMP,
+                  "___modifiedBy" REFERENCE,
+                  "___recordID"   REFERENCE QUERYABLE,
+                  "cloudkit.thumbnailImageData" BYTES,
+                  "cloudkit.title" STRING,
+                  "cloudkit.type" STRING,
+                  GRANT WRITE TO "_creator",
+                  GRANT CREATE TO "_icloud",
+                  GRANT READ TO "_world"
+              );''',
+              'FamilyBoard': '''
+              RECORD TYPE FamilyBoard (
+                  "___createTime" TIMESTAMP,
+                  "___createdBy"  REFERENCE,
+                  "___etag"       STRING,
+                  "___modTime"    TIMESTAMP,
+                  "___modifiedBy" REFERENCE,
+                  "___recordID"   REFERENCE,
+                  blob            BYTES,
+                  family          STRING QUERYABLE,
+                  updated         TIMESTAMP,
+                  GRANT WRITE TO "_icloud",
+                  GRANT CREATE TO "_icloud",
+                  GRANT READ TO "_world"
+              );''',
+              'FamilyTick': '''
+              RECORD TYPE FamilyTick (
+                  "___createTime" TIMESTAMP,
+                  "___createdBy"  REFERENCE,
+                  "___etag"       STRING,
+                  "___modTime"    TIMESTAMP,
+                  "___modifiedBy" REFERENCE,
+                  "___recordID"   REFERENCE,
+                  blob            BYTES,
+                  date            TIMESTAMP QUERYABLE SORTABLE,
+                  family          STRING QUERYABLE,
+                  GRANT WRITE TO "_creator",
+                  GRANT CREATE TO "_icloud",
+                  GRANT READ TO "_world"
+              );''',
+              'Proof': '''
+              RECORD TYPE Proof (
+                  "___createTime" TIMESTAMP,
+                  "___createdBy"  REFERENCE,
+                  "___etag"       STRING,
+                  "___modTime"    TIMESTAMP,
+                  "___modifiedBy" REFERENCE,
+                  "___recordID"   REFERENCE,
+                  date            TIMESTAMP,
+                  photo           BYTES,
+                  GRANT WRITE TO "_creator",
+                  GRANT CREATE TO "_icloud",
+                  GRANT READ TO "_world"
+              );''',
+              'FamilyProof': '''
+              RECORD TYPE FamilyProof (
+                  "___createTime" TIMESTAMP,
+                  "___createdBy"  REFERENCE,
+                  "___etag"       STRING,
+                  "___modTime"    TIMESTAMP,
+                  "___modifiedBy" REFERENCE,
+                  "___recordID"   REFERENCE,
+                  blob            BYTES,
+                  date            TIMESTAMP,
+                  family          STRING QUERYABLE,
+                  GRANT WRITE TO "_creator",
+                  GRANT CREATE TO "_icloud",
+                  GRANT READ TO "_world"
+              );''',
+          }
+          added = []
+          extra = ''
+          for name, block in types.items():
+              if ('RECORD TYPE ' + name + ' (') in schema:
+                  continue
+              extra += '\n' + block + '\n'
+              added.append(name)
+          if not added:
+              print('NOTHING_TO_ADD')
+              open(dst, 'w').write('')
+              sys.exit(0)
+          if schema.endswith(')') and 'DEFINE SCHEMA' in schema:
+              schema = schema[:-1].rstrip() + '\n' + extra + ')\n'
+          else:
+              schema = schema + '\n' + extra
+          open(dst, 'w').write(schema)
+          print('Adding: ' + ', '.join(added))
+          print(schema)
+          PY
+          if [ ! -s "$RUNNER_TEMP/new.ckdb" ]; then
+            echo "Every record type is already in Development."
+            exit 0
+          fi
+          xcrun cktool validate-schema --team-id "$TEAM" --container-id "$CONTAINER" \
+            --environment development --file "$RUNNER_TEMP/new.ckdb"
+          xcrun cktool import-schema --team-id "$TEAM" --container-id "$CONTAINER" \
+            --environment development --file "$RUNNER_TEMP/new.ckdb"
+          echo "Done. Now deploy Development to Production in the CloudKit Console."
+
+      - name: Remove the token
+        if: always()
+        run: xcrun cktool remove-token --type management 2>/dev/null || true
