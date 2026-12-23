@@ -52,7 +52,7 @@ struct StreakChip: View {
                         FormDot(day: day, color: palette.primary)
                     }
                 }
-                Text(streak >= 2 ? "\(streak) great mornings. Rest days don't break it." : "Mornings this week. Rest days are fine.")
+                Text(streak >= 2 ? "\(streak) great mornings. Rest days don't break it." : "Your last 7 mornings. Rest days are fine.")
                     .font(.headline)
             }
             .padding(.horizontal, 16)

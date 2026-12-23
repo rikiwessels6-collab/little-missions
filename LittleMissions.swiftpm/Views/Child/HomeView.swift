@@ -8,6 +8,8 @@ struct HomeView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var whatsNext: WhatsNextView.Page?
+    /// The game plan was asked for from What's next; it plays once that sheet closes.
+    @State private var gamePlanAfterSheet = false
     @State private var part: DayPart = .current()
     @State private var lastAutoPart: DayPart = .current()
     @State private var todayKey = DateKey.today
@@ -102,10 +104,15 @@ struct HomeView: View {
                 part = current
             }
         }
-        .sheet(item: $whatsNext) { page in
-            WhatsNextView(page: page, todayKey: todayKey) { picked in
-                part = picked
+        .sheet(item: $whatsNext, onDismiss: {
+            if gamePlanAfterSheet {
+                gamePlanAfterSheet = false
+                briefing.show()
             }
+        }) { page in
+            WhatsNextView(page: page, todayKey: todayKey,
+                          playGamePlan: { gamePlanAfterSheet = true },
+                          openJobs: { picked in part = picked })
             .environmentObject(store)
             .environment(\.effects, effects)
             .environment(\.palette, palette)
@@ -122,9 +129,10 @@ struct HomeView: View {
                 .tint(palette.primary)
         }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active { briefing.showIfMorning(store) }
+            // The full-screen briefing can't open over What's next.
+            if phase == .active && whatsNext == nil { briefing.showIfMorning(store) }
         }
-        .task { briefing.showIfMorning(store) }
+        .task { if whatsNext == nil { briefing.showIfMorning(store) } }
         .fullScreenCover(isPresented: $showPlayerDemo) {
             PlayerMakerView()
                 .environmentObject(store)

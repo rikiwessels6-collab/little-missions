@@ -14,6 +14,8 @@ struct WhatsNextView: View {
     @Environment(\.palette) private var palette
     @State var page: Page
     let todayKey: String
+    /// Asks for the spoken game plan once this sheet has closed.
+    let playGamePlan: () -> Void
     /// Called when the child picks a part of the day to do its jobs.
     let openJobs: (DayPart) -> Void
 
@@ -28,7 +30,10 @@ struct WhatsNextView: View {
                 .padding(.horizontal)
 
                 if page == .today {
-                    GamePlanButton(beforeShow: { dismiss() })
+                    GamePlanButton(action: {
+                        playGamePlan()
+                        dismiss()
+                    })
                         .padding(.horizontal)
                 }
 

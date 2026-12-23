@@ -207,22 +207,14 @@ struct GamePlanButton: View {
     @EnvironmentObject private var store: MissionStore
     @ObservedObject private var briefing = MorningBriefing.shared
     @Environment(\.palette) private var palette
-    /// Runs first, for example to close a sheet the game plan can't open over.
-    var beforeShow: (() -> Void)? = nil
+    /// Used instead of opening the briefing straight away, for example by a
+    /// sheet that must close first.
+    var action: (() -> Void)? = nil
 
     var body: some View {
         if store.settings.briefingMode != .off {
             Button {
-                if let beforeShow {
-                    beforeShow()
-                    let shared = briefing
-                    Task { @MainActor in
-                        try? await Task.sleep(nanoseconds: 500_000_000)
-                        shared.show()
-                    }
-                } else {
-                    briefing.show()
-                }
+                if let action { action() } else { briefing.show() }
             } label: {
                 HStack(spacing: 14) {
                     Image(systemName: "megaphone.fill")

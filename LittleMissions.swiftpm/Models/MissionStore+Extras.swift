@@ -133,37 +133,63 @@ extension MissionStore {
         return !parts.isEmpty && parts.allSatisfy { wasPartDone($0, on: date) }
     }
 
+    /// True if that part of a date had any jobs (days without any are skipped by streaks).
+    func hadJobs(_ part: DayPart, on date: Date) -> Bool {
+        !tiles(for: part, on: date).filter { !$0.isOneOff }.isEmpty
+    }
+
+    func hadAnyJobs(on date: Date) -> Bool {
+        DayPart.allCases.contains { hadJobs($0, on: date) }
+    }
+
     /// Mornings with every job done, in a run that allows two rest days a
     /// week (today counts once it's done).
-    var morningStreak: Int { cachedStat("morningStreak-\(DateKey.today)") { streak { wasPartDone(.morning, on: $0) } } }
+    var morningStreak: Int {
+        cachedStat("morningStreak-\(DateKey.today)") {
+            GentleStreak.run(today: Date(), calendar: .current,
+                             scheduled: { hadJobs(.morning, on: $0) },
+                             played: { wasPartDone(.morning, on: $0) })
+        }
+    }
 
     /// Days with every job done, in a run that allows two rest days a week.
-    var dayStreak: Int { cachedStat("dayStreak-\(DateKey.today)") { streak { wasWholeDayDone(on: $0) } } }
+    var dayStreak: Int {
+        cachedStat("dayStreak-\(DateKey.today)") {
+            GentleStreak.run(today: Date(), calendar: .current,
+                             scheduled: { hadAnyJobs(on: $0) },
+                             played: { wasWholeDayDone(on: $0) })
+        }
+    }
 
     /// The last seven mornings for the form guide, oldest first.
     var morningForm: [GentleStreak.FormDay] {
-        GentleStreak.formGuide(today: Date(), calendar: .current) { wasPartDone(.morning, on: $0) }
+        GentleStreak.formGuide(today: Date(), calendar: .current, played: { wasPartDone(.morning, on: $0) })
     }
 
-    private func streak(_ done: (Date) -> Bool) -> Int {
-        GentleStreak.run(today: Date(), calendar: .current, played: done)
-    }
-
-    /// The longest run in the last 60 days, so a trophy stays won after a missed day.
-    private func bestRun(_ done: (Date) -> Bool) -> Int {
+    /// The longest run in the last 60 days, so a trophy stays won after a
+    /// missed day. Each day is looked up once, then the runs are counted.
+    private func bestRun(scheduled: (Date) -> Bool, played: (Date) -> Bool) -> Int {
         let calendar = Calendar.current
         let today = calendar.startOfDay(for: Date())
-        let days: [(date: Date, played: Bool)] = (0..<60).reversed().compactMap { offset in
-            guard let day = calendar.date(byAdding: .day, value: -offset, to: today) else { return nil }
-            return (date: day, played: done(day))
+        guard let start = calendar.date(byAdding: .day, value: -59, to: today) else { return 0 }
+        var playedDays = Set<Date>()
+        var scheduledDays = Set<Date>()
+        var day = start
+        while day <= today {
+            if played(day) { playedDays.insert(day) }
+            if scheduled(day) { scheduledDays.insert(day) }
+            guard let next = calendar.date(byAdding: .day, value: 1, to: day) else { break }
+            day = next
         }
-        return GentleStreak.bestRun(days: days, calendar: calendar)
+        return GentleStreak.bestRun(from: start, to: today, calendar: calendar,
+                                    scheduled: { scheduledDays.contains(calendar.startOfDay(for: $0)) },
+                                    played: { playedDays.contains(calendar.startOfDay(for: $0)) })
     }
 
     var trophies: [Trophy] {
         let jobs = data.tilesDone.values.reduce(0) { $0 + $1.count }
-        let mornings = bestRun { wasPartDone(.morning, on: $0) }
-        let days = bestRun { wasWholeDayDone(on: $0) }
+        let mornings = bestRun(scheduled: { hadJobs(.morning, on: $0) }, played: { wasPartDone(.morning, on: $0) })
+        let days = bestRun(scheduled: { hadAnyJobs(on: $0) }, played: { wasWholeDayDone(on: $0) })
         let brave = data.braveTries.count
         let earned = starsEarned
         let packed = data.kitPacked.values.reduce(0) { $0 + $1.count }

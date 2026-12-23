@@ -91,7 +91,9 @@ extension AppData {
     /// Mornings with every job done, in a run that allows two rest days a
     /// week (today counts once it's done).
     var morningStreak: Int {
-        GentleStreak.run(today: Date(), calendar: .current) { wasPartDone(.morning, on: $0) }
+        GentleStreak.run(today: Date(), calendar: .current,
+                         scheduled: { day in !tiles(for: .morning, on: day).filter { !$0.isOneOff }.isEmpty },
+                         played: { wasPartDone(.morning, on: $0) })
     }
 }
 

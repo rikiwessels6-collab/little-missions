@@ -7,7 +7,7 @@ enum ToneSynth {
     static let sampleRate = 22_050
 
     /// A 16-bit mono WAV file holding the samples (each -1 to 1).
-    static func wav(samples: [Float], sampleRate: Int = sampleRate) -> Data {
+    static func wav(samples: [Float], sampleRate: Int = ToneSynth.sampleRate) -> Data {
         var data = Data()
         func append(_ text: String) { data.append(contentsOf: Array(text.utf8)) }
         func append32(_ value: UInt32) { withUnsafeBytes(of: value.littleEndian) { data.append(contentsOf: $0) } }

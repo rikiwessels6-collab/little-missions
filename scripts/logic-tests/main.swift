@@ -58,13 +58,30 @@ func testNothingPlayedIsZero() {
 }
 
 func testBestRunKeepsLongest() {
-    // 6 played, then a week with 3 misses ends it, then 2 played.
-    let start = day("2026-12-07")
-    let pattern: [Bool] = [true, true, true, true, true, true, false, // week 1: one rest
-                           false, false, false, true, true, false, false] // week 2: three misses then 2 played
-    let days = pattern.enumerated().map { (date: calendar.date(byAdding: .day, value: $0.offset, to: start)!, played: $0.element) }
-    let best = GentleStreak.bestRun(days: days, calendar: calendar)
+    // Week 1 (7-13 Dec): six played, Sunday rests. Week 2: three misses, then 2 played, then misses.
+    let played = playedSet(["2026-12-07", "2026-12-08", "2026-12-09", "2026-12-10", "2026-12-11",
+                            "2026-12-12", "2026-12-17", "2026-12-18"])
+    let best = GentleStreak.bestRun(from: day("2026-12-07"), to: day("2026-12-20"), calendar: calendar, played: played)
     check(best == 6, "testBestRunKeepsLongest", "got \(best)")
+}
+
+func testBestRunAgreesWithRun() {
+    // Mon-Sun: miss, miss, done, miss, done, done, done. The run on Sunday is 4,
+    // so the best run must be at least 4 (a trophy never lags the streak).
+    let played = playedSet(["2026-12-09", "2026-12-11", "2026-12-12", "2026-12-13"])
+    let run = GentleStreak.run(today: day("2026-12-13"), calendar: calendar, played: played)
+    let best = GentleStreak.bestRun(from: day("2026-12-07"), to: day("2026-12-13"), calendar: calendar, played: played)
+    check(run == 4 && best == 4, "testBestRunAgreesWithRun", "run \(run) best \(best)")
+}
+
+func testDaysWithNoJobsAreSkipped() {
+    // Weekends have no jobs: they use no rest days. Mon-Fri played both weeks,
+    // plus one miss on Wednesday 16th (a rest day).
+    let played = playedSet(["2026-12-07", "2026-12-08", "2026-12-09", "2026-12-10", "2026-12-11",
+                            "2026-12-14", "2026-12-15", "2026-12-17", "2026-12-18"])
+    let weekday: (Date) -> Bool = { calendar.component(.weekday, from: $0) != 1 && calendar.component(.weekday, from: $0) != 7 }
+    let run = GentleStreak.run(today: day("2026-12-18"), calendar: calendar, scheduled: weekday, played: played)
+    check(run == 9, "testDaysWithNoJobsAreSkipped", "got \(run)")
 }
 
 func testFormGuideMarksToday() {
@@ -98,6 +115,8 @@ testThreeMissesInAWeekEndsTheRun()
 testTodayNotDoneDoesNotBreak()
 testNothingPlayedIsZero()
 testBestRunKeepsLongest()
+testBestRunAgreesWithRun()
+testDaysWithNoJobsAreSkipped()
 testFormGuideMarksToday()
 testWavHeader()
 testCuesAreShortAndInRange()
