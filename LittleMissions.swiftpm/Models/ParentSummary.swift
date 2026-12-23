@@ -139,7 +139,7 @@ struct ChildDaySummary: Identifiable {
         needsSetup = data.isStarterBoard
         let board = data.board(for: key)
         id = profile.id
-        name = data.settings.childName
+        name = data.settings.parentName
         icon = data.settings.childIcon ?? profile.icon
         look = data.settings.avatar
         self.board = board
@@ -196,7 +196,7 @@ struct ParentActivity: Identifiable {
 
     /// Today's events for one child, newest first.
     static func today(for profile: ChildProfile, data: AppData, now: Date = Date()) -> [ParentActivity] {
-        let name = data.settings.childName
+        let name = data.settings.parentName
         let calendar = Calendar.current
         var list: [ParentActivity] = []
         for event in data.starEvents where calendar.isDate(event.date, inSameDayAs: now) {

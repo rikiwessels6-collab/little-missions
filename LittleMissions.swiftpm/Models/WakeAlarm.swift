@@ -66,13 +66,13 @@ final class WakeAlarm: ObservableObject {
             }
             #if canImport(AlarmKit)
             if #available(iOS 26.0, *) {
-                if await scheduleRealAlarms(mornings, sound: settings.wakeSound, name: settings.childName) {
+                if await scheduleRealAlarms(mornings, sound: settings.wakeSound, name: settings.spokenName) {
                     method = .realAlarm
                     return
                 }
             }
             #endif
-            await scheduleNotifications(mornings, sound: settings.wakeSound, name: settings.childName)
+            await scheduleNotifications(mornings, sound: settings.wakeSound, name: settings.spokenName)
             method = .notification
         }
     }

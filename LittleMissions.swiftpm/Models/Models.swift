@@ -791,7 +791,8 @@ enum Season {
 }
 
 struct AppSettings: Codable, Hashable {
-    var childName: String = "Alex"
+    /// Blank until a grown-up types one (no made-up starter name).
+    var childName: String = ""
     var blockMinutes: Int = 6
     var breakMinutes: Int = 2
     var calmPassMinutes: Int = 5
@@ -846,6 +847,20 @@ struct AppSettings: Codable, Hashable {
     var themeSetAt: Date = .distantPast
     /// The child's picture, shared so the iPad and parents' phones show the same one.
     var childIcon: String? = nil
+    /// Older versions started every board with the name "Alex". That made-up
+    /// name is cleared once, so a board nobody named shows no name.
+    var defaultNameCleared: Bool = true
+
+    /// The name as typed, without stray spaces. Empty when none is set.
+    var trimmedName: String { childName.trimmingCharacters(in: .whitespacesAndNewlines) }
+    /// For grown-ups' screens and alerts: the name, or "Your child".
+    var parentName: String { trimmedName.isEmpty ? "Your child" : trimmedName }
+    /// The same, in the middle of a sentence: the name, or "your child".
+    var nameInSentence: String { trimmedName.isEmpty ? "your child" : trimmedName }
+    /// For words spoken or shown to the child: the name, or "Champ".
+    var spokenName: String { trimmedName.isEmpty ? "Champ" : trimmedName }
+    /// "Hi Jackson", or just "Hi" with no name.
+    var greeting: String { trimmedName.isEmpty ? "Hi" : "Hi \(trimmedName)" }
 
     func wakeMinute(for board: TileBoard) -> Int {
         wakeMinutes[board.rawValue] ?? board.defaultWakeMinute
@@ -890,6 +905,10 @@ struct AppSettings: Codable, Hashable {
         centsPerStar = try c.decodeIfPresent(Int.self, forKey: .centsPerStar) ?? d.centsPerStar
         themeSetAt = try c.decodeIfPresent(Date.self, forKey: .themeSetAt) ?? .distantPast
         childIcon = try c.decodeIfPresent(String.self, forKey: .childIcon)
+        if !(try c.decodeIfPresent(Bool.self, forKey: .defaultNameCleared) ?? false) {
+            if childName == "Alex" { childName = "" }
+        }
+        defaultNameCleared = true
     }
 }
 

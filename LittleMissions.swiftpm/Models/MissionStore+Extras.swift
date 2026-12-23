@@ -225,7 +225,7 @@ extension MissionStore {
     /// The week, as words to read out.
     func weekReviewSpeech() -> String {
         let w = weekReview
-        let name = data.settings.childName
+        let name = data.settings.spokenName
         var lines = ["Here's your week, \(name)!"]
         lines.append(w.jobs == 1 ? "You ticked off 1 job." : "You ticked off \(w.jobs) jobs.")
         lines.append(w.stars == 1 ? "You earned 1 star." : "You earned \(w.stars) stars.")

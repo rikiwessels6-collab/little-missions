@@ -525,7 +525,7 @@ struct SendCheerView: View {
                 } header: {
                     Text("Message")
                 } footer: {
-                    Text("Up to 140 letters. It pops up on \(store.settings.childName)'s board.")
+                    Text("Up to 140 letters. It pops up on \(store.settings.nameInSentence)'s board.")
                 }
                 Section {
                     Button(sent ? "Sent!" : "Send cheer") {

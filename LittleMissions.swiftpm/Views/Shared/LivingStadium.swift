@@ -340,3 +340,20 @@ struct FieldMarkings: View {
         }
     }
 }
+
+/// A still, softened copy of the board's scene, behind the child's other
+/// screens (Today, Tomorrow, stars, the morning briefing). It follows the
+/// chosen theme and colours, so changing the theme changes every screen,
+/// and it never animates, so it costs nothing while the screen is up.
+struct ThemedPageBackground: View {
+    var part: DayPart = .current()
+
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        LivingStadiumBackground(part: part, progress: 0.4, paused: true)
+            .overlay(Theme.pageBackground.opacity(colorScheme == .dark ? 0.6 : 0.55).ignoresSafeArea())
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+}

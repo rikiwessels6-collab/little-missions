@@ -72,7 +72,15 @@ struct HomeView: View {
                 .frame(maxHeight: .infinity, alignment: .top)
             }
             .padding(.top, 8)
-            .background(Theme.pageBackground)
+            .background {
+                // The job board draws its own living scene; the other tabs
+                // get a still copy, so every screen follows the theme.
+                if day == .jobs {
+                    Theme.pageBackground.ignoresSafeArea()
+                } else {
+                    ThemedPageBackground(part: part)
+                }
+            }
             .toolbar(.hidden, for: .navigationBar)
         }
             if let cheer = store.unseenCheer, levelUp == nil {
@@ -172,7 +180,7 @@ struct HomeView: View {
                 if store.extras.profiles && store.profiles.count > 1 {
                     ProfileSwitcher()
                 } else {
-                    Text("Hi \(store.settings.childName)")
+                    Text(store.settings.greeting)
                         .font(.title3.weight(.semibold))
                         .foregroundStyle(.secondary)
                 }

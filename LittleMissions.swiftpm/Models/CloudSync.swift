@@ -213,7 +213,7 @@ final class CloudSync: ObservableObject {
 
         if share?.url == nil || share?.publicPermission != .readWrite {
             let toSave = share ?? CKShare(recordZoneID: zoneID)
-            toSave[CKShare.SystemFieldKey.title] = "\(store.settings.childName)'s Little Missions" as CKRecordValue
+            toSave[CKShare.SystemFieldKey.title] = (store.settings.trimmedName.isEmpty ? "Little Missions" : "\(store.settings.trimmedName)'s Little Missions") as CKRecordValue
             toSave.publicPermission = .readWrite
             let saved = try await Self.save([toSave], in: db, policy: .allKeys)
             share = saved.first as? CKShare
@@ -507,7 +507,8 @@ final class CloudSync: ObservableObject {
         for raw in fresh.suffix(5) {
             // Ticks carry the child's name as "Name|what", so phones know which child.
             let parts = raw.0.split(separator: "|", maxSplits: 1).map(String.init)
-            let name = parts.count == 2 ? parts[0] : (store?.settings.childName ?? "Your child")
+            let fallback = store?.settings.parentName ?? "Your child"
+            let name = parts.count == 2 ? (parts[0].isEmpty ? fallback : parts[0]) : fallback
             let tick = (parts.count == 2 ? parts[1] : raw.0, raw.1)
             let content = UNMutableNotificationContent()
             content.title = "Little Missions"

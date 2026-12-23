@@ -71,7 +71,7 @@ struct ParentChildView: View {
                             }
                         } footer: {
                             if part == .bedtime {
-                                Text("Ticking a job here counts for \(store.settings.childName) and adds the star, the same as on the iPad.")
+                                Text("Ticking a job here counts for \(store.settings.nameInSentence) and adds the star, the same as on the iPad.")
                             }
                         }
                     }
@@ -99,7 +99,7 @@ struct ParentChildView: View {
                     Section("Latest stars") {
                         ForEach(store.recentStars.prefix(6)) { event in
                             HStack {
-                                Text(ParentActivity.phrase(event.reason, name: store.settings.childName))
+                                Text(ParentActivity.phrase(event.reason, name: store.settings.parentName))
                                     .font(.subheadline)
                                 Spacer()
                                 Text(event.amount > 0 ? "+\(event.amount)" : "\(event.amount)")

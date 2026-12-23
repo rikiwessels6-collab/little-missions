@@ -267,7 +267,7 @@ struct JobsBoardView: View {
         guard store.settings.commentatorOn else { return }
         let list = store.tiles(for: part)
         let done = list.filter { store.isTileDone($0.id, dateKey: dateKey) }.count
-        let text = Footy.call(sport: store.settings.sport, name: store.settings.childName, done: done, total: list.count)
+        let text = Footy.call(sport: store.settings.sport, name: store.settings.spokenName, done: done, total: list.count)
         callID += 1
         let id = callID
         withAnimation(.spring(response: 0.45, dampingFraction: 0.8)) { call = text }
@@ -495,7 +495,7 @@ struct PartDoneOverlay: View {
                         .transition(.scale.combined(with: .opacity))
                 }
                 if playerOfMatch {
-                    PlayerOfMatchCard(sport: palette.sport, name: store.settings.childName, starsToday: starsToday)
+                    PlayerOfMatchCard(sport: palette.sport, name: store.settings.spokenName, starsToday: starsToday)
                 }
                 Button(action: kick) {
                     Label(Footy.kickButton(sport: palette.sport), systemImage: palette.sport.figureIcon)

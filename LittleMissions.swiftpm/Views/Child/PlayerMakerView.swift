@@ -78,7 +78,7 @@ struct PlayerMakerView: View {
                     if let saved = store.settings.avatar {
                         look = saved
                     } else {
-                        look.backName = String(store.settings.childName.uppercased().prefix(12))
+                        look.backName = String(store.settings.trimmedName.uppercased().prefix(12))
                     }
                     loaded = true
                 }

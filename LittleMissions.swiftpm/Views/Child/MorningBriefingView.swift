@@ -108,7 +108,7 @@ struct MorningBriefingView: View {
         .padding(28)
         .frame(maxWidth: 900)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Theme.pageBackground.ignoresSafeArea())
+        .background(ThemedPageBackground())
         .onAppear {
             parts = Self.makeParts(store)
             play(from: 0)
@@ -158,7 +158,7 @@ struct MorningBriefingView: View {
     // MARK: The words
 
     static func makeParts(_ store: MissionStore) -> [BriefingPart] {
-        let name = store.settings.childName
+        let name = store.settings.spokenName
         let key = DateKey.today
         let board = store.board(for: key)
         let day = DateKey.dayName(for: key)
