@@ -26,8 +26,9 @@ struct BlockTimerView: View {
     @State private var movementIdea = ""
     @State private var celebrate = 0
 
-    /// Once a second is plenty: the screen shows whole minutes.
-    private let ticker = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
+    /// Twice a second, so the seconds count down evenly. Only the counting
+    /// phases change anything on screen.
+    private let ticker = Timer.publish(every: 0.5, on: .main, in: .common).autoconnect()
 
     private var blockSeconds: TimeInterval {
         TimeInterval(max(1, mission.blockMinutes ?? store.settings.blockMinutes) * 60)
@@ -92,9 +93,11 @@ struct BlockTimerView: View {
             VStack(spacing: 24) {
                 TimerRing(progress: 1 - remaining / blockSeconds, color: palette.primary) {
                     VStack {
-                        Text(Self.minutesText(remaining))
-                            .font(.system(size: 44, weight: .bold, design: .rounded))
-                            .contentTransition(.numericText())
+                        Text(Self.clockText(remaining))
+                            .font(.system(size: 64, weight: .heavy, design: .rounded).monospacedDigit())
+                            .contentTransition(.numericText(countsDown: true))
+                            .animation(effects.animates ? .snappy : nil, value: Self.clockText(remaining))
+                            .accessibilityLabel(Self.minutesText(remaining) + " left")
                         Text("left in block \(block)")
                             .font(.title3)
                             .foregroundStyle(.secondary)
@@ -114,7 +117,7 @@ struct BlockTimerView: View {
                     VStack {
                         Text("Paused")
                             .font(.system(size: 40, weight: .bold, design: .rounded))
-                        Text(Self.minutesText(remaining) + " left")
+                        Text(Self.clockText(remaining) + " left")
                             .font(.title3)
                             .foregroundStyle(.secondary)
                     }
@@ -169,10 +172,12 @@ struct BlockTimerView: View {
                 Text(movementIdea)
                     .font(.system(size: 36, weight: .bold, design: .rounded))
                     .multilineTextAlignment(.center)
-                Text(Self.minutesText(remaining) + " left")
-                    .font(.title2)
+                Text(Self.clockText(remaining))
+                    .font(.system(size: 52, weight: .heavy, design: .rounded).monospacedDigit())
                     .foregroundStyle(.secondary)
-                    .contentTransition(.numericText())
+                    .contentTransition(.numericText(countsDown: true))
+                    .animation(effects.animates ? .snappy : nil, value: Self.clockText(remaining))
+                    .accessibilityLabel(Self.minutesText(remaining) + " left")
                 Button("I'm ready for the next block") {
                     withAnimation(.spring) { phase = .breakDone }
                 }
@@ -206,6 +211,13 @@ struct BlockTimerView: View {
         withAnimation(.spring(response: 0.5, dampingFraction: 0.7)) { phase = .blockDone }
     }
 
+    /// The time left as a clock, like 4:59, counting down each second.
+    static func clockText(_ seconds: TimeInterval) -> String {
+        let whole = max(0, Int(seconds.rounded(.up)))
+        let secs = whole % 60
+        return "\(whole / 60):\(secs < 10 ? "0" : "")\(secs)"
+    }
+
     static func minutesText(_ seconds: TimeInterval) -> String {
         if seconds >= 60 {
             let minutes = Int((seconds / 60).rounded(.up))
@@ -229,7 +241,7 @@ struct TimerRing<RingLabel: View>: View {
                 .trim(from: 0, to: min(max(progress, 0), 1))
                 .stroke(color, style: StrokeStyle(lineWidth: 26, lineCap: .round))
                 .rotationEffect(.degrees(-90))
-                .animation(.linear(duration: 1), value: progress)
+                .animation(.linear(duration: 0.5), value: progress)
             label()
         }
         .frame(width: 300, height: 300)

@@ -38,8 +38,10 @@ struct TileTimerView: View {
                 .multilineTextAlignment(.center)
 
             // Built once per body pass, not on every tick, so the photo is
-            // not looked up twice a second.
-            let photo = picture
+            // not looked up twice a second. It moves with the job while the
+            // timer runs (a toothbrush scrubbing, soapy hands...).
+            let photo = JobMotionView(motion: JobMotion.forJob(title: tile.title, icon: tile.icon),
+                                      active: running, size: 96) { picture }
             // Only ticks while the timer runs: before Start, while paused and
             // after the time is up nothing on the ring changes.
             TimelineView(.animation(minimumInterval: 0.5, paused: !running)) { context in
@@ -53,17 +55,24 @@ struct TileTimerView: View {
                                 style: StrokeStyle(lineWidth: 26, lineCap: .round))
                         .rotationEffect(.degrees(-90))
                         .animation(effects.animates ? .linear(duration: 0.5) : nil, value: left)
-                    VStack(spacing: 10) {
+                    VStack(spacing: 6) {
                         photo
+                        if running || usedBefore > 0 {
+                            Text(BlockTimerView.clockText(left))
+                                .font(.system(size: 46, weight: .heavy, design: .rounded).monospacedDigit())
+                                .contentTransition(.numericText(countsDown: true))
+                                .animation(effects.animates ? .snappy : nil, value: BlockTimerView.clockText(left))
+                                .accessibilityHidden(true)
+                        }
                         Text(caption(left: left))
-                            .font(.title2.weight(.semibold))
+                            .font(.title3.weight(.semibold))
                             .multilineTextAlignment(.center)
                             .foregroundStyle(.secondary)
                             .contentTransition(.numericText())
                     }
-                    .padding(40)
+                    .padding(44)
                 }
-                .frame(maxWidth: 380, maxHeight: 380)
+                .frame(maxWidth: 420, maxHeight: 420)
                 .onChange(of: left <= 0) { _, isUp in
                     if isUp && running && !timeUp { finishTime() }
                 }

@@ -176,7 +176,7 @@ struct MorningBriefingView: View {
         if !jobs.isEmpty {
             let names = jobs.map { $0.title.lowercased() }
             parts.append(BriefingPart(icons: jobs.map(\.icon),
-                                      text: "Your morning jobs: \(Self.list(names)). That's \(jobs.count) to score a try."))
+                                      text: "Your morning jobs are \(Self.list(names)). That's \(jobs.count) to score a try."))
         }
 
         let events = store.events(on: key)
