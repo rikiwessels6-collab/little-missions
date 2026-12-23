@@ -798,7 +798,7 @@ struct AppSettings: Codable, Hashable {
     var calmPassMinutes: Int = 5
     var parentPIN: String? = nil
     var effects: EffectsLevel = .full
-    var soundsOn: Bool = false
+    var soundsOn: Bool = true
     var hapticsOn: Bool = true
     var movementIdeas: [String] = SampleData.movementIdeas
     var colorTheme: ColorTheme = .teamMaroon
@@ -850,6 +850,8 @@ struct AppSettings: Codable, Hashable {
     /// Older versions started every board with the name "Alex". That made-up
     /// name is cleared once, so a board nobody named shows no name.
     var defaultNameCleared: Bool = true
+    /// Sounds used to start off. Older saves switch them on once; a later "off" stays off.
+    var soundsDefaultApplied: Bool = true
 
     /// The name as typed, without stray spaces. Empty when none is set.
     var trimmedName: String { childName.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -909,6 +911,7 @@ struct AppSettings: Codable, Hashable {
             if childName == "Alex" { childName = "" }
         }
         defaultNameCleared = true
+        soundsDefaultApplied = try c.decodeIfPresent(Bool.self, forKey: .soundsDefaultApplied) ?? false
     }
 }
 
