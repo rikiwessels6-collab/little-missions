@@ -37,7 +37,12 @@ struct TileTimerView: View {
                 .font(.largeTitle.bold())
                 .multilineTextAlignment(.center)
 
-            TimelineView(.periodic(from: .now, by: 0.5)) { context in
+            // Built once per body pass, not on every tick, so the photo is
+            // not looked up twice a second.
+            let photo = picture
+            // Only ticks while the timer runs: before Start, while paused and
+            // after the time is up nothing on the ring changes.
+            TimelineView(.animation(minimumInterval: 0.5, paused: !running)) { context in
                 let left = secondsLeft(at: context.date)
                 ZStack {
                     Circle()
@@ -49,7 +54,7 @@ struct TileTimerView: View {
                         .rotationEffect(.degrees(-90))
                         .animation(effects.animates ? .linear(duration: 0.5) : nil, value: left)
                     VStack(spacing: 10) {
-                        picture
+                        photo
                         Text(caption(left: left))
                             .font(.title2.weight(.semibold))
                             .multilineTextAlignment(.center)
@@ -118,7 +123,7 @@ struct TileTimerView: View {
 
     @ViewBuilder
     private var picture: some View {
-        if let image = PhotoStore.image(tile.photoID) {
+        if let image = PhotoStore.image(tile.photoID, maxPoints: 200) {
             Image(uiImage: image)
                 .resizable()
                 .scaledToFill()

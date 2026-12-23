@@ -26,7 +26,8 @@ struct BlockTimerView: View {
     @State private var movementIdea = ""
     @State private var celebrate = 0
 
-    private let ticker = Timer.publish(every: 0.5, on: .main, in: .common).autoconnect()
+    /// Once a second is plenty: the screen shows whole minutes.
+    private let ticker = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
     private var blockSeconds: TimeInterval {
         TimeInterval(max(1, mission.blockMinutes ?? store.settings.blockMinutes) * 60)
@@ -49,16 +50,21 @@ struct BlockTimerView: View {
         .celebration(trigger: celebrate, confetti: false, star: true)
         .softHaptic(.success, trigger: celebrate, enabled: effects.hapticsOn)
         .onReceive(ticker) { date in
-            now = date
+            // Only the counting phases show the time, so only they redraw.
             switch phase {
-            case .working(let end) where date >= end:
-                blockFinished()
-            case .movement(let end) where date >= end:
-                withAnimation(.spring) { phase = .breakDone }
+            case .working(let end):
+                now = date
+                if date >= end { blockFinished() }
+            case .movement(let end):
+                now = date
+                if date >= end { withAnimation(.spring) { phase = .breakDone } }
             default:
                 break
             }
         }
+        // `now` stands still between counting phases, so catch it up the
+        // moment a block or break starts.
+        .onChange(of: phase) { _, _ in now = Date() }
         .onAppear { UIApplication.shared.isIdleTimerDisabled = true }
         .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
     }
@@ -222,7 +228,7 @@ struct TimerRing<RingLabel: View>: View {
                 .trim(from: 0, to: min(max(progress, 0), 1))
                 .stroke(color, style: StrokeStyle(lineWidth: 26, lineCap: .round))
                 .rotationEffect(.degrees(-90))
-                .animation(.linear(duration: 0.5), value: progress)
+                .animation(.linear(duration: 1), value: progress)
             label()
         }
         .frame(width: 300, height: 300)
@@ -260,7 +266,8 @@ struct MovingFigure: View {
     @Environment(\.effects) private var effects
 
     var body: some View {
-        if effects.animates {
+        // An endless loop, so only on the Full effects setting.
+        if effects.ambientMotion {
             figure
                 .phaseAnimator([0.0, 1.0]) { view, phase in
                     view

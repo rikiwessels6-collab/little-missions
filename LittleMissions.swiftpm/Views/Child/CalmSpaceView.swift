@@ -69,8 +69,10 @@ struct CalmSpaceView: View {
         }
     }
 
+    /// The endless breathing loop only runs on the Full effects setting;
+    /// otherwise the circle rests at its full size.
     private func breathe() {
-        if effects.animates {
+        if effects.ambientMotion {
             withAnimation(.easeInOut(duration: 4).repeatForever(autoreverses: true)) {
                 breatheIn = true
             }

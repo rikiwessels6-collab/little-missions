@@ -181,7 +181,7 @@ struct HomeView: View {
                     .contentTransition(.numericText())
             }
             Spacer()
-            if let badge = PhotoStore.image(store.settings.badgePhotoID) {
+            if let badge = PhotoStore.image(store.settings.badgePhotoID, maxPoints: 110) {
                 Image(uiImage: badge)
                     .resizable()
                     .scaledToFill()

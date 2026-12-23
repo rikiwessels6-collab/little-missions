@@ -31,7 +31,7 @@ struct JobBoardEditorView: View {
                             editing = tile
                         } label: {
                             HStack(spacing: 12) {
-                                if let image = PhotoStore.image(tile.photoID) {
+                                if let image = PhotoStore.image(tile.photoID, maxPoints: 80) {
                                     Image(uiImage: image)
                                         .resizable()
                                         .scaledToFill()

@@ -348,25 +348,38 @@ struct TryMomentStage: View {
 }
 
 /// Little bursts of light in the stands, like phones and cameras going off.
+/// They go off for a few seconds during the moment, then stop, and only on
+/// the Full effects setting.
 private struct CameraFlashes: View {
     @Environment(\.effects) private var effects
+    /// Set after a few seconds, so the timeline stops redrawing.
+    @State private var over = false
+
+    private var flashing: Bool { effects.ambientMotion && !over }
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 15.0, paused: !effects.animates)) { context in
-            let t = context.date.timeIntervalSinceReferenceDate
-            Canvas { ctx, size in
-                guard effects.animates else { return }
-                for i in 0..<14 {
-                    let cycle = (t * 1.7 + Double(i) * 0.37).truncatingRemainder(dividingBy: 2.2)
-                    guard cycle < 0.12 else { continue }
-                    let x = CGFloat((i * 137) % 100) / 100 * size.width
-                    let y = size.height * (0.16 + CGFloat((i * 59) % 100) / 100 * 0.26)
-                    ctx.fill(Path(ellipseIn: CGRect(x: x - 4, y: y - 4, width: 8, height: 8)), with: .color(.white))
-                    ctx.fill(Path(ellipseIn: CGRect(x: x - 10, y: y - 10, width: 20, height: 20)), with: .color(.white.opacity(0.25)))
+        TimelineView(.animation(minimumInterval: 1.0 / 15.0, paused: !flashing)) { context in
+            if flashing {
+                let t = context.date.timeIntervalSinceReferenceDate
+                Canvas { ctx, size in
+                    for i in 0..<14 {
+                        let cycle = (t * 1.7 + Double(i) * 0.37).truncatingRemainder(dividingBy: 2.2)
+                        guard cycle < 0.12 else { continue }
+                        let x = CGFloat((i * 137) % 100) / 100 * size.width
+                        let y = size.height * (0.16 + CGFloat((i * 59) % 100) / 100 * 0.26)
+                        ctx.fill(Path(ellipseIn: CGRect(x: x - 4, y: y - 4, width: 8, height: 8)), with: .color(.white))
+                        ctx.fill(Path(ellipseIn: CGRect(x: x - 10, y: y - 10, width: 20, height: 20)), with: .color(.white.opacity(0.25)))
+                    }
                 }
             }
         }
         .allowsHitTesting(false)
+        .task {
+            over = false
+            try? await Task.sleep(nanoseconds: 3_000_000_000)
+            guard !Task.isCancelled else { return }
+            over = true
+        }
     }
 }
 

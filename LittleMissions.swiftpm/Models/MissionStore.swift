@@ -5,7 +5,15 @@ import SwiftUI
 /// No accounts, no internet.
 @MainActor
 final class MissionStore: ObservableObject {
-    @Published private(set) var data: AppData
+    @Published private(set) var data: AppData {
+        didSet { statsCache.removeAll(keepingCapacity: true) }
+    }
+
+    /// Totals worked out from `data` (stars, streaks), kept until `data` changes,
+    /// so views can read them on every redraw without scanning the whole history.
+    private var statsCache: [String: Int] = [:]
+    /// Other children's boards read from disk, kept until they change.
+    private var inactiveCache: [String: AppData] = [:]
 
     /// Bumps when the child earns a star, so views can celebrate.
     @Published var starPulse: Int = 0
@@ -85,6 +93,7 @@ final class MissionStore: ObservableObject {
     func switchProfile(to id: String) {
         guard id != profileID, profiles.contains(where: { $0.id == id }) else { return }
         saveNow()
+        inactiveCache.removeAll()
         profileID = id
         fileURL = Self.fileURL(for: id)
         data = Self.loadData(for: id) ?? {
@@ -130,22 +139,28 @@ final class MissionStore: ObservableObject {
         guard id != ChildProfile.mainID else { return }
         if id == profileID { switchProfile(to: ChildProfile.mainID) }
         profiles.removeAll { $0.id == id }
+        inactiveCache[id] = nil
         try? FileManager.default.removeItem(at: Self.fileURL(for: id))
         saveProfileList()
     }
 
     /// Another child's saved board (for sync). The active child's comes from `data`.
     func storedData(for id: String) -> AppData? {
-        id == profileID ? data : Self.loadData(for: id)
+        if id == profileID { return data }
+        if let cached = inactiveCache[id] { return cached }
+        let loaded = Self.loadData(for: id)
+        inactiveCache[id] = loaded
+        return loaded
     }
 
     /// A board for a child who isn't showing, merged with a copy from another device.
     func mergeInactive(_ remote: AppData, for id: String) {
         guard id != profileID else { return }
-        let merged = Self.loadData(for: id).map { SyncMerge.merge(local: $0, remote: remote) } ?? remote
+        let merged = storedData(for: id).map { SyncMerge.merge(local: $0, remote: remote) } ?? remote
         if let raw = try? JSONEncoder.app.encode(merged) {
             try? raw.write(to: Self.fileURL(for: id), options: [.atomic])
         }
+        inactiveCache[id] = merged
         boardsRevision += 1
         let name = merged.settings.childName
         if let index = profiles.firstIndex(where: { $0.id == id }) {
@@ -537,11 +552,13 @@ final class MissionStore: ObservableObject {
 
     // MARK: Stars
 
-    var starTotal: Int { data.starEvents.reduce(0) { $0 + $1.amount } }
+    var starTotal: Int { cachedStat("starTotal") { data.starEvents.reduce(0) { $0 + $1.amount } } }
 
     /// All stars ever earned (swapping stars for rewards does not move you down the ladder).
     var starsEarned: Int {
-        data.starEvents.filter { $0.amount > 0 && !($0.key?.hasPrefix("refund-") ?? false) }.reduce(0) { $0 + $1.amount }
+        cachedStat("starsEarned") {
+            data.starEvents.filter { $0.amount > 0 && !($0.key?.hasPrefix("refund-") ?? false) }.reduce(0) { $0 + $1.amount }
+        }
     }
 
     /// A ladder step reached but not celebrated yet on this device.
@@ -617,8 +634,21 @@ final class MissionStore: ObservableObject {
 
     /// Stars earned on one day.
     func starsEarned(on dateKey: String) -> Int {
-        data.starEvents.filter { $0.amount > 0 && DateKey.key(for: $0.date) == dateKey && !($0.key?.hasPrefix("refund-") ?? false) }
-            .reduce(0) { $0 + $1.amount }
+        cachedStat("starsOn-\(dateKey)") {
+            guard let start = DateKey.date(for: dateKey),
+                  let end = Calendar.current.date(byAdding: .day, value: 1, to: start) else { return 0 }
+            return data.starEvents
+                .filter { $0.amount > 0 && $0.date >= start && $0.date < end && !($0.key?.hasPrefix("refund-") ?? false) }
+                .reduce(0) { $0 + $1.amount }
+        }
+    }
+
+    /// A total from `statsCache`, worked out once per change to `data`.
+    func cachedStat(_ key: String, _ compute: () -> Int) -> Int {
+        if let value = statsCache[key] { return value }
+        let value = compute()
+        statsCache[key] = value
+        return value
     }
 
     // MARK: Brave tries

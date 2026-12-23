@@ -134,10 +134,10 @@ extension MissionStore {
     }
 
     /// Mornings in a row with every job done (today counts once it's done).
-    var morningStreak: Int { streak { wasPartDone(.morning, on: $0) } }
+    var morningStreak: Int { cachedStat("morningStreak-\(DateKey.today)") { streak { wasPartDone(.morning, on: $0) } } }
 
     /// Days in a row with every job done.
-    var dayStreak: Int { streak { wasWholeDayDone(on: $0) } }
+    var dayStreak: Int { cachedStat("dayStreak-\(DateKey.today)") { streak { wasWholeDayDone(on: $0) } } }
 
     private func streak(_ done: (Date) -> Bool) -> Int {
         let calendar = Calendar.current

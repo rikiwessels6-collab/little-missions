@@ -5,7 +5,8 @@ struct ParentChildView: View {
     let childID: String
 
     @EnvironmentObject private var store: MissionStore
-    @ObservedObject private var sync = CloudSync.shared
+    /// Only used to start a sync, so this view doesn't redraw on every sync status change.
+    private var sync: CloudSync { CloudSync.shared }
     @Environment(\.palette) private var palette
     @AppStorage("parent.senderName") private var senderName = ""
     @State private var showBonus = false
@@ -18,7 +19,8 @@ struct ParentChildView: View {
     }
 
     var body: some View {
-        List {
+        let summary = summary
+        return List {
             if let summary {
                 Section {
                     HStack(spacing: 16) {

@@ -29,6 +29,12 @@ struct JobsBoardView: View {
 
     private var tiles: [RoutineTile] { store.tiles(for: part) }
 
+    /// True while an overlay or full-screen view covers the board, so the
+    /// living background can stop moving and save battery.
+    private var backgroundCovered: Bool {
+        partDone != nil || kickPart != nil || timerTile != nil || active != nil || showWeek
+    }
+
     private var progress: Double {
         let all = tiles.count
         guard all > 0 else { return 0 }
@@ -163,7 +169,7 @@ struct JobsBoardView: View {
                 .zIndex(1)
             }
         }
-        .background(LivingStadiumBackground(part: part, progress: progress))
+        .background(LivingStadiumBackground(part: part, progress: progress, paused: backgroundCovered))
         .celebration(trigger: celebrate, confetti: false, star: true)
         .softHaptic(.success, trigger: tileTick, enabled: effects.hapticsOn)
         .fullScreenCover(isPresented: $showWeek) {
@@ -379,7 +385,7 @@ struct JobTile: View {
 
     @ViewBuilder
     private var picture: some View {
-        if let image = PhotoStore.image(tile.photoID) {
+        if let image = PhotoStore.image(tile.photoID, maxPoints: 260) {
             Image(uiImage: image)
                 .resizable()
                 .scaledToFill()

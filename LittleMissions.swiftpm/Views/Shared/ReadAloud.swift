@@ -52,6 +52,16 @@ final class Speaker: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
         remaining = 0
         synthesizer.stopSpeaking(at: .immediate)
         isSpeaking = false
+        releaseAudioSoon()
+    }
+
+    /// Lets music or other apps go back to full volume once reading is over.
+    private func releaseAudioSoon() {
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 600_000_000)
+            guard let self, !self.isSpeaking, !self.synthesizer.isSpeaking else { return }
+            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        }
     }
 
     // MARK: Choosing a voice
@@ -164,6 +174,7 @@ final class Speaker: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
             let finish = self.onFinish
             self.onFinish = nil
             finish?()
+            self.releaseAudioSoon()
         }
     }
 

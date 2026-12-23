@@ -136,7 +136,7 @@ struct StepEditorRow: View {
                     .frame(maxWidth: 170)
                 Divider()
                 PhotosPicker(selection: $pickerItem, matching: .images) {
-                    if let image = PhotoStore.image(step.photoID) {
+                    if let image = PhotoStore.image(step.photoID, maxPoints: 88) {
                         Image(uiImage: image)
                             .resizable()
                             .scaledToFill()

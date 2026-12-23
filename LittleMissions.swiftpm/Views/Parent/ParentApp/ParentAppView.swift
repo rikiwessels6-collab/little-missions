@@ -8,7 +8,8 @@ struct ParentAppView: View {
     enum Tab: String { case today, inbox, plan, family, setup }
 
     @EnvironmentObject private var store: MissionStore
-    @ObservedObject private var sync = CloudSync.shared
+    /// Only used to start a sync, so this view doesn't redraw on every sync status change.
+    private var sync: CloudSync { CloudSync.shared }
     @State private var tab: Tab = ParentAppView.launchTab == .setup ? .today : ParentAppView.launchTab
     @State private var demoSetup = ParentAppView.launchTab == .setup
 
