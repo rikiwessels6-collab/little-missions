@@ -57,6 +57,15 @@ struct RootView: View {
     }
 
     var body: some View {
+        if ProcessInfo.processInfo.arguments.contains("-sceneDemo") {
+            // Screenshot check for the job timer scenes.
+            JobScenesDemoView()
+        } else {
+            mainBody
+        }
+    }
+
+    private var mainBody: some View {
         ZStack {
             if sync.role == .parent || ParentAppView.isDemo {
                 // Linked as a parent (scanned the QR code or typed the family code):

@@ -40,8 +40,14 @@ struct TileTimerView: View {
             // Built once per body pass, not on every tick, so the photo is
             // not looked up twice a second. It moves with the job while the
             // timer runs (a toothbrush scrubbing, soapy hands...).
-            let photo = JobMotionView(motion: JobMotion.forJob(title: tile.title, icon: tile.icon),
-                                      active: running, size: 96) { picture }
+            let motion = JobMotion.forJob(title: tile.title, icon: tile.icon)
+            let photo = Group {
+                if tile.photoID == nil && JobSceneView.hasScene(motion) {
+                    JobSceneView(motion: motion, active: running, size: 150)
+                } else {
+                    JobMotionView(motion: motion, active: running, size: 96) { picture }
+                }
+            }
             // Only ticks while the timer runs: before Start, while paused and
             // after the time is up nothing on the ring changes.
             TimelineView(.animation(minimumInterval: 0.5, paused: !running)) { context in

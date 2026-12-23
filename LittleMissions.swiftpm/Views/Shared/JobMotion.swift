@@ -39,18 +39,38 @@ struct JobMotionView<Content: View>: View {
     private var moving: Bool { active && effects.ambientMotion && scenePhase == .active }
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 24.0, paused: !moving)) { context in
-            let t = moving ? context.date.timeIntervalSinceReferenceDate : 0
+        TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !moving)) { context in
+            let t = moving ? context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 10_000) : 0
             ZStack {
                 if moving { extras(t: t) }
+                // A soft shadow that shrinks as the picture leaves the ground.
+                Ellipse()
+                    .fill(Color.black.opacity(0.12 * shadowStrength(t)))
+                    .frame(width: size * 0.7 * shadowStrength(t), height: size * 0.12)
+                    .offset(y: size * 0.55)
                 content()
                     .rotationEffect(.degrees(rotation(t)))
-                    .scaleEffect(x: scaleX(t), y: scaleY(t))
+                    .scaleEffect(x: scaleX(t), y: scaleY(t), anchor: .bottom)
                     .offset(x: offsetX(t), y: offsetY(t))
             }
             .frame(width: size * 1.6, height: size * 1.3)
         }
         .accessibilityHidden(true)
+    }
+
+    // MARK: Hop with squash and stretch
+
+    /// Where a hop is, from 0 to 1 (0 and 1 on the ground).
+    private func hopPhase(_ t: Double) -> Double { Ease.loop(t, period: 0.9) }
+    /// How high the hop is, from 0 to 1, slowing at the top like a real jump.
+    private func hopHeight(_ t: Double) -> Double { sin(.pi * hopPhase(t)) }
+    /// 1 just as it lands or takes off, 0 in the air: when it squashes.
+    private func groundness(_ t: Double) -> Double { pow(cos(.pi * hopPhase(t)), 8) }
+
+    private var hops: Bool { motion == .packing || motion == .bouncing || motion == .tidying }
+
+    private func shadowStrength(_ t: Double) -> CGFloat {
+        hops ? 1 - CGFloat(hopHeight(t)) * 0.35 : 1
     }
 
     // MARK: The moves
@@ -69,7 +89,7 @@ struct JobMotionView<Content: View>: View {
         case .shoes: return -CGFloat(abs(sin(t * 6))) * size * 0.1
         case .dressing: return CGFloat(sin(t * 3)) * size * 0.05
         case .eating: return CGFloat(sin(t * 5)) * size * 0.05
-        case .packing, .bouncing: return -CGFloat(abs(sin(t * 3))) * size * 0.12
+        case .packing, .bouncing, .tidying: return -CGFloat(hopHeight(t)) * size * 0.16
         case .hair: return CGFloat(sin(t * 8)) * size * 0.04
         default: return 0
         }
@@ -79,7 +99,7 @@ struct JobMotionView<Content: View>: View {
         switch motion {
         case .brushing: return sin(t * 9) * 8
         case .washing: return sin(t * 6) * 12
-        case .tidying: return sin(t * 2.5) * 5
+        case .tidying: return sin(.pi * 2 * hopPhase(t)) * 4
         case .shoes: return sin(t * 6) * 6
         default: return 0
         }
@@ -87,7 +107,7 @@ struct JobMotionView<Content: View>: View {
 
     private func scaleX(_ t: Double) -> CGFloat {
         switch motion {
-        case .tidying: return 1 + CGFloat(sin(t * 2.5)) * 0.06
+        case .packing, .bouncing, .tidying: return 1 + CGFloat(groundness(t)) * 0.12
         case .washing: return 1 + CGFloat(sin(t * 6)) * 0.03
         default: return 1
         }
@@ -97,6 +117,9 @@ struct JobMotionView<Content: View>: View {
         switch motion {
         case .dressing: return 1 + CGFloat(sin(t * 3)) * 0.06
         case .eating: return 1 - CGFloat(abs(sin(t * 5))) * 0.04
+        case .packing, .bouncing, .tidying:
+            // Squashes on the ground, stretches a little on the way up.
+            return 1 - CGFloat(groundness(t)) * 0.14 + CGFloat(hopHeight(t) * (1 - groundness(t))) * 0.05
         default: return 1
         }
     }
