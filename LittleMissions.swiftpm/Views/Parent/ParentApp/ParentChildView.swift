@@ -19,7 +19,7 @@ struct ParentChildView: View {
     }
 
     var body: some View {
-        let summary = summary
+        let summary = self.summary
         return List {
             if let summary {
                 Section {

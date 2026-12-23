@@ -4,6 +4,7 @@ import SwiftUI
 /// Rest is part of the plan. It is never something to earn.
 struct CalmSpaceView: View {
     @Environment(\.effects) private var effects
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dismiss) private var dismiss
 
     let minutes: Int
@@ -69,10 +70,10 @@ struct CalmSpaceView: View {
         }
     }
 
-    /// The endless breathing loop only runs on the Full effects setting;
-    /// otherwise the circle rests at its full size.
+    /// The breathing circle is the point of this screen, so it breathes on
+    /// Full and Calm. It rests at full size with effects off or Reduce Motion.
     private func breathe() {
-        if effects.ambientMotion {
+        if effects.animates && !reduceMotion {
             withAnimation(.easeInOut(duration: 4).repeatForever(autoreverses: true)) {
                 breatheIn = true
             }

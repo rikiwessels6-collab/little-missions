@@ -300,7 +300,7 @@ struct KickGameView: View {
     /// The goal drifts slowly from side to side. It stays still unless effects
     /// are on Full, and once the game is over, so the view stops redrawing.
     private func moveGoal() {
-        guard effects.ambientMotion, !finished else { return }
+        guard effects.animates, !finished else { return }
         if case .flying = flight { return }
         let speed: CGFloat = 0.0035
         goalCentreX += movingRight ? speed : -speed

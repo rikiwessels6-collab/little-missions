@@ -62,9 +62,6 @@ struct BlockTimerView: View {
                 break
             }
         }
-        // `now` stands still between counting phases, so catch it up the
-        // moment a block or break starts.
-        .onChange(of: phase) { _, _ in now = Date() }
         .onAppear { UIApplication.shared.isIdleTimerDisabled = true }
         .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
     }
@@ -81,6 +78,7 @@ struct BlockTimerView: View {
                     .multilineTextAlignment(.center)
                     .foregroundStyle(.secondary)
                 Button {
+                    now = Date()
                     withAnimation(.spring) { phase = .working(end: Date().addingTimeInterval(blockSeconds)) }
                 } label: {
                     Label("Start block \(block)", systemImage: "play.fill")
@@ -122,6 +120,7 @@ struct BlockTimerView: View {
                     }
                 }
                 Button {
+                    now = Date()
                     withAnimation { phase = .working(end: Date().addingTimeInterval(remaining)) }
                 } label: {
                     Label("Keep going", systemImage: "play.fill")
@@ -144,6 +143,7 @@ struct BlockTimerView: View {
                 if block < totalBlocks {
                     Button {
                         movementIdea = store.settings.movementIdeas.randomElement() ?? "Stretch up tall"
+                        now = Date()
                         withAnimation(.spring) { phase = .movement(end: Date().addingTimeInterval(breakSeconds)) }
                     } label: {
                         Label("Start my movement break", systemImage: "figure.run")
@@ -188,6 +188,7 @@ struct BlockTimerView: View {
                     .foregroundStyle(.secondary)
                 Button {
                     block += 1
+                    now = Date()
                     withAnimation(.spring) { phase = .working(end: Date().addingTimeInterval(blockSeconds)) }
                 } label: {
                     Label("Start block \(block + 1)", systemImage: "play.fill")
