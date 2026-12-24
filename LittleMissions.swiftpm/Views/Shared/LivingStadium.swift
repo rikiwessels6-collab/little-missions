@@ -35,28 +35,16 @@ struct LivingStadiumBackground: View {
         GeometryReader { geo in
             let w = geo.size.width, h = geo.size.height
             ZStack(alignment: .top) {
-                if palette.sport.isWorld {
-                    TimelineView(schedule) { context in
-                        WorldScene(theme: palette.sport, part: part, progress: progress, t: motionTime(context.date))
-                    }
-                } else {
-                    sky
-                    if night {
-                        TimelineView(schedule) { context in
-                            stars(t: motionTime(context.date), w: w, h: h)
-                        }
-                    } else {
-                        sun.position(x: w * 0.82, y: h * 0.09)
-                        TimelineView(schedule) { context in
-                            clouds(t: motionTime(context.date), w: w, h: h)
-                        }
-                    }
-                    standsBack(w: w, h: h)
-                    TimelineView(schedule) { context in
-                        fans(t: motionTime(context.date), w: w, h: h)
-                    }
-                    adBoards(w: w, h: h)
-                    grass(w: w, h: h)
+                ThemeScenery(theme: palette.sport, part: part, progress: progress,
+                             primary: palette.primary, secondary: palette.secondary, highlight: palette.highlight,
+                             animate: effects.ambientMotion, paused: scenePhase != .active || paused)
+                if !palette.sport.isWorld {
+                    // The lines and posts for the chosen sport, on the grass.
+                    let top = h * 0.5 + 10
+                    FieldMarkings(sport: palette.sport, highlight: palette.highlight)
+                        .frame(width: w, height: h - top)
+                        .position(x: w / 2, y: top + (h - top) / 2)
+                        .brightness(part == .bedtime ? -0.25 : 0)
                 }
                 // A soft wash keeps the tiles easy to read.
                 Rectangle().fill(washColor)

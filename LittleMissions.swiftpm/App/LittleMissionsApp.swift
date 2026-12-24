@@ -61,6 +61,9 @@ struct RootView: View {
         if args.contains("-sceneDemo") {
             // Screenshot check for the job timer scenes.
             JobScenesDemoView()
+        } else if let i = args.firstIndex(of: "-themeDemo"), i + 1 < args.count {
+            // Screenshot check for every theme's background.
+            ThemeGalleryDemoView(part: args[i + 1] == "bedtime" ? .bedtime : .morning)
         } else if let i = args.firstIndex(of: "-playerDemo"), i + 1 < args.count {
             // Screenshot check for the player picker and the wardrobe.
             PlayerMakerView(startTab: args[i + 1] == "wardrobe" ? .wardrobe : .player, demoCharacter: .girl)
