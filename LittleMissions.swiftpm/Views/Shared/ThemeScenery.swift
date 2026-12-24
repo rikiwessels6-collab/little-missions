@@ -209,6 +209,7 @@ struct ThemeSceneArt {
             x += bw
             i += 1
         }
+        stadiumStand(&c, s)
     }
 
     private func standPath(_ s: CGSize) -> Path {
@@ -232,11 +233,33 @@ struct ThemeSceneArt {
     private func stadiumMoving(_ c: inout GraphicsContext, _ s: CGSize, _ t: Double) {
         let w = s.width, h = s.height
         if night {
-            stars(&c, s, t: t, maxY: h * 0.2)
+            stars(&c, s, t: t, maxY: h * 0.18)
         } else {
-            clouds(&c, s, t: t, maxY: h * 0.18)
+            clouds(&c, s, t: t, maxY: h * 0.16)
         }
-        // The stand, then the crowd in it, then the roof and flags.
+        // Flags on the roof, waving.
+        for (i, fx) in [0.14, 0.38, 0.62, 0.86].enumerated() {
+            let px = w * CGFloat(fx)
+            let base = standEdge(px, s) - h * 0.02
+            let top = base - h * 0.06
+            c.stroke(Path { $0.move(to: CGPoint(x: px, y: base)); $0.addLine(to: CGPoint(x: px, y: top)) },
+                     with: .color(Color(hex: 0x5A5F73)), lineWidth: 3)
+            let fw = w * 0.05, fh = h * 0.022
+            let wave = CGFloat(sin(t * 4 + Double(i))) * fh * 0.35
+            var flag = Path()
+            flag.move(to: CGPoint(x: px, y: top))
+            flag.addQuadCurve(to: CGPoint(x: px + fw, y: top + wave), control: CGPoint(x: px + fw / 2, y: top - wave))
+            flag.addLine(to: CGPoint(x: px + fw, y: top + fh + wave))
+            flag.addQuadCurve(to: CGPoint(x: px, y: top + fh), control: CGPoint(x: px + fw / 2, y: top + fh - wave))
+            flag.closeSubpath()
+            outlined(&c, flag, i % 2 == 0 ? primary : secondary, width: 2)
+        }
+    }
+
+    /// The stand, the crowd in it and the roof. Still, so it is drawn once:
+    /// more fans fill the seats as jobs get done.
+    private func stadiumStand(_ c: inout GraphicsContext, _ s: CGSize) {
+        let w = s.width, h = s.height
         let stand = standPath(s)
         c.fill(stand, with: .color(night ? Color(hex: 0x2A3150) : Color(hex: 0x46557A)))
         // Seat colours in two tiers.
@@ -257,7 +280,7 @@ struct ThemeSceneArt {
             while x < w {
                 let seed = (row * 131 + col * 37 + row * col * 7) % 100
                 if Double(seed) / 100 < fill && y > standEdge(x, s) + 6 {
-                    let bob = CGFloat(sin(t * 3 + Double(col) * 0.7 + Double(row))) * 1.6
+                    let bob: CGFloat = 0
                     tier.fill(circle(x + 4, y + bob, spacing * 0.27), with: .color(skins[(row + col) % skins.count]))
                     tier.fill(Path(roundedRect: CGRect(x: x - 1, y: y + bob + spacing * 0.25, width: spacing * 0.7, height: spacing * 0.5),
                                    cornerRadius: 3), with: .color(colours[(row + col * 3) % colours.count]))
@@ -277,23 +300,6 @@ struct ThemeSceneArt {
         roof.addQuadCurve(to: CGPoint(x: 0, y: h * (standTop - 0.035)), control: CGPoint(x: w / 2, y: h * (standTop + 0.045)))
         roof.closeSubpath()
         outlined(&c, roof, night ? Color(hex: 0x8C93B5) : Color(hex: 0xE9EEF7))
-        // Flags on the roof, waving.
-        for (i, fx) in [0.14, 0.38, 0.62, 0.86].enumerated() {
-            let px = w * CGFloat(fx)
-            let base = standEdge(px, s) - h * 0.02
-            let top = base - h * 0.06
-            c.stroke(Path { $0.move(to: CGPoint(x: px, y: base)); $0.addLine(to: CGPoint(x: px, y: top)) },
-                     with: .color(Color(hex: 0x5A5F73)), lineWidth: 3)
-            let fw = w * 0.05, fh = h * 0.022
-            let wave = CGFloat(sin(t * 4 + Double(i))) * fh * 0.35
-            var flag = Path()
-            flag.move(to: CGPoint(x: px, y: top))
-            flag.addQuadCurve(to: CGPoint(x: px + fw, y: top + wave), control: CGPoint(x: px + fw / 2, y: top - wave))
-            flag.addLine(to: CGPoint(x: px + fw, y: top + fh + wave))
-            flag.addQuadCurve(to: CGPoint(x: px, y: top + fh), control: CGPoint(x: px + fw / 2, y: top + fh - wave))
-            flag.closeSubpath()
-            outlined(&c, flag, i % 2 == 0 ? primary : secondary, width: 2)
-        }
     }
 
     private func stadiumFront(_ c: inout GraphicsContext, _ s: CGSize) {
@@ -478,6 +484,11 @@ struct ThemeSceneArt {
         lava.addQuadCurve(to: CGPoint(x: vx - w * 0.07, y: vt + h * 0.04), control: CGPoint(x: vx, y: vt + h * 0.07))
         lava.closeSubpath()
         outlined(&c, lava, Color(hex: 0xFF6A3D))
+        hills(&c, s, top: h * 0.52, bump: h * 0.06, count: 4, phase: -20, colour: Color(hex: 0x59C25E))
+        for (fx, fy, fs) in [(0.08, 0.5, 0.11), (0.92, 0.52, 0.13), (0.42, 0.53, 0.08)] {
+            palm(&c, at: CGPoint(x: w * CGFloat(fx), y: h * CGFloat(fy)), size: min(w, h) * CGFloat(fs))
+        }
+        dim(&c, s, from: h * 0.45)
     }
 
     private func dinoMoving(_ c: inout GraphicsContext, _ s: CGSize, _ t: Double) {
@@ -497,9 +508,9 @@ struct ThemeSceneArt {
         }
         // Dinos join the scene as jobs get done, nodding their heads.
         let dinos: [(CGFloat, CGFloat, CGFloat, Color, Bool)] = [
-            (0.3, 0.6, 0.16, Color(hex: 0x7ED957), false),
-            (0.75, 0.66, 0.12, Color(hex: 0xFFB14E), true),
-            (0.52, 0.72, 0.09, Color(hex: 0x6FC3FF), false)
+            (0.28, 0.62, 0.22, Color(hex: 0x7ED957), false),
+            (0.76, 0.66, 0.17, Color(hex: 0xFFB14E), true),
+            (0.54, 0.72, 0.13, Color(hex: 0x6FC3FF), false)
         ]
         let shown = max(1, Int((Double(dinos.count) * progress).rounded(.up)))
         for (i, d) in dinos.prefix(shown).enumerated() {
@@ -546,16 +557,12 @@ struct ThemeSceneArt {
 
     private func dinoFront(_ c: inout GraphicsContext, _ s: CGSize) {
         let w = s.width, h = s.height
-        hills(&c, s, top: h * 0.52, bump: h * 0.06, count: 4, phase: -20, colour: Color(hex: 0x59C25E))
-        for (fx, fy, fs) in [(0.08, 0.5, 0.11), (0.92, 0.52, 0.13), (0.42, 0.53, 0.08)] {
-            palm(&c, at: CGPoint(x: w * CGFloat(fx), y: h * CGFloat(fy)), size: min(w, h) * CGFloat(fs))
-        }
         hills(&c, s, top: h * 0.82, bump: h * 0.03, count: 5, phase: 10, colour: Color(hex: 0x3FA34D))
         for i in 0..<9 {
             let x = w * (0.05 + CGFloat(i) * 0.11)
             fern(&c, at: CGPoint(x: x, y: h * (0.84 + CGFloat(i % 3) * 0.03)), size: min(w, h) * 0.05)
         }
-        dim(&c, s, from: h * 0.45)
+        dim(&c, s, from: h * 0.79)
     }
 
     private func palm(_ c: inout GraphicsContext, at p: CGPoint, size: CGFloat) {
