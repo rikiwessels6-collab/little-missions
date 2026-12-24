@@ -71,7 +71,7 @@ final class MissionStore: ObservableObject {
     static func loadData(for profileID: String) -> AppData? {
         guard let raw = try? Data(contentsOf: fileURL(for: profileID)),
               let decoded = try? JSONDecoder.app.decode(AppData.self, from: raw) else { return nil }
-        return applyingLeagueDefault(addingWeekendBoardIfNeeded(addingHolidayBoardIfNeeded(removingRetiredItems(decoded))))
+        return applyingSoundsDefault(applyingLeagueDefault(addingWeekendBoardIfNeeded(addingHolidayBoardIfNeeded(removingRetiredItems(decoded)))))
     }
 
     private static func loadProfileList() -> [ChildProfile] {
@@ -268,6 +268,16 @@ final class MissionStore: ObservableObject {
         if d.settings.sport == .afl { d.settings.sport = .league }
         if d.settings.colorTheme == .ocean { d.settings.colorTheme = .teamMaroon }
         d.settings.leagueDefaultApplied = true
+        return d
+    }
+
+    /// Tick sounds are on by default now. Older saves, made when they were
+    /// off to start with, switch them on once; a later "off" stays off.
+    static func applyingSoundsDefault(_ input: AppData) -> AppData {
+        var d = input
+        guard !d.settings.soundsDefaultApplied else { return d }
+        d.settings.soundsOn = true
+        d.settings.soundsDefaultApplied = true
         return d
     }
 

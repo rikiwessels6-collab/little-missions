@@ -207,11 +207,14 @@ struct GamePlanButton: View {
     @EnvironmentObject private var store: MissionStore
     @ObservedObject private var briefing = MorningBriefing.shared
     @Environment(\.palette) private var palette
+    /// Used instead of opening the briefing straight away, for example by a
+    /// sheet that must close first.
+    var action: (() -> Void)? = nil
 
     var body: some View {
         if store.settings.briefingMode != .off {
             Button {
-                briefing.show()
+                if let action { action() } else { briefing.show() }
             } label: {
                 HStack(spacing: 14) {
                     Image(systemName: "megaphone.fill")

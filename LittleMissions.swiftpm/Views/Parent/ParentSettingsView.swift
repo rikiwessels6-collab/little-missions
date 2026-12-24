@@ -6,6 +6,96 @@ struct ParentSettingsView: View {
     @State private var settings = AppSettings()
     @State private var loaded = false
     @State private var newPIN = ""
+
+    var body: some View {
+        Form {
+            Section("Child") {
+                TextField("Name", text: $settings.childName)
+            }
+
+            Section {
+                Toggle("Sounds", isOn: $settings.soundsOn)
+                Toggle("Vibration", isOn: $settings.hapticsOn)
+            } header: {
+                Text("Sounds and vibration")
+            } footer: {
+                Text("A short sound and a light buzz on every tick. Sounds follow the iPad's silent switch and volume.")
+            }
+
+            Section {
+                Toggle("Rewards need my yes", isOn: $settings.rewardApproval)
+            } header: {
+                Text("Reward shop")
+            } footer: {
+                Text("When on, your child asks for a reward and you say yes or not now, here or on your phone. Stars are only taken when you say yes.")
+            }
+
+            Section {
+                if BiometricLock.isAvailable {
+                    Toggle("Unlock with \(BiometricLock.name)", isOn: Binding(
+                        get: { settings.faceIDLock },
+                        set: { on in
+                            if on {
+                                BiometricLock.check(reason: "Turn on \(BiometricLock.name) for parent mode") { ok in
+                                    if ok { settings.faceIDLock = true }
+                                }
+                            } else {
+                                settings.faceIDLock = false
+                            }
+                        }
+                    ))
+                    .disabled(settings.parentPIN?.isEmpty != false)
+                }
+                if settings.parentPIN?.isEmpty == false {
+                    Text("A PIN is set.")
+                    Button("Remove PIN", role: .destructive) {
+                        settings.parentPIN = nil
+                        settings.faceIDLock = false
+                    }
+                } else {
+                    SecureField("New 4-digit PIN", text: $newPIN)
+                        .keyboardType(.numberPad)
+                    Button("Set PIN") {
+                        settings.parentPIN = newPIN
+                        newPIN = ""
+                    }
+                    .disabled(newPIN.count != 4 || !newPIN.allSatisfy(\.isNumber))
+                }
+            } header: {
+                Text("Parent mode")
+            } footer: {
+                Text(BiometricLock.isAvailable
+                     ? "Parent mode always needs the lock held for 3 seconds. Set a PIN first, then \(BiometricLock.name) can open it, with the PIN as the backup. Only turn on \(BiometricLock.name) if this iPad knows a grown-up's face or finger, not your child's."
+                     : "Parent mode always needs the lock held for 3 seconds. A PIN is optional.")
+            }
+
+            Section {
+                NavigationLink {
+                    MoreSettingsView(settings: $settings)
+                } label: {
+                    Label("More settings", systemImage: "slider.horizontal.3")
+                }
+            } footer: {
+                Text("Look and colours, team cheers and badge, fun effects, extras, boards, rest and short blocks. The starting values work well for most families.")
+            }
+        }
+        .navigationTitle("Settings")
+        .onAppear {
+            if !loaded {
+                settings = store.settings
+                loaded = true
+            }
+        }
+        .onChange(of: settings) { _, value in
+            store.updateSettings(value)
+        }
+    }
+}
+
+/// Everything beyond the basics, with starting values that suit most families.
+struct MoreSettingsView: View {
+    @EnvironmentObject private var store: MissionStore
+    @Binding var settings: AppSettings
     @State private var newCheer = ""
     @State private var newIdea = ""
     @State private var badgeItem: PhotosPickerItem?
@@ -16,10 +106,6 @@ struct ParentSettingsView: View {
 
     var body: some View {
         Form {
-            Section("Child") {
-                TextField("Name", text: $settings.childName)
-            }
-
             Section {
                 Picker("Theme", selection: $settings.sport) {
                     ForEach(["Sport", "Adventure", "Creative"], id: \.self) { tag in
@@ -100,8 +186,6 @@ struct ParentSettingsView: View {
                 Picker("Animations", selection: $settings.effects) {
                     ForEach(EffectsLevel.allCases) { Text($0.label).tag($0) }
                 }
-                Toggle("Sounds", isOn: $settings.soundsOn)
-                Toggle("Vibration", isOn: $settings.hapticsOn)
                 Toggle("Read it to me buttons", isOn: $settings.readAloudOn)
                 Toggle("Commentator calls", isOn: $settings.commentatorOn)
                 if settings.commentatorOn {
@@ -110,7 +194,7 @@ struct ParentSettingsView: View {
             } header: {
                 Text("Fun effects")
             } footer: {
-                Text("Full fun has confetti. Calm keeps the gentle movements without confetti. Off has no animations. Sounds are off to start with. Commentator calls show a short line like \"Tackle 3!\" when a job is ticked.")
+                Text("Full fun has confetti. Calm keeps the gentle movements without confetti. Off has no animations. Commentator calls show a short line like \"Tackle 3!\" on the first tick, every second tick and one job from the end.")
             }
 
             Section {
@@ -124,14 +208,6 @@ struct ParentSettingsView: View {
                 Text("Extras")
             } footer: {
                 Text("Switch off anything you don't use. Set them up under More: Children, Pocket money and Kit checklists. Photo proof is a switch on each job.")
-            }
-
-            Section {
-                Toggle("Rewards need my yes", isOn: $settings.rewardApproval)
-            } header: {
-                Text("Reward shop")
-            } footer: {
-                Text("When on, your child asks for a reward and you say yes or not now, here or on your phone. Stars are only taken when you say yes.")
             }
 
             Section {
@@ -170,60 +246,12 @@ struct ParentSettingsView: View {
             }
 
             Section {
-                if BiometricLock.isAvailable {
-                    Toggle("Unlock with \(BiometricLock.name)", isOn: Binding(
-                        get: { settings.faceIDLock },
-                        set: { on in
-                            if on {
-                                BiometricLock.check(reason: "Turn on \(BiometricLock.name) for parent mode") { ok in
-                                    if ok { settings.faceIDLock = true }
-                                }
-                            } else {
-                                settings.faceIDLock = false
-                            }
-                        }
-                    ))
-                    .disabled(settings.parentPIN?.isEmpty != false)
-                }
-                if settings.parentPIN?.isEmpty == false {
-                    Text("A PIN is set.")
-                    Button("Remove PIN", role: .destructive) {
-                        settings.parentPIN = nil
-                        settings.faceIDLock = false
-                    }
-                } else {
-                    SecureField("New 4-digit PIN", text: $newPIN)
-                        .keyboardType(.numberPad)
-                    Button("Set PIN") {
-                        settings.parentPIN = newPIN
-                        newPIN = ""
-                    }
-                    .disabled(newPIN.count != 4 || !newPIN.allSatisfy(\.isNumber))
-                }
-            } header: {
-                Text("Parent mode")
-            } footer: {
-                Text(BiometricLock.isAvailable
-                     ? "Parent mode always needs the lock held for 3 seconds. Set a PIN first, then \(BiometricLock.name) can open it, with the PIN as the backup. Only turn on \(BiometricLock.name) if this iPad knows a grown-up's face or finger, not your child's."
-                     : "Parent mode always needs the lock held for 3 seconds. A PIN is optional.")
-            }
-
-            Section {
                 Button("Start again with the starter plans", role: .destructive) { confirmReset = true }
             } footer: {
                 Text("Removes all your missions, plans, stars and photos from this app.")
             }
         }
-        .navigationTitle("Settings")
-        .onAppear {
-            if !loaded {
-                settings = store.settings
-                loaded = true
-            }
-        }
-        .onChange(of: settings) { _, value in
-            store.updateSettings(value)
-        }
+        .navigationTitle("More settings")
         .onChange(of: badgeItem) { _, item in
             guard let item else { return }
             Task {
@@ -242,7 +270,6 @@ struct ParentSettingsView: View {
             }
         }
     }
-
     private func addCheer(_ text: String) {
         let cheer = text.trimmingCharacters(in: .whitespaces)
         guard !cheer.isEmpty, !settings.teamCheers.contains(cheer) else { return }

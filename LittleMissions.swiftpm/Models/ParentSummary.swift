@@ -88,17 +88,12 @@ extension AppData {
         return !list.isEmpty && list.allSatisfy { isTileDone($0.id, dateKey: key) }
     }
 
-    /// Mornings in a row with every job done (today counts once it's done).
+    /// Mornings with every job done, in a run that allows two rest days a
+    /// week (today counts once it's done).
     var morningStreak: Int {
-        let calendar = Calendar.current
-        var day = calendar.startOfDay(for: Date())
-        if !wasPartDone(.morning, on: day) { day = calendar.date(byAdding: .day, value: -1, to: day) ?? day }
-        var count = 0
-        while count < 400, wasPartDone(.morning, on: day) {
-            count += 1
-            day = calendar.date(byAdding: .day, value: -1, to: day) ?? day
-        }
-        return count
+        GentleStreak.run(today: Date(), calendar: .current,
+                         scheduled: { day in !tiles(for: .morning, on: day).filter { !$0.isOneOff }.isEmpty },
+                         played: { wasPartDone(.morning, on: $0) })
     }
 }
 

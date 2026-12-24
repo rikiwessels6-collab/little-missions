@@ -15,6 +15,15 @@ jobs:
       - name: Xcode version
         run: xcodebuild -version
 
+      - name: Logic tests (streaks with rest days, made-in-code sounds)
+        shell: bash
+        run: |
+          xcrun swiftc -swift-version 5 \
+            LittleMissions.swiftpm/Models/GentleStreak.swift \
+            LittleMissions.swiftpm/Models/ToneSynth.swift \
+            scripts/logic-tests/main.swift -o /tmp/logic-tests
+          /tmp/logic-tests
+
       - name: Type-check the app code for iPad and iPhone
         shell: bash
         working-directory: LittleMissions.swiftpm
