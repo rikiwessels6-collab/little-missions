@@ -133,7 +133,7 @@ struct PlayerMakerView: View {
                 .transition(.asymmetric(insertion: .scale(scale: 0.6).combined(with: .opacity), removal: .opacity))
                 .padding(.bottom, 6)
                 .onTapGesture {
-                    let moves: [PlayerAvatarView.Pose] = [.wave, .dance, .kick, .cheer]
+                    let moves: [PlayerAvatarView.Pose] = [.wave, .dance, .kick, .cheer, .highFive, .dive]
                     let next = moves[((moves.firstIndex(of: pose) ?? -1) + 1) % moves.count]
                     tap += 1
                     withAnimation(.spring(response: 0.4, dampingFraction: 0.7)) { pose = next }

@@ -313,6 +313,16 @@ struct EventEditor: View {
     @Environment(\.dismiss) private var dismiss
     @State var event: PlannerEvent
 
+    /// Ideas for a Grand Final job.
+    static let bossIdeas: [(String, String)] = [
+        ("Tidy the whole room", "🧹"),
+        ("Help cook dinner", "🍳"),
+        ("Wash the car", "🚗"),
+        ("Sort the footy kit", "🎽"),
+        ("Clean out the school bag", "🎒"),
+        ("Help in the garden", "🌱")
+    ]
+
     private let presets: [(String, String, DayPart, Int?)] = [
         ("Footy training", "🏉", .afterSchool, 16 * 60),
         ("Footy game", "🏟️", .morning, 9 * 60),
@@ -366,6 +376,28 @@ struct EventEditor: View {
                             ForEach(store.kitLists) { Text("\($0.icon) \($0.name)").tag(UUID?.some($0.id)) }
                         }
                     }
+                }
+                Section {
+                    Toggle("Grand Final job (double stars)", isOn: Binding(
+                        get: { event.boss },
+                        set: { event.isBoss = $0 ? true : nil }
+                    ))
+                    if event.boss {
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack {
+                                ForEach(Self.bossIdeas, id: \.0) { idea in
+                                    Button("\(idea.1) \(idea.0)") {
+                                        event.title = idea.0
+                                        event.icon = idea.1
+                                    }
+                                    .buttonStyle(.bordered)
+                                    .buttonBorderShape(.capsule)
+                                }
+                            }
+                        }
+                    }
+                } footer: {
+                    Text("A bigger job now and then, like tidying the whole room. It shows as a gold tile and earns double stars.")
                 }
             }
             .navigationTitle(event.title.isEmpty ? "New event" : event.title)

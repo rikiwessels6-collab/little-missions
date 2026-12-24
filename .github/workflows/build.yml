@@ -72,6 +72,13 @@ jobs:
             sleep 6
             xcrun simctl io "$DEVICE" screenshot "../screenshots/fairplay-$page.png"
           done
+          # The season: this week's round, a card pack, the match report and the shootout.
+          for page in season pack report shootout highlights extras; do
+            xcrun simctl terminate "$DEVICE" com.boundaryline.littlemissions || true
+            xcrun simctl launch "$DEVICE" com.boundaryline.littlemissions -seasonDemo "$page"
+            sleep 6
+            xcrun simctl io "$DEVICE" screenshot "../screenshots/season-$page.png"
+          done
           # Every theme's background, in the morning and at bedtime.
           for part in morning bedtime; do
             xcrun simctl terminate "$DEVICE" com.boundaryline.littlemissions || true

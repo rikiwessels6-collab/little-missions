@@ -46,6 +46,27 @@ enum SyncMerge {
         result.moneyPaid += other.moneyPaid.filter { !paidIDs.contains($0.id) }
         if result.moneyStart == nil { result.moneyStart = other.moneyStart }
 
+        // Season: cards won and opened on either device, the best shootout, and season starts.
+        for card in other.seasonCards {
+            if let index = result.seasonCards.firstIndex(where: { $0.id == card.id }) {
+                result.seasonCards[index].opened = result.seasonCards[index].opened || card.opened
+            } else {
+                result.seasonCards.append(card)
+            }
+        }
+        result.shootoutBest = max(result.shootoutBest, other.shootoutBest)
+        // Bounty jobs done on either device stay done.
+        for (key, ids) in other.bountyDone {
+            let mine = result.bountyDone[key] ?? []
+            result.bountyDone[key] = mine + ids.filter { !mine.contains($0) }
+        }
+        // The goal jar handed over on either device stays handed over.
+        if var jar = result.goalJar, let otherJar = other.goalJar, jar.startedAt == otherJar.startedAt,
+           jar.givenAt == nil, let given = otherJar.givenAt {
+            jar.givenAt = given
+            result.goalJar = jar
+        }
+
         // Stars: combine by id.
         let starIDs = Set(result.starEvents.map(\.id))
         result.starEvents += other.starEvents.filter { !starIDs.contains($0.id) }
@@ -90,6 +111,7 @@ enum SyncMerge {
         settings.badgePhotoID = local.settings.badgePhotoID
         settings.celebrationStyle = local.settings.celebrationStyle
         settings.seenLevelStars = local.settings.seenLevelStars
+        settings.seenSeasonLevel = local.settings.seenSeasonLevel
         // The child's world: whichever device picked it most recently wins
         // (so a parent's guided setup reaches the iPad). Otherwise each device keeps its own.
         let world = remote.settings.themeSetAt > local.settings.themeSetAt ? remote.settings : local.settings

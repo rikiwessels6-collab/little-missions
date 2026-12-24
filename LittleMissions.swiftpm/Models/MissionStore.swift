@@ -219,6 +219,7 @@ final class MissionStore: ObservableObject {
         guard let raw = try? JSONEncoder.app.encode(data) else { return }
         try? raw.write(to: fileURL, options: [.atomic])
         syncProfileName()
+        refreshWidget()
     }
 
     /// Drops plan items of kinds the app no longer uses (like the old energy check).
@@ -511,7 +512,8 @@ final class MissionStore: ObservableObject {
             d.tilesDone[dateKey] = ids
         }
         if done {
-            awardStar("You did \(tile.title)", key: "\(dateKey)-tile-\(tile.id)")
+            awardStar(tile.isBoss ? "Grand Final job: \(tile.title)" : "You did \(tile.title)",
+                      amount: tile.isBoss ? 2 : 1, key: "\(dateKey)-tile-\(tile.id)")
             onTick?(tile.title)
         }
         let nowPartDone = isPartDone(tile.part, dateKey: dateKey)
@@ -563,13 +565,18 @@ final class MissionStore: ObservableObject {
 
     /// A ladder step reached but not celebrated yet on this device.
     var unseenLevel: SeasonLevel? {
+        if data.settings.seasonOn { return unseenSeasonLevel }
         let level = Season.level(for: starsEarned, sport: data.settings.sport)
         return level.stars > data.settings.seenLevelStars ? level : nil
     }
 
     func markLevelSeen() {
         var s = data.settings
-        s.seenLevelStars = Season.level(for: starsEarned).stars
+        if s.seasonOn {
+            s.seenSeasonLevel = seasonLevelSeenKey
+        } else {
+            s.seenLevelStars = Season.level(for: starsEarned).stars
+        }
         data.settings = s
         scheduleSave()
     }

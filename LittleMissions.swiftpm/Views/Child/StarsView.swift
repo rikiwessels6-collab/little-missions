@@ -14,6 +14,7 @@ struct StarsView: View {
             ScrollView {
                 VStack(spacing: 24) {
                     totalCard
+                    GoalJarCard()
                     if store.extras.weekReview {
                         Button {
                             showWeek = true
@@ -31,7 +32,11 @@ struct StarsView: View {
                     if store.extras.trophies {
                         TrophyCabinetCard()
                     }
-                    SeasonLadderView()
+                    if store.settings.seasonOn {
+                        SeasonRoundsCard()
+                    } else {
+                        SeasonLadderView()
+                    }
                     BadgesCard()
                     MyFactsView()
                     MyStylePicker()

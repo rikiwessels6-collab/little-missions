@@ -19,6 +19,7 @@ A calm, fun daily routine app for kids, by Boundary Line Apps. Built in SwiftUI 
 - **Make your player:** a cartoon player that looks like your child (skin, hair, eyes, freckles, glasses, jersey, number and name), with gear unlocked on the ladder. The player waves, runs in for tries, lines up kicks and dances.
 - **Extras:** tomorrow's plan in pictures at bedtime, "Read it to me" buttons, brave try badges, a calm corner (feelings faces, breathing, "go jump"), a science fact or experiment unlocked after each part of the day, and cheers from home.
 - **Family sharing (TestFlight build):** link parents' phones with a QR code, change jobs from a phone, get an alert when a job is ticked off, and send cheers. See [docs/TESTFLIGHT.md](docs/TESTFLIGHT.md).
+- **Widget (TestFlight build):** a "Next job" widget for the Home Screen and Lock Screen shows the next job in this part of the day and how many are done. It needs the one-off Widget step in [docs/TESTFLIGHT.md](docs/TESTFLIGHT.md).
 - **Parent mode:** hold the lock for 3 seconds (and an optional PIN) to edit the job board, plans, missions, rewards and settings.
 
 ## Open it in Swift Playgrounds on iPad

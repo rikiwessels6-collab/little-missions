@@ -24,6 +24,16 @@ struct JobBoardEditorView: View {
                 Text("Weekdays use the school board and Saturday and Sunday the weekend board. Set holidays and other days in the planner.")
             }
 
+            Section {
+                NavigationLink {
+                    RoutinePacksView(board: board)
+                } label: {
+                    Label("Add a routine pack", systemImage: "square.stack.3d.up.fill")
+                }
+            } footer: {
+                Text("A whole school morning, after school or bedtime in one tap. Jobs already on the board are skipped.")
+            }
+
             ForEach(DayPart.allCases) { part in
                 Section {
                     ForEach(store.allTiles(for: part, board: board)) { tile in
