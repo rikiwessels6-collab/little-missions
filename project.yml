@@ -32,9 +32,6 @@ targets:
       - path: Xcode/Assets.xcassets
       - path: Xcode/Sounds
         buildPhase: resources
-    dependencies:
-      # The Home Screen and Lock Screen widget, built into the app.
-      - target: LittleMissionsWidget
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.boundaryline.littlemissions
@@ -69,8 +66,6 @@ targets:
         # Turns family sharing on in this build (it stays off in Swift Playgrounds).
         LMCloudSyncEnabled: true
         LMCloudContainer: iCloud.com.boundaryline.littlemissions
-        # Shared folder for the widget's copy of today's jobs.
-        LMAppGroup: group.com.boundaryline.littlemissions
         NSPhotoLibraryUsageDescription: >-
           Little Missions uses photos you pick for job tiles and the team badge.
           They stay on this device.
@@ -88,34 +83,6 @@ targets:
         NSAlarmKitUsageDescription: >-
           Little Missions uses alarms to wake your child up at the time you set
           for each kind of day.
-
-  LittleMissionsWidget:
-    # The "Next job" widget. It reads the copy of today's jobs that the app
-    # writes to the App Group folder (Models/WidgetSnapshot.swift).
-    type: app-extension
-    platform: iOS
-    sources:
-      - path: Xcode/Widget
-        type: group
-      - path: LittleMissions.swiftpm/Models/WidgetSnapshot.swift
-    settings:
-      base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.boundaryline.littlemissions.widget
-        PRODUCT_NAME: LittleMissionsWidget
-        TARGETED_DEVICE_FAMILY: "1,2"
-        CODE_SIGN_ENTITLEMENTS: Xcode/WidgetSupport/LittleMissionsWidget.entitlements
-        GENERATE_INFOPLIST_FILE: NO
-        INFOPLIST_FILE: Xcode/WidgetSupport/Info.plist
-        SKIP_INSTALL: YES
-    info:
-      path: Xcode/WidgetSupport/Info.plist
-      properties:
-        CFBundleDisplayName: Little Missions
-        CFBundleShortVersionString: $(MARKETING_VERSION)
-        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
-        LMAppGroup: group.com.boundaryline.littlemissions
-        NSExtension:
-          NSExtensionPointIdentifier: com.apple.widgetkit-extension
 
 schemes:
   LittleMissions:

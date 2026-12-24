@@ -42,18 +42,6 @@ If you already made these for Swotty, you can reuse the same key.
 
 Don't paste the key into any website or chat other than the GitHub secret box.
 
-### 6. Widget (one-off, before the first build with the widget)
-
-The "Next job" widget needs a shared folder (an App Group) so it can read today's jobs from the app. Apple only lets you set this up on the website, once:
-
-1. On developer.apple.com, open **Certificates, Identifiers & Profiles**, then **Identifiers**.
-2. Tap **+**, choose **App Groups**, and register `group.com.boundaryline.littlemissions` (description: Little Missions).
-3. Tap **+** again, choose **App IDs**, then **App**. Description: Little Missions Widget. Bundle ID (explicit): `com.boundaryline.littlemissions.widget`. Tick **App Groups**, then Continue and Register.
-4. Open the new widget app ID, tap **Configure** next to App Groups, tick `group.com.boundaryline.littlemissions` and save.
-5. Open the main app ID `com.boundaryline.littlemissions`, tick **App Groups**, tap **Configure**, tick the same group and save. Leave iCloud and Push as they are.
-
-If a build stops with a message about the widget's app ID or the App Group, one of these steps is missing.
-
 ## Each build
 The "Run workflow" button only appears once this workflow is on the main branch (after the pull request is merged).
 

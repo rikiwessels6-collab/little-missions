@@ -17,8 +17,6 @@ on:
 
 env:
   BUNDLE_ID: com.boundaryline.littlemissions
-  WIDGET_ID: com.boundaryline.littlemissions.widget
-  APP_GROUP: group.com.boundaryline.littlemissions
   # Production for normal builds. A one-off Development build lets the app
   # create iCloud's share type, which can then be deployed to Production.
   CLOUDKIT_ENV: ${{ inputs.cloudkit_environment || 'Production' }}
@@ -64,12 +62,6 @@ jobs:
         run: |
           BUNDLE_RES_ID=$(python3 scripts/asc.py check "$BUNDLE_ID")
           echo "bundle_res_id=$BUNDLE_RES_ID" >> "$GITHUB_OUTPUT"
-          # The widget has its own app ID (one-off setup in docs/TESTFLIGHT.md, "Widget").
-          WIDGET_RES_ID=$(python3 scripts/asc.py check "$WIDGET_ID") || {
-            echo "::error::The widget's app ID $WIDGET_ID is not registered yet. Do the one-off Widget steps in docs/TESTFLIGHT.md, then run this again."
-            exit 1
-          }
-          echo "widget_res_id=$WIDGET_RES_ID" >> "$GITHUB_OUTPUT"
 
       - name: Install XcodeGen
         run: brew install xcodegen
@@ -131,23 +123,6 @@ jobs:
             mkdir -p "$d"; cp "$S/profile.mobileprovision" "$d/$UUID.mobileprovision"
           done
           echo "profile_uuid=$UUID" >> "$GITHUB_OUTPUT"
-
-          # A second profile for the widget.
-          WPROFILE_ID=$(python3 scripts/asc.py create-profile "${{ steps.appid.outputs.widget_res_id }}" "$CERT_ID" \
-            "Little Missions Widget CI ${{ github.run_id }}-${{ github.run_attempt }}" "$S/widget.mobileprovision")
-          echo "widget_profile_id=$WPROFILE_ID" >> "$GITHUB_OUTPUT"
-          security cms -D -i "$S/widget.mobileprovision" > "$S/widget.plist"
-          WUUID=$(/usr/libexec/PlistBuddy -c 'Print :UUID' "$S/widget.plist")
-          for d in "$HOME/Library/MobileDevice/Provisioning Profiles" "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"; do
-            cp "$S/widget.mobileprovision" "$d/$WUUID.mobileprovision"
-          done
-          echo "widget_profile_uuid=$WUUID" >> "$GITHUB_OUTPUT"
-          for P in "$S/profile.plist" "$S/widget.plist"; do
-            if ! /usr/libexec/PlistBuddy -c 'Print :Entitlements:com.apple.security.application-groups' "$P" 2>/dev/null | grep -q "$APP_GROUP"; then
-              echo "::error::An app ID is not linked to the App Group $APP_GROUP yet. Do the one-off Widget steps in docs/TESTFLIGHT.md (tick App Groups on both app IDs), then run this again."
-              exit 1
-            fi
-          done
           echo "Profile allows:"; /usr/libexec/PlistBuddy -c 'Print :Entitlements' "$S/profile.plist"
           if ! /usr/libexec/PlistBuddy -c 'Print :Entitlements:com.apple.developer.icloud-container-identifiers' "$S/profile.plist" | grep -q "iCloud.$BUNDLE_ID"; then
             echo "::error::The app ID is not linked to the iCloud container iCloud.$BUNDLE_ID. On developer.apple.com, open the app ID, tap Configure next to iCloud, tick that container and save."
@@ -162,8 +137,6 @@ jobs:
           cp Xcode/LittleMissions-TestFlight.entitlements "$ENT"
           /usr/libexec/PlistBuddy -c "Set :com.apple.developer.icloud-container-environment $CLOUDKIT_ENV" "$ENT"
           echo "iCloud environment: $CLOUDKIT_ENV"
-          # The widget first (inside out), then the app around it.
-          codesign --force --sign - --entitlements Xcode/WidgetSupport/LittleMissionsWidget.entitlements "$APP/PlugIns/LittleMissionsWidget.appex"
           codesign --force --sign - --entitlements "$ENT" "$APP"
 
       - name: Sign and upload to App Store Connect
@@ -181,7 +154,6 @@ jobs:
             <key>provisioningProfiles</key>
             <dict>
               <key>${BUNDLE_ID}</key><string>${{ steps.signing.outputs.profile_uuid }}</string>
-              <key>${WIDGET_ID}</key><string>${{ steps.signing.outputs.widget_profile_uuid }}</string>
             </dict>
             <key>uploadSymbols</key><true/>
           </dict>
@@ -206,7 +178,6 @@ jobs:
         if: always()
         run: |
           [ -n "${{ steps.signing.outputs.profile_id }}" ] && python3 scripts/asc.py delete-profile "${{ steps.signing.outputs.profile_id }}" || true
-          [ -n "${{ steps.signing.outputs.widget_profile_id }}" ] && python3 scripts/asc.py delete-profile "${{ steps.signing.outputs.widget_profile_id }}" || true
           [ -n "${{ steps.signing.outputs.cert_id }}" ] && python3 scripts/asc.py delete-cert "${{ steps.signing.outputs.cert_id }}" || true
           security delete-keychain "$RUNNER_TEMP/ci.keychain-db" 2>/dev/null || true
           rm -rf "$RUNNER_TEMP/keys" "$RUNNER_TEMP/signing"

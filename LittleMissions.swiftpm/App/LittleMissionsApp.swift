@@ -29,7 +29,6 @@ struct LittleMissionsApp: App {
                         store.ensureUpcomingPlans()
                         sync.syncNow()
                         WakeAlarm.shared.reschedule(store)
-                        store.refreshWidget()
                     } else if phase == .background {
                         store.saveNow()
                     }
