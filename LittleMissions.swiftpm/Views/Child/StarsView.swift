@@ -14,6 +14,7 @@ struct StarsView: View {
             ScrollView {
                 VStack(spacing: 24) {
                     totalCard
+                    GoalJarCard()
                     if store.extras.weekReview {
                         Button {
                             showWeek = true

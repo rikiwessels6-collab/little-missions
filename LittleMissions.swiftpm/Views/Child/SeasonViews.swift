@@ -427,6 +427,7 @@ struct MatchReportView: View {
     @Environment(\.palette) private var palette
     @Environment(\.effects) private var effects
     @ObservedObject private var speaker = Speaker.shared
+    @State private var showReel = false
 
     var body: some View {
         NavigationStack {
@@ -442,8 +443,9 @@ struct MatchReportView: View {
                     }
                     PlayerAvatarView(look: (store.settings.avatar ?? PlayerLook()).wearingOnlyUnlocked(starsEarned: store.starsEarned),
                                      size: 170, pose: status.result == .won ? .cheer : .wave)
-                    RoundDots(days: status.days)
                     VStack(spacing: 10) {
+                        RoundDots(days: status.days)
+                            .padding(.bottom, 6)
                         statRow("Days played", "\(status.played) of \(status.days.filter { $0.state != .bye }.count)")
                         statRow("Jobs done", "\(jobsDone)")
                         statRow("Stars this week", "\(starsThisWeek)")
@@ -454,7 +456,16 @@ struct MatchReportView: View {
                     Text(nextText)
                         .font(.title3.weight(.semibold))
                         .multilineTextAlignment(.center)
-                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 10)
+                        .background(Theme.cardBackground, in: Capsule())
+                    Button {
+                        showReel = true
+                    } label: {
+                        Label("Play my highlights", systemImage: "play.rectangle.fill")
+                    }
+                    .buttonStyle(BigButtonStyle(color: palette.highlight, height: 60))
+                    .frame(maxWidth: 420)
                     if store.settings.readAloudOn {
                         Button {
                             if speaker.isSpeaking { speaker.stop() } else { speaker.speak(spoken) }
@@ -470,6 +481,12 @@ struct MatchReportView: View {
                 .frame(maxWidth: .infinity)
             }
             .background(ThemedPageBackground())
+            .fullScreenCover(isPresented: $showReel) {
+                HighlightReelView(status: status)
+                    .environmentObject(store)
+                    .environment(\.palette, palette)
+                    .environment(\.effects, effects)
+            }
             .navigationTitle("Match report")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -664,6 +681,18 @@ struct SeasonDemoView: View {
                 MatchReportView(status: store.currentRound)
             case "shootout":
                 ShootoutView()
+            case "highlights":
+                HighlightReelView(status: store.currentRound)
+            case "extras":
+                ScrollView {
+                    VStack(spacing: 20) {
+                        GoalJarCard()
+                        BountyBoardCard()
+                    }
+                    .padding()
+                }
+                .background(ThemedPageBackground())
+                .onAppear { SeasonDemoData.seedExtras(store) }
             default:
                 ScrollView {
                     VStack(spacing: 20) {
@@ -678,5 +707,19 @@ struct SeasonDemoView: View {
         .environment(\.palette, Palette(theme: store.settings.colorTheme, celebration: store.settings.celebrationStyle,
                                          cheers: store.settings.teamCheers, sport: store.settings.sport))
         .environment(\.effects, EffectsStyle(level: .calm, soundsOn: false, hapticsOn: false))
+    }
+}
+
+/// Demo bounty board and goal jar for the screenshot check only.
+enum SeasonDemoData {
+    static func seedExtras(_ store: MissionStore) {
+        guard ProcessInfo.processInfo.arguments.contains("-seasonDemo") else { return }
+        if store.bounties.isEmpty {
+            BountyIdeas.all.prefix(3).forEach { store.saveBounty($0) }
+        }
+        if store.goalJar == nil {
+            store.setGoalJar(GoalJar(title: "A Lions game", icon: "🏉", stars: 120,
+                                     startedAt: Date().addingTimeInterval(-60 * 60 * 24 * 30)))
+        }
     }
 }

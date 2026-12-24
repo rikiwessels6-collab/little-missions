@@ -46,7 +46,7 @@ struct JobsBoardView: View {
             ScrollView {
                 VStack(spacing: 18) {
                     BuddyStrip(part: part, dateKey: dateKey)
-                    SeasonStrip()
+                    BoardExtras()
                     PartPicker(part: $part, dateKey: dateKey)
                     if part == .morning {
                         GamePlanButton()

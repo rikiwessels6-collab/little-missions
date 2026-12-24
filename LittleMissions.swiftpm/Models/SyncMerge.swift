@@ -55,6 +55,17 @@ enum SyncMerge {
             }
         }
         result.shootoutBest = max(result.shootoutBest, other.shootoutBest)
+        // Bounty jobs done on either device stay done.
+        for (key, ids) in other.bountyDone {
+            let mine = result.bountyDone[key] ?? []
+            result.bountyDone[key] = mine + ids.filter { !mine.contains($0) }
+        }
+        // The goal jar handed over on either device stays handed over.
+        if var jar = result.goalJar, let otherJar = other.goalJar, jar.startedAt == otherJar.startedAt,
+           jar.givenAt == nil, let given = otherJar.givenAt {
+            jar.givenAt = given
+            result.goalJar = jar
+        }
 
         // Stars: combine by id.
         let starIDs = Set(result.starEvents.map(\.id))

@@ -73,7 +73,7 @@ jobs:
             xcrun simctl io "$DEVICE" screenshot "../screenshots/fairplay-$page.png"
           done
           # The season: this week's round, a card pack, the match report and the shootout.
-          for page in season pack report shootout; do
+          for page in season pack report shootout highlights extras; do
             xcrun simctl terminate "$DEVICE" com.boundaryline.littlemissions || true
             xcrun simctl launch "$DEVICE" com.boundaryline.littlemissions -seasonDemo "$page"
             sleep 6

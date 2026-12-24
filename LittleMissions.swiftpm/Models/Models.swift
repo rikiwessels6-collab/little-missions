@@ -1038,6 +1038,12 @@ struct AppData: Codable, Equatable {
     var seasonCards: [SeasonCard] = []
     /// Best penalty shootout score.
     var shootoutBest: Int = 0
+    /// Extra jobs the child can pick for bonus stars.
+    var bounties: [Bounty] = []
+    /// Bounty jobs done on each date, keyed "yyyy-MM-dd".
+    var bountyDone: [String: [UUID]] = [:]
+    /// One real reward the stars fill up towards.
+    var goalJar: GoalJar? = nil
 
     init() {}
 
@@ -1068,6 +1074,9 @@ struct AppData: Codable, Equatable {
         seasonStarts = try c.decodeIfPresent([String].self, forKey: .seasonStarts) ?? []
         seasonCards = try c.decodeIfPresent([SeasonCard].self, forKey: .seasonCards) ?? []
         shootoutBest = try c.decodeIfPresent(Int.self, forKey: .shootoutBest) ?? 0
+        bounties = try c.decodeIfPresent([Bounty].self, forKey: .bounties) ?? []
+        bountyDone = try c.decodeIfPresent([String: [UUID]].self, forKey: .bountyDone) ?? [:]
+        goalJar = try c.decodeIfPresent(GoalJar.self, forKey: .goalJar)
     }
 }
 

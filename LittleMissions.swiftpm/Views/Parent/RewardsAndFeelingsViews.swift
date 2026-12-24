@@ -50,6 +50,29 @@ struct RewardsEditorView: View {
                 }
             }
 
+            if store.goalJarFull, let jar = store.goalJar, jar.givenAt == nil {
+                Section {
+                    Label("The goal jar for \(jar.title) is full", systemImage: "trophy.fill")
+                        .font(.headline)
+                    Button("I gave the reward") { store.markGoalJarGiven() }
+                }
+            }
+
+            Section {
+                NavigationLink {
+                    BountyEditorView()
+                } label: {
+                    Label("Bounty board (\(store.bounties.count))", systemImage: "scroll.fill")
+                }
+                NavigationLink {
+                    GoalJarEditorView()
+                } label: {
+                    Label(store.goalJar.flatMap { $0.givenAt == nil ? "Big goal jar: \($0.title)" : nil } ?? "Big goal jar", systemImage: "trophy.circle.fill")
+                }
+            } footer: {
+                Text("Extra jobs your child can pick for bonus stars, and one real reward the stars fill up towards.")
+            }
+
             Section {
                 NavigationLink {
                     SeasonSettingsView()
