@@ -1,19 +1,15 @@
 import SwiftUI
 import Combine
 
-/// The child's main screen: job board, today's plan, what is next and stars.
+/// The child's main screen: the jobs for right now, one tap away.
+/// Today's and tomorrow's plans open from "What's next".
 struct HomeView: View {
     @EnvironmentObject private var store: MissionStore
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    enum Day: String, CaseIterable, Identifiable {
-        case jobs = "My jobs"
-        case today = "Today's plan"
-        case tomorrow = "Tomorrow"
-        var id: String { rawValue }
-    }
-
-    @State private var day: Day = .jobs
+    @State private var whatsNext: WhatsNextView.Page?
+    /// The game plan was asked for from What's next; it plays once that sheet closes.
+    @State private var gamePlanAfterSheet = false
     @State private var part: DayPart = .current()
     @State private var lastAutoPart: DayPart = .current()
     @State private var todayKey = DateKey.today
@@ -44,43 +40,13 @@ struct HomeView: View {
     var body: some View {
         ZStack {
         NavigationStack {
-            VStack(spacing: 16) {
+            VStack(spacing: 12) {
                 header
-                Picker("Day", selection: $day.animation(.spring(response: 0.4, dampingFraction: 0.8))) {
-                    ForEach(Day.allCases) { Text($0.rawValue).tag($0) }
-                }
-                .pickerStyle(.segmented)
-                .controlSize(.large)
-                .padding(.horizontal)
-
-                Group {
-                    switch day {
-                    case .jobs:
-                        JobsBoardView(dateKey: todayKey, part: $part)
-                            .transition(.move(edge: .leading).combined(with: .opacity))
-                    case .today:
-                        BoardView(dateKey: todayKey, isToday: true, showTomorrow: { day = .tomorrow }) { p in
-                            part = p
-                            day = .jobs
-                        }
-                        .transition(.opacity)
-                    case .tomorrow:
-                        BoardView(dateKey: DateKey.tomorrow, isToday: false, showTomorrow: {})
-                            .transition(.move(edge: .trailing).combined(with: .opacity))
-                    }
-                }
-                .frame(maxHeight: .infinity, alignment: .top)
+                JobsBoardView(dateKey: todayKey, part: $part) { whatsNext = .today }
+                    .frame(maxHeight: .infinity, alignment: .top)
             }
             .padding(.top, 8)
-            .background {
-                // The job board draws its own living scene; the other tabs
-                // get a still copy, so every screen follows the theme.
-                if day == .jobs {
-                    Theme.pageBackground.ignoresSafeArea()
-                } else {
-                    ThemedPageBackground(part: part)
-                }
-            }
+            .background { Theme.pageBackground.ignoresSafeArea() }
             .toolbar(.hidden, for: .navigationBar)
         }
             if let cheer = store.unseenCheer, levelUp == nil {
@@ -112,14 +78,13 @@ struct HomeView: View {
         .tint(palette.primary)
         .animation(.easeInOut(duration: 0.4), value: store.settings.colorTheme)
         .onAppear {
-            // Lets the automatic screenshot check open a tab: -startTab today
+            SoundCueBank.shared.warmUp()
+            // Lets the automatic screenshot check open a screen: -startTab today
             let args = ProcessInfo.processInfo.arguments
-            if let i = args.firstIndex(of: "-startTab"), i + 1 < args.count,
-               let tab = Day.allCases.first(where: { "\($0)" == args[i + 1] }) {
-                day = tab
-            }
             if let i = args.firstIndex(of: "-startTab"), i + 1 < args.count {
                 switch args[i + 1] {
+                case "today": whatsNext = .today
+                case "tomorrow": whatsNext = .tomorrow
                 case "stars": showStars = true
                 case "player": showPlayerDemo = true
                 case "briefing": briefing.show()
@@ -139,8 +104,22 @@ struct HomeView: View {
                 part = current
             }
         }
+        .sheet(item: $whatsNext, onDismiss: {
+            if gamePlanAfterSheet {
+                gamePlanAfterSheet = false
+                briefing.show()
+            }
+        }) { page in
+            WhatsNextView(page: page, todayKey: todayKey,
+                          playGamePlan: { gamePlanAfterSheet = true },
+                          openJobs: { picked in part = picked })
+            .environmentObject(store)
+            .environment(\.effects, effects)
+            .environment(\.palette, palette)
+            .tint(palette.primary)
+        }
         .fullScreenCover(isPresented: $briefing.isShowing, onDismiss: {
-            day = .jobs
+            whatsNext = nil
             part = .morning
         }) {
             MorningBriefingView()
@@ -150,9 +129,10 @@ struct HomeView: View {
                 .tint(palette.primary)
         }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active { briefing.showIfMorning(store) }
+            // The full-screen briefing can't open over What's next.
+            if phase == .active && whatsNext == nil { briefing.showIfMorning(store) }
         }
-        .task { briefing.showIfMorning(store) }
+        .task { if whatsNext == nil { briefing.showIfMorning(store) } }
         .fullScreenCover(isPresented: $showPlayerDemo) {
             PlayerMakerView()
                 .environmentObject(store)
@@ -184,7 +164,7 @@ struct HomeView: View {
                         .font(.title3.weight(.semibold))
                         .foregroundStyle(.secondary)
                 }
-                Text(day == .tomorrow ? DateKey.dayName(for: DateKey.tomorrow) : DateKey.dayName(for: todayKey))
+                Text(DateKey.dayName(for: todayKey))
                     .font(.largeTitle.bold())
                     .contentTransition(.numericText())
             }

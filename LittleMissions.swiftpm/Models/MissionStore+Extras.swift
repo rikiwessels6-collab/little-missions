@@ -133,39 +133,63 @@ extension MissionStore {
         return !parts.isEmpty && parts.allSatisfy { wasPartDone($0, on: date) }
     }
 
-    /// Mornings in a row with every job done (today counts once it's done).
-    var morningStreak: Int { cachedStat("morningStreak-\(DateKey.today)") { streak { wasPartDone(.morning, on: $0) } } }
-
-    /// Days in a row with every job done.
-    var dayStreak: Int { cachedStat("dayStreak-\(DateKey.today)") { streak { wasWholeDayDone(on: $0) } } }
-
-    private func streak(_ done: (Date) -> Bool) -> Int {
-        let calendar = Calendar.current
-        var day = calendar.startOfDay(for: Date())
-        if !done(day) { day = calendar.date(byAdding: .day, value: -1, to: day) ?? day }
-        var count = 0
-        while count < 400, done(day) {
-            count += 1
-            day = calendar.date(byAdding: .day, value: -1, to: day) ?? day
-        }
-        return count
+    /// True if that part of a date had any jobs (days without any are skipped by streaks).
+    func hadJobs(_ part: DayPart, on date: Date) -> Bool {
+        !tiles(for: part, on: date).filter { !$0.isOneOff }.isEmpty
     }
 
-    /// The longest run in the last 60 days, so a trophy stays won after a missed day.
-    private func bestRun(_ done: (Date) -> Bool) -> Int {
-        let calendar = Calendar.current
-        var best = 0, run = 0
-        for offset in (0..<60).reversed() {
-            guard let day = calendar.date(byAdding: .day, value: -offset, to: calendar.startOfDay(for: Date())) else { continue }
-            if done(day) { run += 1; best = max(best, run) } else { run = 0 }
+    func hadAnyJobs(on date: Date) -> Bool {
+        DayPart.allCases.contains { hadJobs($0, on: date) }
+    }
+
+    /// Mornings with every job done, in a run that allows two rest days a
+    /// week (today counts once it's done).
+    var morningStreak: Int {
+        cachedStat("morningStreak-\(DateKey.today)") {
+            GentleStreak.run(today: Date(), calendar: .current,
+                             scheduled: { hadJobs(.morning, on: $0) },
+                             played: { wasPartDone(.morning, on: $0) })
         }
-        return best
+    }
+
+    /// Days with every job done, in a run that allows two rest days a week.
+    var dayStreak: Int {
+        cachedStat("dayStreak-\(DateKey.today)") {
+            GentleStreak.run(today: Date(), calendar: .current,
+                             scheduled: { hadAnyJobs(on: $0) },
+                             played: { wasWholeDayDone(on: $0) })
+        }
+    }
+
+    /// The last seven mornings for the form guide, oldest first.
+    var morningForm: [GentleStreak.FormDay] {
+        GentleStreak.formGuide(today: Date(), calendar: .current, played: { wasPartDone(.morning, on: $0) })
+    }
+
+    /// The longest run in the last 60 days, so a trophy stays won after a
+    /// missed day. Each day is looked up once, then the runs are counted.
+    private func bestRun(scheduled: (Date) -> Bool, played: (Date) -> Bool) -> Int {
+        let calendar = Calendar.current
+        let today = calendar.startOfDay(for: Date())
+        guard let start = calendar.date(byAdding: .day, value: -59, to: today) else { return 0 }
+        var playedDays = Set<Date>()
+        var scheduledDays = Set<Date>()
+        var day = start
+        while day <= today {
+            if played(day) { playedDays.insert(day) }
+            if scheduled(day) { scheduledDays.insert(day) }
+            guard let next = calendar.date(byAdding: .day, value: 1, to: day) else { break }
+            day = next
+        }
+        return GentleStreak.bestRun(from: start, to: today, calendar: calendar,
+                                    scheduled: { scheduledDays.contains(calendar.startOfDay(for: $0)) },
+                                    played: { playedDays.contains(calendar.startOfDay(for: $0)) })
     }
 
     var trophies: [Trophy] {
         let jobs = data.tilesDone.values.reduce(0) { $0 + $1.count }
-        let mornings = bestRun { wasPartDone(.morning, on: $0) }
-        let days = bestRun { wasWholeDayDone(on: $0) }
+        let mornings = bestRun(scheduled: { hadJobs(.morning, on: $0) }, played: { wasPartDone(.morning, on: $0) })
+        let days = bestRun(scheduled: { hadAnyJobs(on: $0) }, played: { wasWholeDayDone(on: $0) })
         let brave = data.braveTries.count
         let earned = starsEarned
         let packed = data.kitPacked.values.reduce(0) { $0 + $1.count }
@@ -175,11 +199,11 @@ extension MissionStore {
         }
         return [
             make("first-job", "⭐️", "First job", "Tick off your first job", jobs, 1),
-            make("morning-3", "🔥", "Hat-trick", "3 mornings in a row", mornings, 3),
-            make("morning-5", "🌅", "Five alive", "5 mornings in a row", mornings, 5),
-            make("morning-10", "🚀", "Unstoppable", "10 mornings in a row", mornings, 10),
+            make("morning-3", "🔥", "Hat-trick", "3 great mornings, rest days allowed", mornings, 3),
+            make("morning-5", "🌅", "Five alive", "5 great mornings, rest days allowed", mornings, 5),
+            make("morning-10", "🚀", "Unstoppable", "10 great mornings, rest days allowed", mornings, 10),
             make("day-1", "🏅", "Full day", "Every job done in one day", days, 1),
-            make("day-7", "🏆", "Full week", "Every job done 7 days in a row", days, 7),
+            make("day-7", "🏆", "Full week", "Every job done on 7 days, rest days allowed", days, 7),
             make("brave-1", "🦁", "Brave heart", "Your first brave try", brave, 1),
             make("brave-5", "💪", "Super brave", "5 brave tries", brave, 5),
             make("jobs-50", "🎯", "Job machine", "50 jobs ticked off", jobs, 50),
@@ -232,7 +256,7 @@ extension MissionStore {
         if w.fullDays > 0 { lines.append(w.fullDays == 1 ? "You finished every job on 1 day." : "You finished every job on \(w.fullDays) days.") }
         if let best = w.bestDay { lines.append("Your best day was \(best).") }
         if w.braveTries > 0 { lines.append(w.braveTries == 1 ? "You were brave once." : "You were brave \(w.braveTries) times.") }
-        if w.morningStreak >= 2 { lines.append("That's \(w.morningStreak) mornings in a row!") }
+        if w.morningStreak >= 2 { lines.append("That's \(w.morningStreak) great mornings and counting!") }
         lines.append("What a week. Let's go again!")
         return lines.joined(separator: " ")
     }

@@ -158,13 +158,73 @@ enum SoundCue {
     /// A soft click for picking something.
     case pop
 
-    /// Short, soft system sounds. Only played when the parent turns sounds on.
+    /// Short sounds made in code (see ToneSynth). They play as system sounds,
+    /// so the iPad's silent switch and volume mute them, and only when the
+    /// parent's Sounds switch is on.
     func play(_ effects: EffectsStyle) {
         guard effects.soundsOn else { return }
+        if let id = SoundCueBank.shared.soundID(for: self) {
+            AudioServicesPlaySystemSound(id)
+        } else {
+            AudioServicesPlaySystemSound(fallbackID)
+        }
+    }
+
+    /// The iPad's own sounds, if a made sound could not be prepared.
+    fileprivate var fallbackID: SystemSoundID {
         switch self {
-        case .step: AudioServicesPlaySystemSound(1057)
-        case .finish: AudioServicesPlaySystemSound(1025)
-        case .pop: AudioServicesPlaySystemSound(1104)
+        case .step: return 1057
+        case .finish: return 1025
+        case .pop: return 1104
+        }
+    }
+
+    fileprivate var fileName: String {
+        switch self {
+        case .step: return "lm-tick-v1.wav"
+        case .finish: return "lm-cheer-v1.wav"
+        case .pop: return "lm-pop-v1.wav"
+        }
+    }
+
+    fileprivate func samples() -> [Float] {
+        switch self {
+        case .step: return ToneSynth.tick()
+        case .finish: return ToneSynth.cheer()
+        case .pop: return ToneSynth.pop()
+        }
+    }
+}
+
+/// Writes each made sound to the caches folder once and keeps its sound id.
+final class SoundCueBank: @unchecked Sendable {
+    static let shared = SoundCueBank()
+    private var ids: [String: SystemSoundID] = [:]
+    private let lock = NSLock()
+
+    func soundID(for cue: SoundCue) -> SystemSoundID? {
+        lock.lock()
+        defer { lock.unlock() }
+        if let id = ids[cue.fileName] { return id }
+        guard let folder = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first else { return nil }
+        let url = folder.appendingPathComponent(cue.fileName)
+        if !FileManager.default.fileExists(atPath: url.path) {
+            do {
+                try ToneSynth.wav(samples: cue.samples()).write(to: url, options: .atomic)
+            } catch {
+                return nil
+            }
+        }
+        var id: SystemSoundID = 0
+        guard AudioServicesCreateSystemSoundID(url as CFURL, &id) == kAudioServicesNoError else { return nil }
+        ids[cue.fileName] = id
+        return id
+    }
+
+    /// Makes the sounds ahead of the first tick, so it is not late.
+    func warmUp() {
+        DispatchQueue.global(qos: .utility).async {
+            for cue in [SoundCue.step, .finish, .pop] { _ = self.soundID(for: cue) }
         }
     }
 }
