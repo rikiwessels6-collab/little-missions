@@ -51,6 +51,16 @@ struct RewardsEditorView: View {
             }
 
             Section {
+                NavigationLink {
+                    SeasonSettingsView()
+                } label: {
+                    Label("Season, rounds and card packs", systemImage: "trophy.fill")
+                }
+            } footer: {
+                Text("Each week is a round. Playing most days wins it and opens a card pack. The ladder lasts a whole season.")
+            }
+
+            Section {
                 Button {
                     fairPlay = true
                 } label: {

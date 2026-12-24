@@ -69,6 +69,9 @@ struct RootView: View {
             } else {
                 FairPlayAwardView()
             }
+        } else if let i = args.firstIndex(of: "-seasonDemo"), i + 1 < args.count {
+            // Screenshot check for the season: card pack, match report, shootout and the season card.
+            SeasonDemoView(page: args[i + 1])
         } else if let i = args.firstIndex(of: "-themeDemo"), i + 1 < args.count {
             // Screenshot check for every theme's background.
             ThemeGalleryDemoView(part: args[i + 1] == "bedtime" ? .bedtime : .morning)

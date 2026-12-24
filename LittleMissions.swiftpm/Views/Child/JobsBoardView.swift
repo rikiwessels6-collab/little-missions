@@ -46,6 +46,7 @@ struct JobsBoardView: View {
             ScrollView {
                 VStack(spacing: 18) {
                     BuddyStrip(part: part, dateKey: dateKey)
+                    SeasonStrip()
                     PartPicker(part: $part, dateKey: dateKey)
                     if part == .morning {
                         GamePlanButton()
@@ -341,7 +342,11 @@ struct JobTile: View {
                     .lineLimit(2)
                     .minimumScaleFactor(0.7)
                     .foregroundStyle(done ? .secondary : .primary)
-                if tile.missionID != nil && !done {
+                if tile.isBoss && !done {
+                    Label("Grand Final job · double stars", systemImage: "trophy.fill")
+                        .font(.caption.weight(.heavy))
+                        .foregroundStyle(palette.highlight)
+                } else if tile.missionID != nil && !done {
                     Label("Show me the steps", systemImage: "play.circle.fill")
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(palette.primary)
@@ -367,7 +372,8 @@ struct JobTile: View {
             )
             .overlay(
                 RoundedRectangle(cornerRadius: 28, style: .continuous)
-                    .stroke(done ? Color.green : (tile.isOneOff ? Color.orange : palette.primary.opacity(0.25)), lineWidth: done || tile.isOneOff ? 3 : 2)
+                    .stroke(done ? Color.green : (tile.isBoss ? palette.highlight : (tile.isOneOff ? Color.orange : palette.primary.opacity(0.25))),
+                            lineWidth: tile.isBoss && !done ? 5 : (done || tile.isOneOff ? 3 : 2))
             )
             .shadow(color: .black.opacity(done ? 0 : 0.08), radius: 8, y: 4)
         }
@@ -380,7 +386,7 @@ struct JobTile: View {
                 Button("Not done yet", systemImage: "arrow.uturn.backward") { undo() }
             }
         }
-        .accessibilityLabel("\(tile.title)\(done ? ", done" : "")")
+        .accessibilityLabel("\(tile.title)\(tile.isBoss ? ", Grand Final job, double stars" : "")\(done ? ", done" : "")")
     }
 
     @ViewBuilder

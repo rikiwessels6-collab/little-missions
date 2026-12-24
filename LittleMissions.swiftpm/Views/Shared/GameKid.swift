@@ -190,7 +190,7 @@ struct GameOutfit: Codable, Hashable {
 /// the characters folder (a 400 by 640 canvas). Arms and legs swing from
 /// the shoulders and hips, so it can wave, cheer, kick, dance and spin.
 struct GameKidView: View {
-    enum Pose: Equatable { case idle, wave, cheer, kick, dance }
+    enum Pose: Equatable { case idle, wave, cheer, kick, dance, highFive, dive }
 
     let character: GameCharacter
     var outfit = GameOutfit()
@@ -260,6 +260,20 @@ struct GameKidMotion {
             rightArm = 100 - wave(0.7, 0.5) * 40
             leftLeg = wave(0.7) * 10
             rightLeg = -wave(0.7) * 10
+        case .highFive:
+            // One hand up high for a high five, with a little bounce.
+            hop = -CGFloat(abs(wave(0.8))) * 14
+            leftArm = 10
+            rightArm = 168 + wave(0.6) * 6
+            sway = wave(1.6) * 2
+        case .dive:
+            // A diving try: lean forward, both arms reaching out, legs kicked back.
+            hop = -CGFloat(abs(wave(1.0))) * 22
+            sway = -40 + wave(1.0) * 4
+            leftArm = 150
+            rightArm = 150
+            leftLeg = -18
+            rightLeg = -26
         }
     }
 }

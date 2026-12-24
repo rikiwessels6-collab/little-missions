@@ -31,7 +31,11 @@ struct StarsView: View {
                     if store.extras.trophies {
                         TrophyCabinetCard()
                     }
-                    SeasonLadderView()
+                    if store.settings.seasonOn {
+                        SeasonRoundsCard()
+                    } else {
+                        SeasonLadderView()
+                    }
                     BadgesCard()
                     MyFactsView()
                     MyStylePicker()

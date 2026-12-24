@@ -131,6 +131,10 @@ struct PlannerEvent: Identifiable, Codable, Hashable {
     var part: DayPart = .afterSchool
     /// A packing list that goes with this event, like training kit.
     var kitListID: UUID? = nil
+    /// A "Grand Final job": a bigger job for double stars. Optional so older saves still load.
+    var isBoss: Bool? = nil
+
+    var boss: Bool { isBoss ?? false }
 
     var timeText: String? { minuteOfDay.map { TimeFormat.text(for: $0) } }
 
@@ -195,6 +199,8 @@ struct RoutineTile: Identifiable, Codable, Hashable {
     var isOneOff: Bool = false
     /// The child takes a photo to show it's done (photo proof).
     var needsPhoto: Bool = false
+    /// A Grand Final job: worth double stars.
+    var isBoss: Bool = false
 
     func shows(on date: Date) -> Bool {
         guard schoolDaysOnly else { return true }
@@ -217,6 +223,7 @@ extension RoutineTile {
         timerMinutes = try c.decodeIfPresent(Int.self, forKey: .timerMinutes)
         isOneOff = try c.decodeIfPresent(Bool.self, forKey: .isOneOff) ?? false
         needsPhoto = try c.decodeIfPresent(Bool.self, forKey: .needsPhoto) ?? false
+        isBoss = try c.decodeIfPresent(Bool.self, forKey: .isBoss) ?? false
     }
 }
 
@@ -915,6 +922,12 @@ struct AppSettings: Codable, Hashable {
     /// Older versions started every board with the name "Alex". That made-up
     /// name is cleared once, so a board nobody named shows no name.
     var defaultNameCleared: Bool = true
+    /// The season: weekly rounds, a ladder that lasts a school term, and player card packs.
+    var seasonOn: Bool = true
+    /// Rounds (weeks) in a season.
+    var seasonRounds: Int = 10
+    /// The season ladder step this device has celebrated, as "seasonKey#step".
+    var seenSeasonLevel: String = ""
 
     /// The name as typed, without stray spaces. Empty when none is set.
     var trimmedName: String { childName.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -971,6 +984,9 @@ struct AppSettings: Codable, Hashable {
         centsPerStar = try c.decodeIfPresent(Int.self, forKey: .centsPerStar) ?? d.centsPerStar
         themeSetAt = try c.decodeIfPresent(Date.self, forKey: .themeSetAt) ?? .distantPast
         childIcon = try c.decodeIfPresent(String.self, forKey: .childIcon)
+        seasonOn = try c.decodeIfPresent(Bool.self, forKey: .seasonOn) ?? true
+        seasonRounds = max(6, min(16, try c.decodeIfPresent(Int.self, forKey: .seasonRounds) ?? 10))
+        seenSeasonLevel = try c.decodeIfPresent(String.self, forKey: .seenSeasonLevel) ?? ""
         if !(try c.decodeIfPresent(Bool.self, forKey: .defaultNameCleared) ?? false) {
             if childName == "Alex" { childName = "" }
         }
@@ -1016,6 +1032,12 @@ struct AppData: Codable, Equatable {
     var moneyPaid: [MoneyPayment] = []
     /// Stars count towards pocket money from this date.
     var moneyStart: Date? = nil
+    /// Mondays ("yyyy-MM-dd") a parent picked for a season to start, like the first day of term.
+    var seasonStarts: [String] = []
+    /// Player cards won in the season, opened or still in their pack.
+    var seasonCards: [SeasonCard] = []
+    /// Best penalty shootout score.
+    var shootoutBest: Int = 0
 
     init() {}
 
@@ -1043,6 +1065,9 @@ struct AppData: Codable, Equatable {
         tileProofs = try c.decodeIfPresent([String: [String: String]].self, forKey: .tileProofs) ?? [:]
         moneyPaid = try c.decodeIfPresent([MoneyPayment].self, forKey: .moneyPaid) ?? []
         moneyStart = try c.decodeIfPresent(Date.self, forKey: .moneyStart)
+        seasonStarts = try c.decodeIfPresent([String].self, forKey: .seasonStarts) ?? []
+        seasonCards = try c.decodeIfPresent([SeasonCard].self, forKey: .seasonCards) ?? []
+        shootoutBest = try c.decodeIfPresent(Int.self, forKey: .shootoutBest) ?? 0
     }
 }
 

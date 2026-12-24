@@ -38,7 +38,7 @@ extension AppData {
         let usual = tiles.filter { $0.board == board && $0.part == part && (board != .school || $0.shows(on: date)) }
         let oneOffs = events(on: key).filter { $0.part == part }.map { event in
             RoutineTile(id: event.id, title: event.timeText.map { "\(event.title), \($0)" } ?? event.title,
-                        icon: event.icon, part: event.part, board: board, isOneOff: true)
+                        icon: event.icon, part: event.part, board: board, isOneOff: true, isBoss: event.boss)
         }
         return usual + oneOffs
     }
