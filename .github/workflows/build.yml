@@ -57,6 +57,13 @@ jobs:
           xcrun simctl launch "$DEVICE" com.boundaryline.littlemissions -sceneDemo
           sleep 6
           xcrun simctl io "$DEVICE" screenshot "../screenshots/scenes.png"
+          # The player picker and the wardrobe.
+          for page in player wardrobe; do
+            xcrun simctl terminate "$DEVICE" com.boundaryline.littlemissions || true
+            xcrun simctl launch "$DEVICE" com.boundaryline.littlemissions -playerDemo "$page"
+            sleep 6
+            xcrun simctl io "$DEVICE" screenshot "../screenshots/player-$page.png"
+          done
           # The parent app, on an iPhone.
           PHONE=$(xcrun simctl list devices available | grep -m1 -E "iPhone 1[5-7] Pro \(" | sed -E 's/^ *(.*) \(([0-9A-F-]{36})\).*/\2/')
           echo "Phone: $PHONE"

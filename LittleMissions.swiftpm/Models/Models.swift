@@ -832,6 +832,8 @@ struct AppSettings: Codable, Hashable {
     var commentatorVoiceOn: Bool = true
     /// The child's own player, made in "Make your player".
     var avatar: PlayerLook? = nil
+    /// Outfits in the wardrobe unlock as stars are earned (off: every outfit is free).
+    var wardrobeUsesStars: Bool = false
     /// Open parent mode with Face ID or Touch ID, with the parent PIN as the backup. Kept on each device.
     var faceIDLock: Bool = false
     /// Rewards wait for a grown-up's yes before stars are taken.
@@ -896,6 +898,7 @@ struct AppSettings: Codable, Hashable {
         wakeSound = try c.decodeIfPresent(WakeSound.self, forKey: .wakeSound) ?? d.wakeSound
         briefingMode = try c.decodeIfPresent(BriefingMode.self, forKey: .briefingMode) ?? d.briefingMode
         avatar = try c.decodeIfPresent(PlayerLook.self, forKey: .avatar)
+        wardrobeUsesStars = try c.decodeIfPresent(Bool.self, forKey: .wardrobeUsesStars) ?? false
         commentatorOn = try c.decodeIfPresent(Bool.self, forKey: .commentatorOn) ?? d.commentatorOn
         commentatorVoiceOn = try c.decodeIfPresent(Bool.self, forKey: .commentatorVoiceOn) ?? d.commentatorVoiceOn
         faceIDLock = try c.decodeIfPresent(Bool.self, forKey: .faceIDLock) ?? false

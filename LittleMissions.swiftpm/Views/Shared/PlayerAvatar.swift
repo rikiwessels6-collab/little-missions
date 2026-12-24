@@ -32,13 +32,29 @@ struct PlayerAvatarView: View {
     private var frameInterval: Double { pose == .idle ? 1.0 / 12.0 : 1.0 / 30.0 }
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: frameInterval, paused: !moves || scenePhase != .active)) { context in
-            let t = moves ? context.date.timeIntervalSinceReferenceDate : 0
-            PlayerDrawing(look: look, sport: palette.sport, pose: pose, back: back, t: t, size: size)
+        if let character = look.character {
+            GameKidView(character: character, outfit: look.wardrobe, size: size, pose: gamePose)
+                .accessibilityElement()
+                .accessibilityLabel("Your player, in the \(look.wardrobe.top.label.lowercased())")
+        } else {
+            TimelineView(.animation(minimumInterval: frameInterval, paused: !moves || scenePhase != .active)) { context in
+                let t = moves ? context.date.timeIntervalSinceReferenceDate : 0
+                PlayerDrawing(look: look, sport: palette.sport, pose: pose, back: back, t: t, size: size)
+            }
+            .frame(width: size * 0.8, height: size)
+            .accessibilityElement()
+            .accessibilityLabel(back ? "Your player's jersey: \(look.backName), number \(look.number)" : "Your player, number \(look.number)")
         }
-        .frame(width: size * 0.8, height: size)
-        .accessibilityElement()
-        .accessibilityLabel(back ? "Your player's jersey: \(look.backName), number \(look.number)" : "Your player, number \(look.number)")
+    }
+
+    private var gamePose: GameKidView.Pose {
+        switch pose {
+        case .idle: return .idle
+        case .wave: return .wave
+        case .cheer: return .cheer
+        case .kick: return .kick
+        case .dance: return .dance
+        }
     }
 }
 

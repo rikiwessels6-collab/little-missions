@@ -72,6 +72,10 @@ struct PlayerLook: Codable, Hashable {
     var colouredBoots = false
     var armband = false
     var goldenBoots = false
+    /// One of the ready-made game-style players, or nil for the build-your-own player.
+    var character: GameCharacter? = nil
+    /// What the game-style player is wearing.
+    var wardrobe = GameOutfit()
 
     init() {}
 
@@ -99,6 +103,8 @@ struct PlayerLook: Codable, Hashable {
         colouredBoots = try c.decodeIfPresent(Bool.self, forKey: .colouredBoots) ?? false
         armband = try c.decodeIfPresent(Bool.self, forKey: .armband) ?? false
         goldenBoots = try c.decodeIfPresent(Bool.self, forKey: .goldenBoots) ?? false
+        character = try? c.decodeIfPresent(GameCharacter.self, forKey: .character)
+        wardrobe = (try? c.decodeIfPresent(GameOutfit.self, forKey: .wardrobe)) ?? GameOutfit()
     }
 
     // MARK: Colour choices

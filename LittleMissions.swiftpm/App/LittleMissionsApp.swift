@@ -57,9 +57,13 @@ struct RootView: View {
     }
 
     var body: some View {
-        if ProcessInfo.processInfo.arguments.contains("-sceneDemo") {
+        let args = ProcessInfo.processInfo.arguments
+        if args.contains("-sceneDemo") {
             // Screenshot check for the job timer scenes.
             JobScenesDemoView()
+        } else if let i = args.firstIndex(of: "-playerDemo"), i + 1 < args.count {
+            // Screenshot check for the player picker and the wardrobe.
+            PlayerMakerView(startTab: args[i + 1] == "wardrobe" ? .wardrobe : .player, demoCharacter: .girl)
         } else {
             mainBody
         }

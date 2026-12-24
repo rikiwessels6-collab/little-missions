@@ -100,6 +100,17 @@ struct RewardsEditorView: View {
             } footer: {
                 Text("Your child can swap stars for these in the reward shop. \"Give\" swaps the stars for them, if you hand one over yourself.")
             }
+
+            Section {
+                Toggle("Unlock outfits with stars", isOn: Binding(
+                    get: { store.settings.wardrobeUsesStars },
+                    set: { var s = store.settings; s.wardrobeUsesStars = $0; store.updateSettings(s) }
+                ))
+            } header: {
+                Text("Player wardrobe")
+            } footer: {
+                Text("When on, new outfits in the wardrobe open up as your child earns stars. Stars are not spent on them. When off, every outfit is free to try.")
+            }
         }
         .navigationTitle("Rewards and stars")
         .sheet(item: $editing) { reward in
