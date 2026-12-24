@@ -29,6 +29,12 @@ struct JobsBoardView: View {
 
     private var tiles: [RoutineTile] { store.tiles(for: part) }
 
+    /// True while an overlay or full-screen view covers the board, so the
+    /// living background can stop moving and save battery.
+    private var backgroundCovered: Bool {
+        partDone != nil || kickPart != nil || timerTile != nil || active != nil || showWeek
+    }
+
     private var progress: Double {
         let all = tiles.count
         guard all > 0 else { return 0 }
@@ -163,7 +169,7 @@ struct JobsBoardView: View {
                 .zIndex(1)
             }
         }
-        .background(LivingStadiumBackground(part: part, progress: progress))
+        .background(LivingStadiumBackground(part: part, progress: progress, paused: backgroundCovered))
         .celebration(trigger: celebrate, confetti: false, star: true)
         .softHaptic(.success, trigger: tileTick, enabled: effects.hapticsOn)
         .fullScreenCover(isPresented: $showWeek) {
@@ -261,7 +267,7 @@ struct JobsBoardView: View {
         guard store.settings.commentatorOn else { return }
         let list = store.tiles(for: part)
         let done = list.filter { store.isTileDone($0.id, dateKey: dateKey) }.count
-        let text = Footy.call(sport: store.settings.sport, name: store.settings.childName, done: done, total: list.count)
+        let text = Footy.call(sport: store.settings.sport, name: store.settings.spokenName, done: done, total: list.count)
         callID += 1
         let id = callID
         withAnimation(.spring(response: 0.45, dampingFraction: 0.8)) { call = text }
@@ -379,7 +385,7 @@ struct JobTile: View {
 
     @ViewBuilder
     private var picture: some View {
-        if let image = PhotoStore.image(tile.photoID) {
+        if let image = PhotoStore.image(tile.photoID, maxPoints: 260) {
             Image(uiImage: image)
                 .resizable()
                 .scaledToFill()
@@ -489,7 +495,7 @@ struct PartDoneOverlay: View {
                         .transition(.scale.combined(with: .opacity))
                 }
                 if playerOfMatch {
-                    PlayerOfMatchCard(sport: palette.sport, name: store.settings.childName, starsToday: starsToday)
+                    PlayerOfMatchCard(sport: palette.sport, name: store.settings.spokenName, starsToday: starsToday)
                 }
                 Button(action: kick) {
                     Label(Footy.kickButton(sport: palette.sport), systemImage: palette.sport.figureIcon)

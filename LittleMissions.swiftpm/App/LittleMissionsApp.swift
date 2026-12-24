@@ -57,6 +57,29 @@ struct RootView: View {
     }
 
     var body: some View {
+        let args = ProcessInfo.processInfo.arguments
+        if args.contains("-sceneDemo") {
+            // Screenshot check for the job timer scenes.
+            JobScenesDemoView()
+        } else if let i = args.firstIndex(of: "-fairPlayDemo"), i + 1 < args.count {
+            // Screenshot check for the fair play award (the parent's sheet and the child's cheer).
+            if args[i + 1] == "cheer" {
+                CheerPopup(cheer: CheerNote(from: store.cheerSenders.first ?? "Dad", text: "You stayed calm", date: Date(), fairPlayStars: 2)) {}
+            } else {
+                FairPlayAwardView()
+            }
+        } else if let i = args.firstIndex(of: "-themeDemo"), i + 1 < args.count {
+            // Screenshot check for every theme's background.
+            ThemeGalleryDemoView(part: args[i + 1] == "bedtime" ? .bedtime : .morning)
+        } else if let i = args.firstIndex(of: "-playerDemo"), i + 1 < args.count {
+            // Screenshot check for the player picker and the wardrobe.
+            PlayerMakerView(startTab: args[i + 1] == "wardrobe" ? .wardrobe : .player, demoCharacter: .girl)
+        } else {
+            mainBody
+        }
+    }
+
+    private var mainBody: some View {
         ZStack {
             if sync.role == .parent || ParentAppView.isDemo {
                 // Linked as a parent (scanned the QR code or typed the family code):

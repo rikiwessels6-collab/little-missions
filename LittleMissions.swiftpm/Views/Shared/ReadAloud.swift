@@ -28,22 +28,20 @@ final class Speaker: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
             synthesizer.stopSpeaking(at: .immediate)
         }
         let chosen = voice ?? Self.currentVoice
-        let sentences = Self.sentences(in: text)
-        guard !sentences.isEmpty else { onFinish?(); return }
+        let spoken = SpeechText.forSpeaking(text)
+        guard !spoken.isEmpty else { onFinish?(); return }
         self.onFinish = onFinish
-        remaining = sentences.count
+        remaining = 1
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio, options: [.duckOthers])
         let tuning = Self.tuning(for: chosen)
-        for (index, sentence) in sentences.enumerated() {
-            let utterance = AVSpeechUtterance(string: sentence)
-            utterance.voice = chosen
-            utterance.rate = min(AVSpeechUtteranceMaximumSpeechRate, AVSpeechUtteranceDefaultSpeechRate * tuning.rate * rate)
-            utterance.pitchMultiplier = tuning.pitch
-            utterance.preUtteranceDelay = index == 0 ? 0.05 : 0
-            // A short breath after each sentence, longer after a question or an exclamation.
-            utterance.postUtteranceDelay = sentence.hasSuffix("!") || sentence.hasSuffix("?") ? 0.35 : 0.25
-            synthesizer.speak(utterance)
-        }
+        // One stream, not a clip per sentence: the voice keeps its rhythm and
+        // makes its own natural pauses between sentences.
+        let utterance = AVSpeechUtterance(string: spoken)
+        utterance.voice = chosen
+        utterance.rate = min(AVSpeechUtteranceMaximumSpeechRate, AVSpeechUtteranceDefaultSpeechRate * tuning.rate * rate)
+        utterance.pitchMultiplier = tuning.pitch
+        utterance.preUtteranceDelay = 0.05
+        synthesizer.speak(utterance)
         isSpeaking = true
     }
 
@@ -52,6 +50,16 @@ final class Speaker: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
         remaining = 0
         synthesizer.stopSpeaking(at: .immediate)
         isSpeaking = false
+        releaseAudioSoon()
+    }
+
+    /// Lets music or other apps go back to full volume once reading is over.
+    private func releaseAudioSoon() {
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 600_000_000)
+            guard let self, !self.isSpeaking, !self.synthesizer.isSpeaking else { return }
+            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        }
     }
 
     // MARK: Choosing a voice
@@ -136,23 +144,15 @@ final class Speaker: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
         return quality + accent
     }
 
-    /// Natural voices sound best near normal speed; the basic voices need a little lift.
+    /// Natural voices sound best near normal speed; the basic voices a little slower.
+    /// Every voice keeps its normal pitch (a raised pitch sounds robotic).
     private static func tuning(for voice: AVSpeechSynthesisVoice?) -> (rate: Float, pitch: Float) {
-        guard let voice else { return (0.95, 1.05) }
+        guard let voice else { return (0.95, 1.0) }
         if isPersonal(voice) { return (0.95, 1.0) }
         switch voice.quality {
         case .premium, .enhanced: return (0.97, 1.0)
-        default: return (0.92, 1.08)
+        default: return (0.92, 1.0)
         }
-    }
-
-    /// Splits text into sentences so each gets its own breath.
-    private static func sentences(in text: String) -> [String] {
-        var result: [String] = []
-        text.enumerateSubstrings(in: text.startIndex..<text.endIndex, options: .bySentences) { sub, _, _, _ in
-            if let s = sub?.trimmingCharacters(in: .whitespacesAndNewlines), !s.isEmpty { result.append(s) }
-        }
-        return result.isEmpty && !text.isEmpty ? [text] : result
     }
 
     nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
@@ -164,6 +164,7 @@ final class Speaker: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
             let finish = self.onFinish
             self.onFinish = nil
             finish?()
+            self.releaseAudioSoon()
         }
     }
 
@@ -197,11 +198,16 @@ struct VoiceSettingsView: View {
                     Text("Only the basic voices are on this iPad, which sound robotic. You can download a much better one for free:")
                     VStack(alignment: .leading, spacing: 6) {
                         Text("1. Open the Settings app.")
-                        Text("2. Go to Accessibility, then Spoken Content, then Voices.")
+                        Text("2. Go to Accessibility, then Spoken Content (called Read & Speak on newer iPads), then Voices.")
                         Text("3. Tap English, then pick a voice marked Premium or Enhanced (Australian sounds great).")
-                        Text("4. Tap the download button, then come back here.")
+                        Text("4. Tap the download button, then come back here. Little Missions uses it by itself.")
                     }
                     .font(.subheadline)
+                    Button {
+                        Speaker.shared.speak(sample, voice: Speaker.bestVoice)
+                    } label: {
+                        Label("Hear the voice it uses now", systemImage: "play.circle.fill")
+                    }
                 }
             }
 
@@ -236,6 +242,8 @@ struct VoiceSettingsView: View {
         }
         .navigationTitle("Voice")
         .onAppear(perform: reload)
+        // Picks up a voice downloaded in the Settings app while away.
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in reload() }
         .onDisappear { Speaker.shared.stop() }
     }
 
@@ -385,6 +393,74 @@ enum ReadAloudText {
         case 0: return ""
         case 1: return items[0]
         default: return items.dropLast().joined(separator: ", ") + ", and " + (items.last ?? "")
+        }
+    }
+}
+
+/// Turns text written for the screen into text that reads aloud well.
+enum SpeechText {
+    static func forSpeaking(_ text: String) -> String {
+        var out = spokenTimes(in: text)
+        // Emoji and symbols are for the eyes; the voice would read their names.
+        out = String(String.UnicodeScalarView(out.unicodeScalars.filter { keep($0) }))
+        out = out.replacingOccurrences(of: "&", with: " and ")
+        // Tidy the gaps left behind.
+        out = out.replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression)
+        out = out.replacingOccurrences(of: " ([.,!?:;])", with: "$1", options: .regularExpression)
+        return out.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private static func keep(_ scalar: Unicode.Scalar) -> Bool {
+        if scalar.properties.isEmojiPresentation { return false }
+        if scalar.value == 0xFE0F || scalar.value == 0x200D { return false }
+        switch scalar.properties.generalCategory {
+        case .otherSymbol, .modifierSymbol: return false
+        default: return true
+        }
+    }
+
+    /// "7:30 AM" becomes "half past seven", "6:45" becomes "quarter to seven".
+    static func spokenTimes(in text: String) -> String {
+        guard let regex = try? NSRegularExpression(
+            pattern: "\\b([01]?\\d|2[0-3]):([0-5]\\d)(\\s?[AaPp]\\.?\\s?[Mm]\\.?)?",
+            options: []) else { return text }
+        let ns = text as NSString
+        var result = ""
+        var last = 0
+        for match in regex.matches(in: text, range: NSRange(location: 0, length: ns.length)) {
+            result += ns.substring(with: NSRange(location: last, length: match.range.location - last))
+            let hour = Int(ns.substring(with: match.range(at: 1))) ?? 0
+            let minute = Int(ns.substring(with: match.range(at: 2))) ?? 0
+            result += words(hour: hour, minute: minute)
+            last = match.range.location + match.range.length
+        }
+        result += ns.substring(from: last)
+        return result
+    }
+
+    private static let numbers = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine",
+                                  "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen",
+                                  "seventeen", "eighteen", "nineteen"]
+    private static let tens = ["", "", "twenty", "thirty", "forty", "fifty"]
+
+    private static func number(_ n: Int) -> String {
+        if n < 20 { return numbers[max(0, n)] }
+        let t = tens[min(5, n / 10)]
+        return n % 10 == 0 ? t : "\(t) \(numbers[n % 10])"
+    }
+
+    private static func words(hour: Int, minute: Int) -> String {
+        func clock(_ h: Int) -> String {
+            let twelve = h % 12 == 0 ? 12 : h % 12
+            return number(twelve)
+        }
+        switch minute {
+        case 0: return "\(clock(hour)) o'clock"
+        case 15: return "quarter past \(clock(hour))"
+        case 30: return "half past \(clock(hour))"
+        case 45: return "quarter to \(clock(hour + 1))"
+        case 1..<10: return "\(clock(hour)) oh \(number(minute))"
+        default: return "\(clock(hour)) \(number(minute))"
         }
     }
 }

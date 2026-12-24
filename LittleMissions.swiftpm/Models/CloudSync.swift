@@ -61,6 +61,14 @@ final class CloudSync: ObservableObject {
     private var isApplyingRemote = false
     private var queue: Task<Void, Never>?
 
+    /// The latest copy of each board record this device has seen from iCloud,
+    /// keyed by record name. It carries iCloud's version tag, so a save only
+    /// goes through if nobody else saved in between (no silent overwrites).
+    private var serverBoards: [String: CKRecord] = [:]
+    /// A fingerprint of what iCloud holds for each board, so an unchanged board
+    /// isn't sent again (each send wakes every linked device).
+    private var serverFingerprints: [String: Data] = [:]
+
     private let zoneName = "Family"
 
     /// Each child's board has its own record. The first child keeps the old name.
@@ -121,11 +129,38 @@ final class CloudSync: ObservableObject {
     }
 
     private func setRole(_ newRole: Role) {
+        if newRole != role { forgetServerCopies() }
         role = newRole
         defaults.set(newRole.rawValue, forKey: "sync.role")
     }
 
+    private func forgetServerCopies() {
+        serverBoards.removeAll()
+        serverFingerprints.removeAll()
+    }
+
+    /// The same board always gives the same bytes (sorted keys, whole seconds).
+    private static func fingerprint(_ data: AppData) -> Data? {
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        encoder.outputFormatting = [.sortedKeys]
+        return try? encoder.encode(data)
+    }
+
+    /// Remembers what iCloud now holds for a board.
+    private func noteServerCopy(_ record: CKRecord?, data: AppData?, name: String) {
+        if let record { serverBoards[name] = record }
+        if let data { serverFingerprints[name] = Self.fingerprint(data) }
+    }
+
+    /// True when iCloud already holds exactly this board.
+    private func serverHasSame(_ data: AppData, name: String) -> Bool {
+        guard let known = serverFingerprints[name], let mine = Self.fingerprint(data) else { return false }
+        return known == mine
+    }
+
     private func setMode(_ newMode: Mode) {
+        if newMode != mode { forgetServerCopies() }
         mode = newMode
         defaults.set(newMode.rawValue, forKey: "sync.mode")
     }
@@ -178,7 +213,7 @@ final class CloudSync: ObservableObject {
 
         if share?.url == nil || share?.publicPermission != .readWrite {
             let toSave = share ?? CKShare(recordZoneID: zoneID)
-            toSave[CKShare.SystemFieldKey.title] = "\(store.settings.childName)'s Little Missions" as CKRecordValue
+            toSave[CKShare.SystemFieldKey.title] = (store.settings.trimmedName.isEmpty ? "Little Missions" : "\(store.settings.trimmedName)'s Little Missions") as CKRecordValue
             toSave.publicPermission = .readWrite
             let saved = try await Self.save([toSave], in: db, policy: .allKeys)
             share = saved.first as? CKShare
@@ -235,6 +270,9 @@ final class CloudSync: ObservableObject {
         enqueue("Joining…") { [self] in
             _ = try await self.container.accept(metadata)
             let zoneID = metadata.share.recordID.zoneID
+            // A new family zone: start fresh, not from another zone's place or copies.
+            self.defaults.removeObject(forKey: "sync.token.parent")
+            self.forgetServerCopies()
             self.defaults.set(zoneID.zoneName, forKey: "sync.zoneName")
             self.defaults.set(zoneID.ownerName, forKey: "sync.zoneOwner")
             self.defaults.set(Date(), forKey: "sync.lastTickSeen")
@@ -305,47 +343,98 @@ final class CloudSync: ObservableObject {
 
     private func pullAndMerge(replaceLocal: Bool) async throws {
         guard let zoneID, let store else { return }
-        let token = loadToken()
-        let changes = try await database.recordZoneChanges(inZoneWith: zoneID, since: token)
         var newTicks: [(String, Date)] = []
-        for (_, result) in changes.modificationResultsByID {
-            guard case .success(let modification) = result else { continue }
-            let record = modification.record
-            if record.recordType == "Board", let raw = record["json"] as? Data,
-               let remote = try? JSONDecoder.app.decode(AppData.self, from: raw) {
-                let owner = profileID(fromBoardRecord: record.recordID.recordName) ?? ChildProfile.mainID
-                if owner != store.profileID {
-                    store.mergeInactive(remote, for: owner)
-                    continue
+        var token = loadToken()
+        var moreComing = true
+        while moreComing {
+            let changes = try await database.recordZoneChanges(inZoneWith: zoneID, since: token)
+            for (_, result) in changes.modificationResultsByID {
+                guard case .success(let modification) = result else { continue }
+                let record = modification.record
+                if record.recordType == "Board", let raw = record["json"] as? Data,
+                   let remote = try? JSONDecoder.app.decode(AppData.self, from: raw) {
+                    noteServerCopy(record, data: remote, name: record.recordID.recordName)
+                    let owner = profileID(fromBoardRecord: record.recordID.recordName) ?? ChildProfile.mainID
+                    if owner != store.profileID {
+                        store.mergeInactive(remote, for: owner)
+                        continue
+                    }
+                    let merged = replaceLocal
+                        ? SyncMerge.merge(local: Self.keepingLocalSettings(store.data, into: remote), remote: remote)
+                        : SyncMerge.merge(local: store.data, remote: remote)
+                    isApplyingRemote = true
+                    store.applySynced(merged)
+                    isApplyingRemote = false
+                } else if record.recordType == "Proof", let jpeg = record["photo"] as? Data {
+                    let id = String(record.recordID.recordName.dropFirst("proof-".count))
+                    if !PhotoStore.exists(id) { PhotoStore.store(jpeg, id: id) }
+                } else if record.recordType == "Tick",
+                          let title = record["title"] as? String,
+                          let date = record["date"] as? Date {
+                    newTicks.append((title, date))
                 }
-                let merged = replaceLocal
-                    ? SyncMerge.merge(local: Self.keepingLocalSettings(store.data, into: remote), remote: remote)
-                    : SyncMerge.merge(local: store.data, remote: remote)
-                isApplyingRemote = true
-                store.applySynced(merged)
-                isApplyingRemote = false
-            } else if record.recordType == "Proof", let jpeg = record["photo"] as? Data {
-                let id = String(record.recordID.recordName.dropFirst("proof-".count))
-                if !PhotoStore.exists(id) { PhotoStore.store(jpeg, id: id) }
-            } else if record.recordType == "Tick",
-                      let title = record["title"] as? String,
-                      let date = record["date"] as? Date {
-                newTicks.append((title, date))
             }
-        }
-        saveToken(changes.changeToken)
-        if changes.moreComing {
-            try await pullAndMerge(replaceLocal: false)
+            saveToken(changes.changeToken)
+            token = changes.changeToken
+            moreComing = changes.moreComing
         }
         notifyAboutTicks(newTicks)
         markSynced()
     }
 
+    /// Sends this child's board. If another device saved first, iCloud refuses;
+    /// then the two copies are merged and sent again, so nobody's change is lost.
     private func pushBoard() async throws {
         guard let zoneID, let store else { return }
-        let record = try boardRecord(from: store.data, profileID: store.profileID, zoneID: zoneID)
-        try await Self.save([record], in: database)
-        markSynced()
+        let name = boardRecordName(for: store.profileID)
+        let recordID = CKRecord.ID(recordName: name, zoneID: zoneID)
+        // After a launch this device hasn't seen the record yet (only changes are
+        // fetched), so get iCloud's copy first rather than have the save refused.
+        if serverBoards[name]?.recordID.zoneID != zoneID {
+            serverBoards[name] = nil
+            do {
+                absorbServerBoard(try await database.record(for: recordID), name: name)
+            } catch let error as CKError where error.code == .unknownItem {
+                // Not saved yet: the first save makes it.
+            }
+        }
+        for attempt in 0..<3 {
+            guard boardRecordName(for: store.profileID) == name else { return }
+            let shareable = SyncMerge.shareable(store.data)
+            if serverHasSame(shareable, name: name) {
+                markSynced()
+                return
+            }
+            let record = serverBoards[name] ?? CKRecord(recordType: "Board", recordID: recordID)
+            record["json"] = try JSONEncoder.app.encode(shareable) as CKRecordValue
+            record["updated"] = Date() as CKRecordValue
+            do {
+                let saved = try await Self.save([record], in: database, policy: .ifServerRecordUnchanged)
+                noteServerCopy(saved.first, data: shareable, name: name)
+                markSynced()
+                return
+            } catch let error as CKError where error.code == .serverRecordChanged && attempt < 2 {
+                guard let server = error.serverRecord else { throw error }
+                absorbServerBoard(server, name: name)
+            }
+        }
+    }
+
+    /// Takes iCloud's copy of a board: remembers it and merges it into the
+    /// right child's board on this device.
+    private func absorbServerBoard(_ server: CKRecord, name: String) {
+        guard let store else { return }
+        let remote = (server["json"] as? Data).flatMap { try? JSONDecoder.app.decode(AppData.self, from: $0) }
+        noteServerCopy(server, data: remote, name: name)
+        guard let remote else { return }
+        let owner = profileID(fromBoardRecord: name) ?? ChildProfile.mainID
+        if owner == store.profileID {
+            isApplyingRemote = true
+            store.applySynced(SyncMerge.merge(local: store.data, remote: remote))
+            isApplyingRemote = false
+        } else {
+            store.mergeInactive(remote, for: owner)
+        }
     }
 
     private func boardRecord(from data: AppData, profileID: String, zoneID: CKRecordZone.ID) throws -> CKRecord {
@@ -389,11 +478,20 @@ final class CloudSync: ObservableObject {
         guard let zoneID else { return }
         let cutoff = Date().addingTimeInterval(-7 * 86_400)
         // Look through the zone without a query, so no extra iCloud set-up is needed.
-        guard let changes = try? await container.privateCloudDatabase.recordZoneChanges(inZoneWith: zoneID, since: nil) else { return }
-        let old = changes.modificationResultsByID.compactMap { id, result -> CKRecord.ID? in
-            guard case .success(let m) = result, m.record.recordType == "Tick" || m.record.recordType == "Proof",
-                  let date = m.record["date"] as? Date, date < cutoff else { return nil }
-            return id
+        // Only the date is fetched, so old photos aren't downloaded just to delete them.
+        var old: [CKRecord.ID] = []
+        var token: CKServerChangeToken?
+        var moreComing = true
+        while moreComing {
+            guard let changes = try? await container.privateCloudDatabase.recordZoneChanges(
+                inZoneWith: zoneID, since: token, desiredKeys: ["date"]) else { return }
+            old += changes.modificationResultsByID.compactMap { id, result -> CKRecord.ID? in
+                guard case .success(let m) = result, m.record.recordType == "Tick" || m.record.recordType == "Proof",
+                      let date = m.record["date"] as? Date, date < cutoff else { return nil }
+                return id
+            }
+            token = changes.changeToken
+            moreComing = changes.moreComing
         }
         if !old.isEmpty {
             _ = try? await container.privateCloudDatabase.modifyRecords(saving: [], deleting: old)
@@ -409,7 +507,8 @@ final class CloudSync: ObservableObject {
         for raw in fresh.suffix(5) {
             // Ticks carry the child's name as "Name|what", so phones know which child.
             let parts = raw.0.split(separator: "|", maxSplits: 1).map(String.init)
-            let name = parts.count == 2 ? parts[0] : (store?.settings.childName ?? "Your child")
+            let fallback = store?.settings.parentName ?? "Your child"
+            let name = parts.count == 2 ? (parts[0].isEmpty ? fallback : parts[0]) : fallback
             let tick = (parts.count == 2 ? parts[1] : raw.0, raw.1)
             let content = UNMutableNotificationContent()
             content.title = "Little Missions"
@@ -539,6 +638,7 @@ final class CloudSync: ObservableObject {
             guard code.count == 12 else { throw SyncError.wrongCode }
             try await self.checkAccount()
             // Check the code finds a board before linking.
+            self.forgetServerCopies()
             _ = try await self.fetchCodeBoard(code: code)
             self.familyCode = code
             self.defaults.set(code, forKey: "sync.familyCode")
@@ -577,20 +677,50 @@ final class CloudSync: ObservableObject {
         }
         guard let blob = record["blob"] as? Data else { throw SyncError.wrongCode }
         let raw = try Self.unlock(blob, code: code)
-        return try JSONDecoder.app.decode(AppData.self, from: raw)
+        let data = try JSONDecoder.app.decode(AppData.self, from: raw)
+        noteServerCopy(record, data: data, name: record.recordID.recordName)
+        return data
     }
 
     private func saveCodeBoard(code: String, profileID: String? = nil) async throws {
         guard let store else { return }
         let id = profileID ?? store.profileID
-        guard let data = store.storedData(for: id) else { return }
-        let record = CKRecord(recordType: "FamilyBoard", recordID: boardID(for: code, profileID: id))
-        let raw = try JSONEncoder.app.encode(SyncMerge.shareable(data))
-        record["family"] = Self.familyID(for: code) as CKRecordValue
-        record["blob"] = try Self.lock(raw, code: code) as CKRecordValue
-        record["updated"] = Date() as CKRecordValue
-        try await Self.save([record], in: publicDB, policy: .allKeys)
-        markSynced()
+        let recordID = boardID(for: code, profileID: id)
+        let name = recordID.recordName
+        for attempt in 0..<3 {
+            guard let data = store.storedData(for: id) else { return }
+            let shareable = SyncMerge.shareable(data)
+            if serverHasSame(shareable, name: name) {
+                markSynced()
+                return
+            }
+            let record = serverBoards[name] ?? CKRecord(recordType: "FamilyBoard", recordID: recordID)
+            let raw = try JSONEncoder.app.encode(shareable)
+            record["family"] = Self.familyID(for: code) as CKRecordValue
+            record["blob"] = try Self.lock(raw, code: code) as CKRecordValue
+            record["updated"] = Date() as CKRecordValue
+            do {
+                // Only saves if nobody else saved since this device last looked.
+                let saved = try await Self.save([record], in: publicDB, policy: .ifServerRecordUnchanged)
+                noteServerCopy(saved.first, data: shareable, name: name)
+                markSynced()
+                return
+            } catch let error as CKError where error.code == .serverRecordChanged && attempt < 2 {
+                guard let server = error.serverRecord else { throw error }
+                let remote = (server["blob"] as? Data)
+                    .flatMap { try? Self.unlock($0, code: code) }
+                    .flatMap { try? JSONDecoder.app.decode(AppData.self, from: $0) }
+                noteServerCopy(server, data: remote, name: name)
+                guard let remote else { return }
+                if id == store.profileID {
+                    isApplyingRemote = true
+                    store.applySynced(SyncMerge.merge(local: store.data, remote: remote))
+                    isApplyingRemote = false
+                } else {
+                    store.mergeInactive(remote, for: id)
+                }
+            }
+        }
     }
 
     private func codePull(replaceLocal: Bool) async throws {
@@ -604,6 +734,7 @@ final class CloudSync: ObservableObject {
                       let blob = record["blob"] as? Data,
                       let raw = try? Self.unlock(blob, code: code),
                       let other = try? JSONDecoder.app.decode(AppData.self, from: raw) else { continue }
+                noteServerCopy(record, data: other, name: id.recordName)
                 let owner = String(id.recordName.dropFirst(base.count + 1))
                 if owner != store.profileID { store.mergeInactive(other, for: owner) }
             }

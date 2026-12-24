@@ -7,6 +7,7 @@ struct RewardsEditorView: View {
     @State private var editing: Reward?
     @State private var giving: Reward?
     @State private var bonusReason = ""
+    @State private var fairPlay = false
 
     var body: some View {
         List {
@@ -47,6 +48,17 @@ struct RewardsEditorView: View {
                 } footer: {
                     Text("Your child swapped stars for these in the reward shop. Tap Given when you hand it over. Swipe to give the stars back instead.")
                 }
+            }
+
+            Section {
+                Button {
+                    fairPlay = true
+                } label: {
+                    Label("Give fair play stars", systemImage: "star.circle.fill")
+                        .font(.headline)
+                }
+            } footer: {
+                Text("Extra stars for a good choice, like staying calm or sharing. Your child sees a fair play award on their board.")
             }
 
             Section {
@@ -100,8 +112,22 @@ struct RewardsEditorView: View {
             } footer: {
                 Text("Your child can swap stars for these in the reward shop. \"Give\" swaps the stars for them, if you hand one over yourself.")
             }
+
+            Section {
+                Toggle("Unlock outfits with stars", isOn: Binding(
+                    get: { store.settings.wardrobeUsesStars },
+                    set: { var s = store.settings; s.wardrobeUsesStars = $0; store.updateSettings(s) }
+                ))
+            } header: {
+                Text("Player wardrobe")
+            } footer: {
+                Text("When on, new outfits in the wardrobe open up as your child earns stars. Stars are not spent on them. When off, every outfit is free to try.")
+            }
         }
         .navigationTitle("Rewards and stars")
+        .sheet(isPresented: $fairPlay) {
+            FairPlayAwardView().environmentObject(store)
+        }
         .sheet(item: $editing) { reward in
             RewardEditor(reward: reward)
         }

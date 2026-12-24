@@ -149,7 +149,7 @@ struct ChildSetupPlan {
     static func from(_ data: AppData, icon: String) -> ChildSetupPlan {
         // A board nobody has set up yet starts from the catalogue for their age, not the sample jobs.
         var plan = data.isStarterBoard ? ChildSetupPlan.fresh(age: .middle) : ChildSetupPlan()
-        plan.name = data.settings.childName == AppSettings().childName && data.isStarterBoard ? "" : data.settings.childName
+        plan.name = (data.settings.trimmedName.isEmpty || data.settings.childName == "Alex") && data.isStarterBoard ? "" : data.settings.childName
         plan.icon = icon
         plan.sport = data.settings.sport
         plan.colors = data.settings.colorTheme

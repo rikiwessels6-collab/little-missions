@@ -73,7 +73,7 @@ struct ParentSettingsView: View {
 
             Section {
                 HStack {
-                    if let image = PhotoStore.image(settings.badgePhotoID) {
+                    if let image = PhotoStore.image(settings.badgePhotoID, maxPoints: 112) {
                         Image(uiImage: image)
                             .resizable()
                             .scaledToFill()

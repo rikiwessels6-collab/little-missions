@@ -37,7 +37,20 @@ struct TileTimerView: View {
                 .font(.largeTitle.bold())
                 .multilineTextAlignment(.center)
 
-            TimelineView(.periodic(from: .now, by: 0.5)) { context in
+            // Built once per body pass, not on every tick, so the photo is
+            // not looked up twice a second. It moves with the job while the
+            // timer runs (a toothbrush scrubbing, soapy hands...).
+            let motion = JobMotion.forJob(title: tile.title, icon: tile.icon)
+            let photo = Group {
+                if tile.photoID == nil && JobSceneView.hasScene(motion) {
+                    JobSceneView(motion: motion, active: running, size: 150)
+                } else {
+                    JobMotionView(motion: motion, active: running, size: 96) { picture }
+                }
+            }
+            // Only ticks while the timer runs: before Start, while paused and
+            // after the time is up nothing on the ring changes.
+            TimelineView(.animation(minimumInterval: 0.5, paused: !running)) { context in
                 let left = secondsLeft(at: context.date)
                 ZStack {
                     Circle()
@@ -48,17 +61,24 @@ struct TileTimerView: View {
                                 style: StrokeStyle(lineWidth: 26, lineCap: .round))
                         .rotationEffect(.degrees(-90))
                         .animation(effects.animates ? .linear(duration: 0.5) : nil, value: left)
-                    VStack(spacing: 10) {
-                        picture
+                    VStack(spacing: 6) {
+                        photo
+                        if running || usedBefore > 0 {
+                            Text(BlockTimerView.clockText(left))
+                                .font(.system(size: 46, weight: .heavy, design: .rounded).monospacedDigit())
+                                .contentTransition(.numericText(countsDown: true))
+                                .animation(effects.animates ? .snappy : nil, value: BlockTimerView.clockText(left))
+                                .accessibilityHidden(true)
+                        }
                         Text(caption(left: left))
-                            .font(.title2.weight(.semibold))
+                            .font(.title3.weight(.semibold))
                             .multilineTextAlignment(.center)
                             .foregroundStyle(.secondary)
                             .contentTransition(.numericText())
                     }
-                    .padding(40)
+                    .padding(44)
                 }
-                .frame(maxWidth: 380, maxHeight: 380)
+                .frame(maxWidth: 420, maxHeight: 420)
                 .onChange(of: left <= 0) { _, isUp in
                     if isUp && running && !timeUp { finishTime() }
                 }
@@ -118,7 +138,7 @@ struct TileTimerView: View {
 
     @ViewBuilder
     private var picture: some View {
-        if let image = PhotoStore.image(tile.photoID) {
+        if let image = PhotoStore.image(tile.photoID, maxPoints: 200) {
             Image(uiImage: image)
                 .resizable()
                 .scaledToFill()

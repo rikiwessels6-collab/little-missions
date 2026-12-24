@@ -41,7 +41,7 @@ struct StarsView: View {
                 .frame(maxWidth: 860)
                 .frame(maxWidth: .infinity)
             }
-            .background(Theme.pageBackground)
+            .background(ThemedPageBackground())
             .fullScreenCover(isPresented: $showWeek) {
                 WeekReviewView()
                     .environmentObject(store)

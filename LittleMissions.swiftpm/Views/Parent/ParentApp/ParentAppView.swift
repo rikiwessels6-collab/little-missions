@@ -8,7 +8,8 @@ struct ParentAppView: View {
     enum Tab: String { case today, inbox, plan, family, setup }
 
     @EnvironmentObject private var store: MissionStore
-    @ObservedObject private var sync = CloudSync.shared
+    /// Only used to start a sync, so this view doesn't redraw on every sync status change.
+    private var sync: CloudSync { CloudSync.shared }
     @State private var tab: Tab = ParentAppView.launchTab == .setup ? .today : ParentAppView.launchTab
     @State private var demoSetup = ParentAppView.launchTab == .setup
 
@@ -83,7 +84,7 @@ struct FamilySnapshot {
         let today = DateKey.today
         for profile in store.profiles {
             guard let data = store.storedData(for: profile.id) else { continue }
-            let name = data.settings.childName
+            let name = data.settings.parentName
             children.append(ChildDaySummary(profile: profile, data: data))
             activity += ParentActivity.today(for: profile, data: data)
             approvals += data.claimsToApprove.map { (profile.id, name, $0) }

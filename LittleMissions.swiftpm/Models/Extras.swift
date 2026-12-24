@@ -80,4 +80,10 @@ struct ChildProfile: Identifiable, Codable, Hashable {
     var id: String
     var name: String
     var icon: String = "🙂"
+
+    /// The name to show, or "Your child" when none is set.
+    var displayName: String {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? "Your child" : trimmed
+    }
 }

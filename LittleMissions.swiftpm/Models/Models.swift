@@ -426,6 +426,69 @@ struct CheerNote: Identifiable, Codable, Hashable {
     var text: String
     var date: Date
     var seen: Bool = false
+    /// Stars given with a fair play award (0 for an ordinary cheer).
+    var fairPlayStars: Int = 0
+
+    init(from: String, text: String, date: Date, fairPlayStars: Int = 0) {
+        self.from = from
+        self.text = text
+        self.date = date
+        self.fairPlayStars = fairPlayStars
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        from = try c.decodeIfPresent(String.self, forKey: .from) ?? ""
+        text = try c.decodeIfPresent(String.self, forKey: .text) ?? ""
+        date = try c.decodeIfPresent(Date.self, forKey: .date) ?? Date()
+        seen = try c.decodeIfPresent(Bool.self, forKey: .seen) ?? false
+        fairPlayStars = try c.decodeIfPresent(Int.self, forKey: .fairPlayStars) ?? 0
+    }
+}
+
+/// Good choices a grown-up can give fair play stars for. Stars are only ever
+/// added for behaviour, never taken away.
+enum FairPlayChoice: String, CaseIterable, Identifiable {
+    case calm, shared, kind, helped, kept, listened, brave
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .calm: return "Stayed calm"
+        case .shared: return "Shared"
+        case .kind: return "Was kind"
+        case .helped: return "Helped out"
+        case .kept: return "Kept trying"
+        case .listened: return "Listened well"
+        case .brave: return "Was brave"
+        }
+    }
+
+    /// What the child sees and hears.
+    var forChild: String {
+        switch self {
+        case .calm: return "You stayed calm"
+        case .shared: return "You shared"
+        case .kind: return "You were kind"
+        case .helped: return "You helped out"
+        case .kept: return "You kept trying"
+        case .listened: return "You listened well"
+        case .brave: return "You were brave"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .calm: return "leaf.fill"
+        case .shared: return "hands.and.sparkles.fill"
+        case .kind: return "heart.fill"
+        case .helped: return "hand.raised.fill"
+        case .kept: return "arrow.clockwise.circle.fill"
+        case .listened: return "ear.fill"
+        case .brave: return "shield.fill"
+        }
+    }
 }
 
 // MARK: - Settings
@@ -791,7 +854,8 @@ enum Season {
 }
 
 struct AppSettings: Codable, Hashable {
-    var childName: String = "Alex"
+    /// Blank until a grown-up types one (no made-up starter name).
+    var childName: String = ""
     var blockMinutes: Int = 6
     var breakMinutes: Int = 2
     var calmPassMinutes: Int = 5
@@ -831,6 +895,8 @@ struct AppSettings: Codable, Hashable {
     var commentatorVoiceOn: Bool = true
     /// The child's own player, made in "Make your player".
     var avatar: PlayerLook? = nil
+    /// Outfits in the wardrobe unlock as stars are earned (off: every outfit is free).
+    var wardrobeUsesStars: Bool = false
     /// Open parent mode with Face ID or Touch ID, with the parent PIN as the backup. Kept on each device.
     var faceIDLock: Bool = false
     /// Rewards wait for a grown-up's yes before stars are taken.
@@ -846,6 +912,20 @@ struct AppSettings: Codable, Hashable {
     var themeSetAt: Date = .distantPast
     /// The child's picture, shared so the iPad and parents' phones show the same one.
     var childIcon: String? = nil
+    /// Older versions started every board with the name "Alex". That made-up
+    /// name is cleared once, so a board nobody named shows no name.
+    var defaultNameCleared: Bool = true
+
+    /// The name as typed, without stray spaces. Empty when none is set.
+    var trimmedName: String { childName.trimmingCharacters(in: .whitespacesAndNewlines) }
+    /// For grown-ups' screens and alerts: the name, or "Your child".
+    var parentName: String { trimmedName.isEmpty ? "Your child" : trimmedName }
+    /// The same, in the middle of a sentence: the name, or "your child".
+    var nameInSentence: String { trimmedName.isEmpty ? "your child" : trimmedName }
+    /// For words spoken or shown to the child: the name, or "Champ".
+    var spokenName: String { trimmedName.isEmpty ? "Champ" : trimmedName }
+    /// "Hi Jackson", or just "Hi" with no name.
+    var greeting: String { trimmedName.isEmpty ? "Hi" : "Hi \(trimmedName)" }
 
     func wakeMinute(for board: TileBoard) -> Int {
         wakeMinutes[board.rawValue] ?? board.defaultWakeMinute
@@ -881,6 +961,7 @@ struct AppSettings: Codable, Hashable {
         wakeSound = try c.decodeIfPresent(WakeSound.self, forKey: .wakeSound) ?? d.wakeSound
         briefingMode = try c.decodeIfPresent(BriefingMode.self, forKey: .briefingMode) ?? d.briefingMode
         avatar = try c.decodeIfPresent(PlayerLook.self, forKey: .avatar)
+        wardrobeUsesStars = try c.decodeIfPresent(Bool.self, forKey: .wardrobeUsesStars) ?? false
         commentatorOn = try c.decodeIfPresent(Bool.self, forKey: .commentatorOn) ?? d.commentatorOn
         commentatorVoiceOn = try c.decodeIfPresent(Bool.self, forKey: .commentatorVoiceOn) ?? d.commentatorVoiceOn
         faceIDLock = try c.decodeIfPresent(Bool.self, forKey: .faceIDLock) ?? false
@@ -890,6 +971,10 @@ struct AppSettings: Codable, Hashable {
         centsPerStar = try c.decodeIfPresent(Int.self, forKey: .centsPerStar) ?? d.centsPerStar
         themeSetAt = try c.decodeIfPresent(Date.self, forKey: .themeSetAt) ?? .distantPast
         childIcon = try c.decodeIfPresent(String.self, forKey: .childIcon)
+        if !(try c.decodeIfPresent(Bool.self, forKey: .defaultNameCleared) ?? false) {
+            if childName == "Alex" { childName = "" }
+        }
+        defaultNameCleared = true
     }
 }
 

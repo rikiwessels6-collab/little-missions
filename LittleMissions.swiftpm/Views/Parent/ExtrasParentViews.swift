@@ -22,7 +22,7 @@ struct ChildrenEditorView: View {
                             Text(profile.icon).font(.title)
                         }
                         VStack(alignment: .leading) {
-                            Text(profile.name).font(.headline)
+                            Text(profile.displayName).font(.headline)
                             if profile.id == store.profileID {
                                 Text("Showing now").font(.caption).foregroundStyle(.secondary)
                             }
@@ -83,9 +83,9 @@ struct PocketMoneyEditorView: View {
                                        set: { store.setCentsPerStar($0) }),
                         in: 0...200, step: 5)
             } footer: {
-                Text("Stars \(store.settings.childName) earns turn into pocket money at this rate. Swapping stars in the reward shop doesn't change it. Set it to $0.00 to hide pocket money.")
+                Text("Stars \(store.settings.nameInSentence) earns turn into pocket money at this rate. Swapping stars in the reward shop doesn't change it. Set it to $0.00 to hide pocket money.")
             }
-            Section("\(store.settings.childName)") {
+            Section(store.settings.parentName) {
                 LabeledContent("Earned", value: Money.text(store.moneyEarnedCents))
                 LabeledContent("Paid", value: Money.text(store.moneyPaidCents))
                 LabeledContent("To pay", value: Money.text(store.moneyOwedCents))

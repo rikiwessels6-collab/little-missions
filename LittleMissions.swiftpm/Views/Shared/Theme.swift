@@ -135,6 +135,10 @@ struct EffectsStyle {
 
     var showsConfetti: Bool { level == .full }
     var animates: Bool { level != .off }
+    /// Continuous, looping background motion (drifting clouds, idle bobbing,
+    /// camera flashes). Only on the full setting, so Calm, Off and Reduce
+    /// Motion all stop these loops and save battery.
+    var ambientMotion: Bool { level == .full }
 }
 
 private struct EffectsStyleKey: EnvironmentKey {

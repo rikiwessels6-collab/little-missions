@@ -21,30 +21,41 @@ struct ConfettiBurst: View {
 
     @State private var start = Date()
     @State private var pieces: [Piece] = []
+    /// Set once every piece has fallen, so the timeline stops redrawing.
+    @State private var over = false
     @Environment(\.palette) private var palette
 
     var body: some View {
-        TimelineView(.animation) { timeline in
-            Canvas { context, size in
-                let t = timeline.date.timeIntervalSince(start)
-                for piece in pieces {
-                    let local = t - piece.delay
-                    guard local > 0, local < duration else { continue }
-                    let progress = local / duration
-                    let y = -20 + piece.speed * size.height * progress * (0.6 + 0.4 * progress)
-                    let x = piece.x * size.width + sin(local * 3 + piece.drift) * 24 * piece.drift
-                    let opacity = progress < 0.7 ? 1 : max(0, 1 - (progress - 0.7) / 0.3)
-                    var c = context
-                    c.opacity = opacity
-                    c.translateBy(x: x, y: y)
-                    c.rotate(by: .degrees(piece.spin * local * 120))
-                    let rect = CGRect(x: -piece.size / 2, y: -piece.size / 3, width: piece.size, height: piece.size * 0.6)
-                    let path = piece.isCircle ? Path(ellipseIn: rect) : Path(roundedRect: rect, cornerRadius: 2)
-                    c.fill(path, with: .color(piece.color))
+        TimelineView(.animation(paused: over)) { timeline in
+            if !over {
+                Canvas { context, size in
+                    let t = timeline.date.timeIntervalSince(start)
+                    for piece in pieces {
+                        let local = t - piece.delay
+                        guard local > 0, local < duration else { continue }
+                        let progress = local / duration
+                        let y = -20 + piece.speed * size.height * progress * (0.6 + 0.4 * progress)
+                        let x = piece.x * size.width + sin(local * 3 + piece.drift) * 24 * piece.drift
+                        let opacity = progress < 0.7 ? 1 : max(0, 1 - (progress - 0.7) / 0.3)
+                        var c = context
+                        c.opacity = opacity
+                        c.translateBy(x: x, y: y)
+                        c.rotate(by: .degrees(piece.spin * local * 120))
+                        let rect = CGRect(x: -piece.size / 2, y: -piece.size / 3, width: piece.size, height: piece.size * 0.6)
+                        let path = piece.isCircle ? Path(ellipseIn: rect) : Path(roundedRect: rect, cornerRadius: 2)
+                        c.fill(path, with: .color(piece.color))
+                    }
                 }
             }
         }
         .allowsHitTesting(false)
+        .task {
+            // The last piece starts at most 0.35 s late, then falls for `duration`.
+            over = false
+            try? await Task.sleep(nanoseconds: UInt64((duration + 0.4) * 1_000_000_000))
+            guard !Task.isCancelled else { return }
+            over = true
+        }
         .onAppear {
             start = Date()
             pieces = (0..<pieceCount).map { _ in
@@ -252,7 +263,7 @@ struct FootyGoal: View {
                 }
                 .offset(y: -size * 0.62)
                 .transition(.scale(scale: 0.2).combined(with: .opacity))
-                if let badge = PhotoStore.image(palette.badgePhotoID) {
+                if let badge = PhotoStore.image(palette.badgePhotoID, maxPoints: size * 0.5) {
                     Image(uiImage: badge)
                         .resizable()
                         .scaledToFill()
@@ -286,7 +297,8 @@ struct CrowdCheer: View {
     var body: some View {
         HStack(spacing: 6) {
             ForEach(crowd.indices, id: \.self) { i in
-                if effects.animates {
+                // An endless bounce, so only on the Full effects setting.
+                if effects.ambientMotion {
                     Text(crowd[i])
                         .font(.system(size: 34))
                         .phaseAnimator([0.0, 1.0]) { view, phase in
@@ -401,31 +413,46 @@ struct FireworksArt: View {
 
     private struct Burst { let x: Double; let y: Double; let delay: Double; let color: Color }
     @State private var bursts: [Burst] = []
+    /// Set once the last burst has faded, so the timeline stops redrawing.
+    @State private var over = false
+
+    /// Five bursts, 0.35 s apart, each lasting 1.8 s.
+    private static let totalDuration: Double = 4 * 0.35 + 1.8
 
     var body: some View {
-        TimelineView(.animation(paused: !effects.animates)) { timeline in
-            Canvas { context, canvasSize in
-                let t = effects.animates ? timeline.date.timeIntervalSince(start) : 1.0
-                for burst in bursts {
-                    let local = t - burst.delay
-                    guard local > 0, local < 1.8 else { continue }
-                    let progress = local / 1.8
-                    let radius = (1 - pow(1 - progress, 3)) * canvasSize.width * 0.28
-                    var c = context
-                    c.opacity = progress < 0.6 ? 1 : max(0, 1 - (progress - 0.6) / 0.4)
-                    let centre = CGPoint(x: burst.x * canvasSize.width, y: burst.y * canvasSize.height)
-                    for k in 0..<14 {
-                        let angle = Double(k) / 14 * 2 * .pi
-                        let p = CGPoint(x: centre.x + cos(angle) * radius,
-                                        y: centre.y + sin(angle) * radius + progress * 12)
-                        c.fill(Path(ellipseIn: CGRect(x: p.x - 4, y: p.y - 4, width: 8, height: 8)),
-                               with: .color(burst.color))
+        TimelineView(.animation(paused: !effects.animates || over)) { timeline in
+            if !over {
+                Canvas { context, canvasSize in
+                    let t = effects.animates ? timeline.date.timeIntervalSince(start) : 1.0
+                    for burst in bursts {
+                        let local = t - burst.delay
+                        guard local > 0, local < 1.8 else { continue }
+                        let progress = local / 1.8
+                        let radius = (1 - pow(1 - progress, 3)) * canvasSize.width * 0.28
+                        var c = context
+                        c.opacity = progress < 0.6 ? 1 : max(0, 1 - (progress - 0.6) / 0.4)
+                        let centre = CGPoint(x: burst.x * canvasSize.width, y: burst.y * canvasSize.height)
+                        for k in 0..<14 {
+                            let angle = Double(k) / 14 * 2 * .pi
+                            let p = CGPoint(x: centre.x + cos(angle) * radius,
+                                            y: centre.y + sin(angle) * radius + progress * 12)
+                            c.fill(Path(ellipseIn: CGRect(x: p.x - 4, y: p.y - 4, width: 8, height: 8)),
+                                   with: .color(burst.color))
+                        }
                     }
                 }
             }
         }
         .frame(width: size, height: size * 1.15)
         .overlay(Text("🎆").font(.system(size: size * 0.3)))
+        .task {
+            // With motion off a still frame shows instead, so keep it.
+            guard effects.animates else { return }
+            over = false
+            try? await Task.sleep(nanoseconds: UInt64((Self.totalDuration + 0.4) * 1_000_000_000))
+            guard !Task.isCancelled else { return }
+            over = true
+        }
         .onAppear {
             start = Date()
             bursts = (0..<5).map { i in

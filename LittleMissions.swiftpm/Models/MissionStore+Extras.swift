@@ -134,10 +134,10 @@ extension MissionStore {
     }
 
     /// Mornings in a row with every job done (today counts once it's done).
-    var morningStreak: Int { streak { wasPartDone(.morning, on: $0) } }
+    var morningStreak: Int { cachedStat("morningStreak-\(DateKey.today)") { streak { wasPartDone(.morning, on: $0) } } }
 
     /// Days in a row with every job done.
-    var dayStreak: Int { streak { wasWholeDayDone(on: $0) } }
+    var dayStreak: Int { cachedStat("dayStreak-\(DateKey.today)") { streak { wasWholeDayDone(on: $0) } } }
 
     private func streak(_ done: (Date) -> Bool) -> Int {
         let calendar = Calendar.current
@@ -225,7 +225,7 @@ extension MissionStore {
     /// The week, as words to read out.
     func weekReviewSpeech() -> String {
         let w = weekReview
-        let name = data.settings.childName
+        let name = data.settings.spokenName
         var lines = ["Here's your week, \(name)!"]
         lines.append(w.jobs == 1 ? "You ticked off 1 job." : "You ticked off \(w.jobs) jobs.")
         lines.append(w.stars == 1 ? "You earned 1 star." : "You earned \(w.stars) stars.")

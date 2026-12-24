@@ -17,18 +17,18 @@ struct ProfileSwitcher: View {
                     tap += 1
                     withAnimation(.spring(response: 0.45, dampingFraction: 0.8)) { store.switchProfile(to: profile.id) }
                 } label: {
-                    Label("\(profile.icon) \(profile.name)", systemImage: profile.id == store.profileID ? "checkmark" : "person")
+                    Label("\(profile.icon) \(profile.displayName)", systemImage: profile.id == store.profileID ? "checkmark" : "person")
                 }
             }
         } label: {
             HStack(spacing: 6) {
-                Text("\(store.activeProfile?.icon ?? "🙂") Hi \(store.settings.childName)")
+                Text("\(store.activeProfile?.icon ?? "🙂") \(store.settings.greeting)")
                 Image(systemName: "chevron.down.circle.fill")
             }
             .font(.title3.weight(.semibold))
             .foregroundStyle(.secondary)
         }
-        .accessibilityLabel("Showing \(store.settings.childName)'s board. Switch child.")
+        .accessibilityLabel("Showing \(store.settings.nameInSentence)'s board. Switch child.")
         .softHaptic(.selection, trigger: tap, enabled: effects.hapticsOn)
     }
 }
@@ -253,7 +253,7 @@ struct WeekReviewView: View {
         ScrollView {
             VStack(spacing: 22) {
                 PlayerFigure(mood: .cheer, size: 140)
-                Text("\(store.settings.childName)'s week")
+                Text(store.settings.trimmedName.isEmpty ? "My week" : "\(store.settings.trimmedName)'s week")
                     .font(.system(size: 40, weight: .black, design: .rounded))
                 if let best = w.bestDay {
                     Text("Best day: \(best)").font(.title2.bold()).foregroundStyle(palette.primary)

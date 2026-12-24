@@ -5,11 +5,11 @@ struct ParentChildView: View {
     let childID: String
 
     @EnvironmentObject private var store: MissionStore
-    @ObservedObject private var sync = CloudSync.shared
+    /// Only used to start a sync, so this view doesn't redraw on every sync status change.
+    private var sync: CloudSync { CloudSync.shared }
     @Environment(\.palette) private var palette
     @AppStorage("parent.senderName") private var senderName = ""
-    @State private var showBonus = false
-    @State private var bonusSent = false
+    @State private var showFairPlay = false
 
     private var summary: ChildDaySummary? {
         guard let profile = store.profiles.first(where: { $0.id == childID }),
@@ -18,7 +18,8 @@ struct ParentChildView: View {
     }
 
     var body: some View {
-        List {
+        let summary = self.summary
+        return List {
             if let summary {
                 Section {
                     HStack(spacing: 16) {
@@ -41,8 +42,8 @@ struct ParentChildView: View {
                         NavigationLink { SendCheerView() } label: {
                             QuickAction(title: "Send a cheer", symbol: "heart.text.square.fill", color: .red)
                         }
-                        Button { showBonus = true } label: {
-                            QuickAction(title: bonusSent ? "Star sent" : "Bonus star", symbol: "star.fill",
+                        Button { showFairPlay = true } label: {
+                            QuickAction(title: "Fair play", symbol: "star.circle.fill",
                                         color: Theme.star.blended(with: .orange))
                         }
                     }
@@ -69,7 +70,7 @@ struct ParentChildView: View {
                             }
                         } footer: {
                             if part == .bedtime {
-                                Text("Ticking a job here counts for \(store.settings.childName) and adds the star, the same as on the iPad.")
+                                Text("Ticking a job here counts for \(store.settings.nameInSentence) and adds the star, the same as on the iPad.")
                             }
                         }
                     }
@@ -97,7 +98,7 @@ struct ParentChildView: View {
                     Section("Latest stars") {
                         ForEach(store.recentStars.prefix(6)) { event in
                             HStack {
-                                Text(ParentActivity.phrase(event.reason, name: store.settings.childName))
+                                Text(ParentActivity.phrase(event.reason, name: store.settings.parentName))
                                     .font(.subheadline)
                                 Spacer()
                                 Text(event.amount > 0 ? "+\(event.amount)" : "\(event.amount)")
@@ -112,26 +113,10 @@ struct ParentChildView: View {
         .navigationTitle(summary?.name ?? "Child")
         .navigationBarTitleDisplayMode(.large)
         .onAppear { store.focus(on: childID) }
-        .refreshable { sync.syncNow() }
-        .confirmationDialog("Give \(summary?.name ?? "them") a bonus star?", isPresented: $showBonus, titleVisibility: .visible) {
-            ForEach(store.cheerSenders, id: \.self) { name in
-                Button("From \(name)") { giveBonus(from: name) }
-            }
-            if store.cheerSenders.isEmpty {
-                Button("Give a bonus star") { giveBonus(from: "") }
-            }
-        } message: {
-            Text("It goes straight into the star jar.")
+        .sheet(isPresented: $showFairPlay) {
+            FairPlayAwardView(childID: childID).environmentObject(store)
         }
-    }
-
-    private func giveBonus(from name: String) {
-        store.focus(on: childID)
-        store.awardStar(name.isEmpty ? "Bonus star from home" : "Bonus star from \(name)")
-        if !name.isEmpty { senderName = name }
-        sync.syncNow()
-        withAnimation { bonusSent = true }
-        UINotificationFeedbackGenerator().notificationOccurred(.success)
+        .refreshable { sync.syncNow() }
     }
 }
 

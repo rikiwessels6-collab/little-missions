@@ -92,6 +92,8 @@ struct BuddyFigure: View {
         .rotationEffect(.degrees(mood == .wiggle ? 10 : 0))
         .animation(effects.animates ? .spring(response: 0.3, dampingFraction: 0.35) : nil, value: mood)
         .onAppear(perform: startIdle)
+        // Cancelled when Boots leaves the screen, so blinking stops with it.
+        .task { await blinkLoop() }
         .accessibilityLabel("Boots the footy buddy")
     }
 
@@ -133,19 +135,22 @@ struct BuddyFigure: View {
         }
     }
 
+    /// The endless idle bob only runs on the Full effects setting.
     private func startIdle() {
-        guard effects.animates else { return }
+        guard effects.ambientMotion else { return }
         withAnimation(.easeInOut(duration: 1.6).repeatForever(autoreverses: true)) { bob = true }
-        scheduleBlink()
     }
 
-    private func scheduleBlink() {
-        DispatchQueue.main.asyncAfter(deadline: .now() + Double.random(in: 2.5...5)) {
+    /// Blinks every few seconds while Boots is on screen (Full effects only).
+    @MainActor
+    private func blinkLoop() async {
+        guard effects.ambientMotion else { return }
+        while !Task.isCancelled {
+            try? await Task.sleep(nanoseconds: UInt64(Double.random(in: 2.5...5) * 1_000_000_000))
+            guard !Task.isCancelled else { return }
             withAnimation(.easeInOut(duration: 0.08)) { blink = true }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
-                withAnimation(.easeInOut(duration: 0.08)) { blink = false }
-                scheduleBlink()
-            }
+            try? await Task.sleep(nanoseconds: 150_000_000)
+            withAnimation(.easeInOut(duration: 0.08)) { blink = false }
         }
     }
 }
