@@ -711,6 +711,7 @@ struct SeasonDemoView: View {
 }
 
 /// Demo bounty board and goal jar for the screenshot check only.
+@MainActor
 enum SeasonDemoData {
     static func seedExtras(_ store: MissionStore) {
         guard ProcessInfo.processInfo.arguments.contains("-seasonDemo") else { return }
