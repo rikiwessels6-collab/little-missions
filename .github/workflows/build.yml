@@ -65,6 +65,13 @@ jobs:
             sleep 6
             xcrun simctl io "$DEVICE" screenshot "../screenshots/player-$page.png"
           done
+          # The fair play award: the parent's sheet and the child's cheer.
+          for page in award cheer; do
+            xcrun simctl terminate "$DEVICE" com.boundaryline.littlemissions || true
+            xcrun simctl launch "$DEVICE" com.boundaryline.littlemissions -fairPlayDemo "$page"
+            sleep 6
+            xcrun simctl io "$DEVICE" screenshot "../screenshots/fairplay-$page.png"
+          done
           # Every theme's background, in the morning and at bedtime.
           for part in morning bedtime; do
             xcrun simctl terminate "$DEVICE" com.boundaryline.littlemissions || true

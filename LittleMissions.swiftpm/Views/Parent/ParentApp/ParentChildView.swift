@@ -9,8 +9,7 @@ struct ParentChildView: View {
     private var sync: CloudSync { CloudSync.shared }
     @Environment(\.palette) private var palette
     @AppStorage("parent.senderName") private var senderName = ""
-    @State private var showBonus = false
-    @State private var bonusSent = false
+    @State private var showFairPlay = false
 
     private var summary: ChildDaySummary? {
         guard let profile = store.profiles.first(where: { $0.id == childID }),
@@ -43,8 +42,8 @@ struct ParentChildView: View {
                         NavigationLink { SendCheerView() } label: {
                             QuickAction(title: "Send a cheer", symbol: "heart.text.square.fill", color: .red)
                         }
-                        Button { showBonus = true } label: {
-                            QuickAction(title: bonusSent ? "Star sent" : "Bonus star", symbol: "star.fill",
+                        Button { showFairPlay = true } label: {
+                            QuickAction(title: "Fair play", symbol: "star.circle.fill",
                                         color: Theme.star.blended(with: .orange))
                         }
                     }
@@ -114,26 +113,10 @@ struct ParentChildView: View {
         .navigationTitle(summary?.name ?? "Child")
         .navigationBarTitleDisplayMode(.large)
         .onAppear { store.focus(on: childID) }
-        .refreshable { sync.syncNow() }
-        .confirmationDialog("Give \(summary?.name ?? "them") a bonus star?", isPresented: $showBonus, titleVisibility: .visible) {
-            ForEach(store.cheerSenders, id: \.self) { name in
-                Button("From \(name)") { giveBonus(from: name) }
-            }
-            if store.cheerSenders.isEmpty {
-                Button("Give a bonus star") { giveBonus(from: "") }
-            }
-        } message: {
-            Text("It goes straight into the star jar.")
+        .sheet(isPresented: $showFairPlay) {
+            FairPlayAwardView(childID: childID).environmentObject(store)
         }
-    }
-
-    private func giveBonus(from name: String) {
-        store.focus(on: childID)
-        store.awardStar(name.isEmpty ? "Bonus star from home" : "Bonus star from \(name)")
-        if !name.isEmpty { senderName = name }
-        sync.syncNow()
-        withAnimation { bonusSent = true }
-        UINotificationFeedbackGenerator().notificationOccurred(.success)
+        .refreshable { sync.syncNow() }
     }
 }
 

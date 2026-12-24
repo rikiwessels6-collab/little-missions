@@ -426,6 +426,69 @@ struct CheerNote: Identifiable, Codable, Hashable {
     var text: String
     var date: Date
     var seen: Bool = false
+    /// Stars given with a fair play award (0 for an ordinary cheer).
+    var fairPlayStars: Int = 0
+
+    init(from: String, text: String, date: Date, fairPlayStars: Int = 0) {
+        self.from = from
+        self.text = text
+        self.date = date
+        self.fairPlayStars = fairPlayStars
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        from = try c.decodeIfPresent(String.self, forKey: .from) ?? ""
+        text = try c.decodeIfPresent(String.self, forKey: .text) ?? ""
+        date = try c.decodeIfPresent(Date.self, forKey: .date) ?? Date()
+        seen = try c.decodeIfPresent(Bool.self, forKey: .seen) ?? false
+        fairPlayStars = try c.decodeIfPresent(Int.self, forKey: .fairPlayStars) ?? 0
+    }
+}
+
+/// Good choices a grown-up can give fair play stars for. Stars are only ever
+/// added for behaviour, never taken away.
+enum FairPlayChoice: String, CaseIterable, Identifiable {
+    case calm, shared, kind, helped, kept, listened, brave
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .calm: return "Stayed calm"
+        case .shared: return "Shared"
+        case .kind: return "Was kind"
+        case .helped: return "Helped out"
+        case .kept: return "Kept trying"
+        case .listened: return "Listened well"
+        case .brave: return "Was brave"
+        }
+    }
+
+    /// What the child sees and hears.
+    var forChild: String {
+        switch self {
+        case .calm: return "You stayed calm"
+        case .shared: return "You shared"
+        case .kind: return "You were kind"
+        case .helped: return "You helped out"
+        case .kept: return "You kept trying"
+        case .listened: return "You listened well"
+        case .brave: return "You were brave"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .calm: return "leaf.fill"
+        case .shared: return "hands.and.sparkles.fill"
+        case .kind: return "heart.fill"
+        case .helped: return "hand.raised.fill"
+        case .kept: return "arrow.clockwise.circle.fill"
+        case .listened: return "ear.fill"
+        case .brave: return "shield.fill"
+        }
+    }
 }
 
 // MARK: - Settings

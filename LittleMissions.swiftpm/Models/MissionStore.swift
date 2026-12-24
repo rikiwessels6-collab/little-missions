@@ -689,6 +689,17 @@ final class MissionStore: ObservableObject {
         change { $0.cheers.append(CheerNote(from: from, text: clean, date: Date())) }
     }
 
+    /// A fair play award: extra stars for a good choice, with a cheer the child
+    /// sees on their board. It never takes stars away. The stars count toward
+    /// the season ladder and the wardrobe unlocks like any other.
+    func awardFairPlay(_ text: String, stars: Int, from: String) {
+        let clean = String(text.trimmingCharacters(in: .whitespacesAndNewlines).prefix(80))
+        guard !clean.isEmpty else { return }
+        let amount = min(3, max(1, stars))
+        awardStar("Fair play: \(clean)", amount: amount)
+        change { $0.cheers.append(CheerNote(from: from, text: clean, date: Date(), fairPlayStars: amount)) }
+    }
+
     func markCheerSeen(_ id: UUID) {
         change { d in
             if let index = d.cheers.firstIndex(where: { $0.id == id }) { d.cheers[index].seen = true }
