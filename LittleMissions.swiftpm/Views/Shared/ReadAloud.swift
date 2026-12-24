@@ -25,22 +25,34 @@ final class Speaker: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
     func speak(_ text: String, rate: Float = 1.0, voice: AVSpeechSynthesisVoice? = nil, onFinish: (() -> Void)? = nil) {
         self.onFinish = nil
         if synthesizer.isSpeaking {
-            synthesizer.stopSpeaking(at: .immediate)
+            // Finish the word being said instead of cutting it off mid-sound.
+            synthesizer.stopSpeaking(at: .word)
         }
         let chosen = voice ?? Self.currentVoice
         let spoken = SpeechText.forSpeaking(text)
         guard !spoken.isEmpty else { onFinish?(); return }
         self.onFinish = onFinish
         remaining = 1
-        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio, options: [.duckOthers])
+        let session = AVAudioSession.sharedInstance()
+        try? session.setCategory(.playback, mode: .spokenAudio, options: [.duckOthers])
+        // Waking the audio first stops the first word being clipped.
+        try? session.setActive(true)
         let tuning = Self.tuning(for: chosen)
-        // One stream, not a clip per sentence: the voice keeps its rhythm and
-        // makes its own natural pauses between sentences.
-        let utterance = AVSpeechUtterance(string: spoken)
+        let speed = tuning.rate * rate
+        // One stream, not a clip per sentence, so the voice keeps its rhythm.
+        // Short breaks between sentences (and after "and then"-style lists) give
+        // it room to breathe, the way a person reads to a child.
+        let utterance: AVSpeechUtterance
+        if let ssml = SpeechText.ssml(for: spoken, speed: speed), let fromSSML = AVSpeechUtterance(ssmlRepresentation: ssml) {
+            utterance = fromSSML
+        } else {
+            utterance = AVSpeechUtterance(string: spoken)
+            utterance.rate = min(AVSpeechUtteranceMaximumSpeechRate, AVSpeechUtteranceDefaultSpeechRate * speed)
+            utterance.pitchMultiplier = tuning.pitch
+        }
         utterance.voice = chosen
-        utterance.rate = min(AVSpeechUtteranceMaximumSpeechRate, AVSpeechUtteranceDefaultSpeechRate * tuning.rate * rate)
-        utterance.pitchMultiplier = tuning.pitch
-        utterance.preUtteranceDelay = 0.05
+        utterance.preUtteranceDelay = 0.08
+        utterance.postUtteranceDelay = 0.1
         synthesizer.speak(utterance)
         isSpeaking = true
     }
@@ -401,6 +413,10 @@ enum ReadAloudText {
 enum SpeechText {
     static func forSpeaking(_ text: String) -> String {
         var out = spokenTimes(in: text)
+        out = calmShouting(out)
+        out = out.replacingOccurrences(of: "!+", with: "!", options: .regularExpression)
+        out = out.replacingOccurrences(of: "\\+(\\d)", with: "plus $1", options: .regularExpression)
+        out = out.replacingOccurrences(of: "\\bvs\\b\\.?", with: "versus", options: .regularExpression)
         // Emoji and symbols are for the eyes; the voice would read their names.
         out = String(String.UnicodeScalarView(out.unicodeScalars.filter { keep($0) }))
         out = out.replacingOccurrences(of: "&", with: " and ")
@@ -408,6 +424,59 @@ enum SpeechText {
         out = out.replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression)
         out = out.replacingOccurrences(of: " ([.,!?:;])", with: "$1", options: .regularExpression)
         return out.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// Words written in capitals for the screen ("WIN!", "PREMIERS!") would be
+    /// spelled out or shouted. Short sports names stay as letters (AFL, NRL).
+    static func calmShouting(_ text: String) -> String {
+        let keepAsLetters: Set<String> = ["AFL", "NRL", "OK", "TV", "AM", "PM", "PE", "ID"]
+        guard let regex = try? NSRegularExpression(pattern: "\\b[A-Z]{2,}\\b") else { return text }
+        let ns = text as NSString
+        var result = ""
+        var last = 0
+        for match in regex.matches(in: text, range: NSRange(location: 0, length: ns.length)) {
+            result += ns.substring(with: NSRange(location: last, length: match.range.location - last))
+            let word = ns.substring(with: match.range)
+            result += keepAsLetters.contains(word) ? word : String(word.prefix(1)) + word.dropFirst().lowercased()
+            last = match.range.location + match.range.length
+        }
+        result += ns.substring(from: last)
+        return result
+    }
+
+    /// The text as SSML: each sentence on its own with a short breath between,
+    /// at a gentle speed (1 is the voice's normal speed). Nil if it can't be built.
+    static func ssml(for text: String, speed: Float) -> String? {
+        let sentences = splitSentences(text)
+        guard !sentences.isEmpty else { return nil }
+        let percent = Int((max(0.5, min(1.5, speed)) * 100).rounded())
+        let body = sentences.map { "<s>\(escape($0))</s>" }.joined(separator: "<break time=\"180ms\"/>")
+        return "<speak><prosody rate=\"\(percent)%\">\(body)</prosody></speak>"
+    }
+
+    static func splitSentences(_ text: String) -> [String] {
+        var sentences: [String] = []
+        var current = ""
+        let chars = Array(text)
+        for (i, ch) in chars.enumerated() {
+            current.append(ch)
+            let next = i + 1 < chars.count ? chars[i + 1] : " "
+            if (ch == "." || ch == "!" || ch == "?") && (next == " " || next == "\n") {
+                let trimmed = current.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !trimmed.isEmpty { sentences.append(trimmed) }
+                current = ""
+            }
+        }
+        let rest = current.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !rest.isEmpty { sentences.append(rest) }
+        return sentences
+    }
+
+    private static func escape(_ text: String) -> String {
+        text.replacingOccurrences(of: "&", with: "&amp;")
+            .replacingOccurrences(of: "<", with: "&lt;")
+            .replacingOccurrences(of: ">", with: "&gt;")
+            .replacingOccurrences(of: "\"", with: "&quot;")
     }
 
     private static func keep(_ scalar: Unicode.Scalar) -> Bool {

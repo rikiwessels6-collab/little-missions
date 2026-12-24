@@ -527,17 +527,26 @@ struct MatchReportView: View {
         status.days.reduce(0) { $0 + store.starsEarned(on: $1.dateKey) }
     }
 
+    /// Written to be read aloud: short sentences, the way a person would say it.
     private var spoken: String {
         let name = store.settings.spokenName
-        var text = "\(headline) match report for \(name). "
+        let week = status.isPreSeason ? "pre-season" : (status.isGrandFinal ? "Grand Final week" : "round \(status.round)")
+        var lines = ["Here's your match report for \(week), \(name)."]
         switch status.result {
-        case .won: text += "You won the round! "
-        case .draw: text += "It was a draw. "
-        case .playing: text += status.daysToGo == 1 ? "One more day to win the round. " : "\(status.daysToGo) more days to win the round. "
+        case .won: lines.append("You won the round. Great work!")
+        case .draw: lines.append("This one was a draw. That's okay, a new round starts on Monday.")
+        case .playing:
+            lines.append(status.daysToGo == 1 ? "Just one more day and the round is yours." : "Play \(status.daysToGo) more days to win the round.")
         }
-        text += "You played \(status.played) days and did \(jobsDone) jobs. You earned \(starsThisWeek) stars. "
-        text += "You are \(store.seasonLevel.name) on the ladder. \(nextText)"
-        return text
+        let days = status.played == 1 ? "one day" : "\(status.played) days"
+        let jobs = jobsDone == 1 ? "one job" : "\(jobsDone) jobs"
+        lines.append("You played \(days) and did \(jobs).")
+        if starsThisWeek > 0 {
+            lines.append(starsThisWeek == 1 ? "You earned one star." : "You earned \(starsThisWeek) stars.")
+        }
+        lines.append("On the ladder, you're \(store.seasonLevel.name).")
+        lines.append(nextText)
+        return lines.joined(separator: " ")
     }
 
     private func statRow(_ title: String, _ value: String) -> some View {
