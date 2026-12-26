@@ -42,6 +42,8 @@ enum SyncMerge {
         for (key, proofs) in other.tileProofs {
             result.tileProofs[key, default: [:]].merge(proofs) { mine, _ in mine }
         }
+        let moneyIDs = Set(result.moneyEvents.map(\.id))
+        result.moneyEvents += other.moneyEvents.filter { !moneyIDs.contains($0.id) }
         let paidIDs = Set(result.moneyPaid.map(\.id))
         result.moneyPaid += other.moneyPaid.filter { !paidIDs.contains($0.id) }
         if result.moneyStart == nil { result.moneyStart = other.moneyStart }

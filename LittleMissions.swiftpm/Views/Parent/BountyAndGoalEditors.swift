@@ -71,7 +71,17 @@ private struct BountyForm: View {
             Form {
                 TextField("Job, for example Wash the car", text: $bounty.title)
                 IconPickerRow(icon: $bounty.icon)
-                Stepper("Bonus stars: \(bounty.stars)", value: $bounty.stars, in: 1...5)
+                Stepper("\(store.isTeen ? "Points" : "Bonus stars"): \(bounty.stars)", value: $bounty.stars, in: 1...5)
+                if store.isTeen {
+                    Toggle("Pays money too", isOn: Binding(
+                        get: { (bounty.cents ?? 0) > 0 },
+                        set: { bounty.cents = $0 ? 300 : nil }
+                    ))
+                    if let cents = bounty.cents, cents > 0 {
+                        Stepper(Money.text(cents), value: Binding(get: { cents }, set: { bounty.cents = $0 }),
+                                in: 50...5000, step: 50)
+                    }
+                }
             }
             .navigationTitle(bounty.title.isEmpty ? "New bounty" : bounty.title)
             .navigationBarTitleDisplayMode(.inline)

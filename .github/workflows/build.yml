@@ -95,6 +95,13 @@ jobs:
             sleep 8
             xcrun simctl io "$DEVICE" screenshot "../screenshots/themes-$part.png"
           done
+          # Teen mode: her board, her jobs, money and privileges, adding a job, and the parent's settings.
+          for page in today plan rewards add parent; do
+            xcrun simctl terminate "$DEVICE" com.boundaryline.littlemissions || true
+            xcrun simctl launch "$DEVICE" com.boundaryline.littlemissions -teenDemo "$page"
+            sleep 6
+            xcrun simctl io "$DEVICE" screenshot "../screenshots/teen-$page.png"
+          done
           # Shut the iPad down so the iPhone simulator has the Mac to itself.
           xcrun simctl shutdown "$DEVICE" || true
           # The parent app, on an iPhone.

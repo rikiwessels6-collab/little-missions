@@ -9,15 +9,26 @@ struct ProfileSwitcher: View {
     @EnvironmentObject private var store: MissionStore
     @Environment(\.effects) private var effects
     @State private var tap = 0
+    /// A teen's board, waiting for her PIN.
+    @State private var unlocking: UnlockTarget?
+
+    struct UnlockTarget: Identifiable { let id: String }
 
     var body: some View {
         Menu {
             ForEach(store.profiles) { profile in
+                let teen = store.isTeenBoard(profile.id)
                 Button {
                     tap += 1
-                    withAnimation(.spring(response: 0.45, dampingFraction: 0.8)) { store.switchProfile(to: profile.id) }
+                    if teen {
+                        // Her board opens with her PIN, so younger children can't tick her jobs.
+                        unlocking = UnlockTarget(id: profile.id)
+                    } else {
+                        withAnimation(.spring(response: 0.45, dampingFraction: 0.8)) { store.switchProfile(to: profile.id) }
+                    }
                 } label: {
-                    Label("\(profile.icon) \(profile.displayName)", systemImage: profile.id == store.profileID ? "checkmark" : "person")
+                    Label("\(profile.icon) \(profile.displayName)",
+                          systemImage: profile.id == store.profileID ? "checkmark" : (teen ? "lock" : "person"))
                 }
             }
         } label: {
@@ -30,6 +41,11 @@ struct ProfileSwitcher: View {
         }
         .accessibilityLabel("Showing \(store.settings.nameInSentence)'s board. Switch child.")
         .softHaptic(.selection, trigger: tap, enabled: effects.hapticsOn)
+        .sheet(item: $unlocking) { target in
+            TeenUnlockSheet(childID: target.id)
+                .environmentObject(store)
+                .presentationDetents([.medium, .large])
+        }
     }
 }
 

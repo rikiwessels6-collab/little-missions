@@ -520,10 +520,19 @@ final class MissionStore: ObservableObject {
             if done { ids.append(tile.id) }
             d.tilesDone[dateKey] = ids
         }
+        let teen = data.settings.teenMode
+        let pay = tile.isOneOff ? 0 : (tile.payCents ?? 0)
         if done {
             awardStar(tile.isBoss ? "Grand Final job: \(tile.title)" : "You did \(tile.title)",
                       amount: tile.isBoss ? 2 : 1, key: "\(dateKey)-tile-\(tile.id)")
-            onTick?(tile.title)
+            if teen && pay > 0 {
+                addMoney(pay, reason: tile.title, key: "\(dateKey)-pay-\(tile.id)")
+            }
+            // Teen mode keeps her day to herself: only paid jobs tell the family's phones.
+            if !teen || pay > 0 { onTick?(tile.title) }
+        } else if teen && pay > 0 {
+            // A tick taken back the same day was a slip, so its pay goes too (if not paid out yet).
+            removeMoney(key: "\(dateKey)-pay-\(tile.id)")
         }
         let nowPartDone = isPartDone(tile.part, dateKey: dateKey)
         // Tick the matching job board item on the plan.

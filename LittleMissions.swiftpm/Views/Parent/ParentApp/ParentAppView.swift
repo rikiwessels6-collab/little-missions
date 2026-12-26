@@ -73,8 +73,10 @@ struct FamilySnapshot {
     var approvals: [(childID: String, name: String, claim: RewardClaim)] = []
     var toGive: [(childID: String, name: String, claim: RewardClaim)] = []
     var proofs: [(childID: String, name: String, tile: RoutineTile, photoID: String)] = []
+    /// Jobs a teen asked to be paid for.
+    var payAsks: [(childID: String, name: String, tile: RoutineTile)] = []
 
-    var waitingCount: Int { approvals.count + toGive.count }
+    var waitingCount: Int { approvals.count + toGive.count + payAsks.count }
     var hasManyChildren: Bool { children.count > 1 }
 
     init() {}
@@ -89,6 +91,7 @@ struct FamilySnapshot {
             activity += ParentActivity.today(for: profile, data: data)
             approvals += data.claimsToApprove.map { (profile.id, name, $0) }
             toGive += data.claimsToGive.map { (profile.id, name, $0) }
+            payAsks += data.payAsks.map { (profile.id, name, $0) }
             if data.settings.extras.photoProof {
                 proofs += data.proofs(on: today).map { (profile.id, name, $0.tile, $0.photoID) }
             }

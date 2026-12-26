@@ -38,6 +38,15 @@ struct HomeView: View {
     }
 
     var body: some View {
+        if store.settings.teenMode {
+            // An older child's board: clean and grown-up, no players or games.
+            TeenHomeView()
+        } else {
+            kidsBody
+        }
+    }
+
+    private var kidsBody: some View {
         ZStack {
         NavigationStack {
             VStack(spacing: 12) {

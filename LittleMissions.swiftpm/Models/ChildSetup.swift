@@ -2,14 +2,18 @@ import Foundation
 
 /// How old the child is, roughly. It picks which starter jobs are ticked.
 enum AgeBand: String, CaseIterable, Identifiable, Codable {
-    case little, middle, big
+    case little, middle, big, teen
     var id: String { rawValue }
+
+    /// Teens start from the big kids' picks; teen mode then makes the board grown-up.
+    var catalogAge: AgeBand { self == .teen ? .big : self }
 
     var label: String {
         switch self {
         case .little: return "3 to 5"
         case .middle: return "6 to 8"
         case .big: return "9 to 12"
+        case .teen: return "13+"
         }
     }
 
@@ -18,6 +22,7 @@ enum AgeBand: String, CaseIterable, Identifiable, Codable {
         case .little: return "🧸"
         case .middle: return "🎒"
         case .big: return "🛹"
+        case .teen: return "🎧"
         }
     }
 }
@@ -176,7 +181,7 @@ struct ChildSetupPlan {
             let haveTitles = Set(existing.map { $0.title.lowercased() })
             for job in SetupCatalog.jobs where job.part == part && !haveTitles.contains(job.title.lowercased()) {
                 picks.append(SetupPick(id: job.id, title: job.title, icon: job.icon,
-                                       on: existing.isEmpty && job.suggested.contains(age),
+                                       on: existing.isEmpty && job.suggested.contains(age.catalogAge),
                                        schoolDaysOnly: job.schoolDaysOnly, timerMinutes: job.timerMinutes))
             }
             result[part] = picks
@@ -190,13 +195,13 @@ struct ChildSetupPlan {
             guard var picks = jobs[part] else { continue }
             for index in picks.indices where picks[index].tileID == nil {
                 let job = SetupCatalog.jobs.first { $0.id == picks[index].id }
-                picks[index].on = job?.suggested.contains(age) ?? picks[index].on
+                picks[index].on = job?.suggested.contains(age.catalogAge) ?? picks[index].on
             }
             jobs[part] = picks
         }
         for index in rewards.indices where rewards[index].rewardID == nil {
             let reward = SetupCatalog.rewards.first { $0.id == rewards[index].id }
-            rewards[index].on = reward?.suggested.contains(age) ?? rewards[index].on
+            rewards[index].on = reward?.suggested.contains(age.catalogAge) ?? rewards[index].on
         }
     }
 
@@ -207,7 +212,7 @@ struct ChildSetupPlan {
         let haveTitles = Set(existing.map { $0.title.lowercased() })
         for reward in SetupCatalog.rewards where !haveTitles.contains(reward.title.lowercased()) {
             picks.append(SetupRewardPick(id: reward.id, title: reward.title, icon: reward.icon, cost: reward.cost,
-                                         on: existing.isEmpty && reward.suggested.contains(age)))
+                                         on: existing.isEmpty && reward.suggested.contains(age.catalogAge)))
         }
         rewards = picks
     }
@@ -285,6 +290,7 @@ extension MissionStore {
         }
         setProfileIcon(plan.icon, for: profileID)
         syncProfileName()
+        if plan.age == .teen && !data.settings.teenMode { setTeenMode(true) }
         UserDefaults.standard.set(true, forKey: "setup.done.\(profileID)")
     }
 

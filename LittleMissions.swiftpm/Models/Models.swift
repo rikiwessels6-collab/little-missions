@@ -201,6 +201,13 @@ struct RoutineTile: Identifiable, Codable, Hashable {
     var needsPhoto: Bool = false
     /// A Grand Final job: worth double stars.
     var isBoss: Bool = false
+    /// Teen mode: money this job earns each time it's done, in cents (agreed by a grown-up).
+    var payCents: Int? = nil
+    /// Teen mode: pay the teen asked for, in cents, waiting for a grown-up's yes.
+    /// The job works as an unpaid job in the meantime.
+    var payAsked: Int? = nil
+    /// Teen mode: the teen added this job herself, so she can change or remove it.
+    var addedByTeen: Bool = false
 
     func shows(on date: Date) -> Bool {
         guard schoolDaysOnly else { return true }
@@ -224,6 +231,9 @@ extension RoutineTile {
         isOneOff = try c.decodeIfPresent(Bool.self, forKey: .isOneOff) ?? false
         needsPhoto = try c.decodeIfPresent(Bool.self, forKey: .needsPhoto) ?? false
         isBoss = try c.decodeIfPresent(Bool.self, forKey: .isBoss) ?? false
+        payCents = try c.decodeIfPresent(Int.self, forKey: .payCents)
+        payAsked = try c.decodeIfPresent(Int.self, forKey: .payAsked)
+        addedByTeen = try c.decodeIfPresent(Bool.self, forKey: .addedByTeen) ?? false
     }
 }
 
@@ -930,6 +940,12 @@ struct AppSettings: Codable, Hashable {
     var seenSeasonLevel: String = ""
     /// Sounds used to start off. Older saves switch them on once; a later "off" stays off.
     var soundsDefaultApplied: Bool = true
+    /// Teen mode: a clean, grown-up board with money and points instead of players and games.
+    var teenMode: Bool = false
+    /// Teen mode: the teen's own PIN, asked for when her board is picked on a shared iPad.
+    var teenPIN: String? = nil
+    /// Teen mode: her accent colour.
+    var teenAccent: TeenAccent = .ocean
 
     /// The name as typed, without stray spaces. Empty when none is set.
     var trimmedName: String { childName.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -994,6 +1010,9 @@ struct AppSettings: Codable, Hashable {
         }
         defaultNameCleared = true
         soundsDefaultApplied = try c.decodeIfPresent(Bool.self, forKey: .soundsDefaultApplied) ?? false
+        teenMode = try c.decodeIfPresent(Bool.self, forKey: .teenMode) ?? false
+        teenPIN = try c.decodeIfPresent(String.self, forKey: .teenPIN)
+        teenAccent = try c.decodeIfPresent(TeenAccent.self, forKey: .teenAccent) ?? d.teenAccent
     }
 }
 
@@ -1047,6 +1066,10 @@ struct AppData: Codable, Equatable {
     var bountyDone: [String: [UUID]] = [:]
     /// One real reward the stars fill up towards.
     var goalJar: GoalJar? = nil
+    /// Money earned from paid jobs (teen mode). Counted from `moneyStart`, paid out with `moneyPaid`.
+    var moneyEvents: [MoneyEvent] = []
+    /// Teen mode: what she is saving her money for.
+    var savingsGoal: SavingsGoal? = nil
 
     init() {}
 
@@ -1080,6 +1103,8 @@ struct AppData: Codable, Equatable {
         bounties = try c.decodeIfPresent([Bounty].self, forKey: .bounties) ?? []
         bountyDone = try c.decodeIfPresent([String: [UUID]].self, forKey: .bountyDone) ?? [:]
         goalJar = try c.decodeIfPresent(GoalJar.self, forKey: .goalJar)
+        moneyEvents = try c.decodeIfPresent([MoneyEvent].self, forKey: .moneyEvents) ?? []
+        savingsGoal = try c.decodeIfPresent(SavingsGoal.self, forKey: .savingsGoal)
     }
 }
 

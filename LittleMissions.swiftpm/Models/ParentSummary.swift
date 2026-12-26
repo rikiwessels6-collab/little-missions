@@ -70,8 +70,14 @@ extension AppData {
             .reduce(0) { $0 + $1.amount }
     }
 
+    /// Money from paid jobs (teen mode) since pocket money started counting.
+    var moneyEventCents: Int {
+        let start = moneyStart ?? .distantPast
+        return moneyEvents.filter { $0.date >= start }.reduce(0) { $0 + $1.cents }
+    }
+
     var moneyOwedCents: Int {
-        max(0, moneyStars * settings.centsPerStar - moneyPaid.reduce(0) { $0 + $1.cents })
+        max(0, moneyStars * settings.centsPerStar + moneyEventCents - moneyPaid.reduce(0) { $0 + $1.cents })
     }
 
     /// Photos taken today for jobs, newest first.
@@ -123,11 +129,15 @@ struct ChildDaySummary: Identifiable {
     let board: TileBoard
     /// Still the starter board, so the guided setup is worth offering.
     let needsSetup: Bool
+    /// Teen mode is on for this child.
+    let isTeen: Bool
+    /// Jobs the teen asked to be paid for, waiting for a yes.
+    let payAsks: Int
 
     var done: Int { parts.reduce(0) { $0 + $1.done } }
     var total: Int { parts.reduce(0) { $0 + $1.total } }
     var progress: Double { total == 0 ? 0 : Double(done) / Double(total) }
-    var waiting: Int { toApprove + toGive }
+    var waiting: Int { toApprove + toGive + payAsks }
 
     init(profile: ChildProfile, data: AppData, date: Date = Date()) {
         let key = DateKey.key(for: date)
@@ -151,7 +161,9 @@ struct ChildDaySummary: Identifiable {
         toGive = data.claimsToGive.count
         let extras = data.settings.extras
         proofsToday = extras.photoProof ? data.proofs(on: key).count : 0
-        moneyOwedCents = extras.pocketMoney && data.settings.centsPerStar > 0 ? data.moneyOwedCents : nil
+        moneyOwedCents = extras.pocketMoney && (data.settings.centsPerStar > 0 || data.settings.teenMode) ? data.moneyOwedCents : nil
+        isTeen = data.settings.teenMode
+        payAsks = data.payAsks.count
         morningStreak = extras.trophies ? data.morningStreak : nil
     }
 
