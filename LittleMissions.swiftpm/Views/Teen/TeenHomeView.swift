@@ -55,7 +55,7 @@ struct TeenHomeView: View {
             .toolbar(.hidden, for: .navigationBar)
         }
         .tint(accent)
-        .sensoryFeedback(.success, trigger: ticks)
+        .softHaptic(.success, trigger: ticks, enabled: store.settings.hapticsOn)
         .environment(\.effects, EffectsStyle(level: .off, soundsOn: false, hapticsOn: store.settings.hapticsOn))
         .onReceive(minuteTimer) { _ in
             if todayKey != DateKey.today {
