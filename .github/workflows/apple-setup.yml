@@ -1,0 +1,37 @@
+name: Apple setup for the widget
+
+# Run manually only. Registers the widget's app ID and switches on App Groups
+# for it and for the main app ID, using the App Store Connect API key.
+# Linking the App Group itself to both IDs is still done on developer.apple.com.
+on:
+  workflow_dispatch:
+
+env:
+  BUNDLE_ID: com.boundaryline.littlemissions
+  WIDGET_ID: com.boundaryline.littlemissions.widget
+
+jobs:
+  setup:
+    runs-on: ubuntu-latest
+    env:
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Write App Store Connect API key
+        run: |
+          mkdir -p "$RUNNER_TEMP/keys"
+          printf '%s\n' "$ASC_KEY_P8" | tr -d '\r' > "$RUNNER_TEMP/keys/AuthKey_${ASC_KEY_ID}.p8"
+          echo "ASC_KEY_FILE=$RUNNER_TEMP/keys/AuthKey_${ASC_KEY_ID}.p8" >> "$GITHUB_ENV"
+      - name: Register the widget's app ID and switch on App Groups
+        run: |
+          MAIN=$(python3 scripts/asc.py check "$BUNDLE_ID")
+          WIDGET=$(python3 scripts/asc.py register-bundle "$WIDGET_ID" "Little Missions Widget")
+          python3 scripts/asc.py enable-cap "$WIDGET" APP_GROUPS
+          python3 scripts/asc.py enable-cap "$MAIN" APP_GROUPS
+          echo "Little Missions app IDs now:"
+          python3 scripts/asc.py list littlemissions
+      - name: Remove the key
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/keys"

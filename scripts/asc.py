@@ -72,6 +72,30 @@ def main():
         caps = sorted({c["attributes"].get("capabilityType", "") for c in res.get("included", [])})
         print(ids[0]["id"])
         sys.stderr.write(f"App ID found. Capabilities: {', '.join(caps) or 'none'}\n")
+    elif cmd == "register-bundle":
+        # Registers an iOS app ID if it isn't there yet, and prints its id.
+        bundle, name = sys.argv[2], sys.argv[3]
+        res = call("GET", f"/bundleIds?filter%5Bidentifier%5D={bundle}")
+        ids = [d for d in res.get("data", []) if d["attributes"]["identifier"] == bundle]
+        if ids:
+            sys.stderr.write(f"{bundle} is already registered.\n")
+            print(ids[0]["id"])
+        else:
+            res = call("POST", "/bundleIds", {"data": {"type": "bundleIds", "attributes": {
+                "identifier": bundle, "name": name, "platform": "IOS"}}})
+            sys.stderr.write(f"Registered {bundle}.\n")
+            print(res["data"]["id"])
+    elif cmd == "enable-cap":
+        # Switches on a capability (such as APP_GROUPS) for an app ID if it is off.
+        bundle_res_id, cap = sys.argv[2], sys.argv[3]
+        res = call("GET", f"/bundleIds/{bundle_res_id}/bundleIdCapabilities")
+        if any(d["attributes"].get("capabilityType") == cap for d in res.get("data", [])):
+            sys.stderr.write(f"{cap} is already on.\n")
+        else:
+            call("POST", "/bundleIdCapabilities", {"data": {"type": "bundleIdCapabilities",
+                "attributes": {"capabilityType": cap},
+                "relationships": {"bundleId": {"data": {"type": "bundleIds", "id": bundle_res_id}}}}})
+            sys.stderr.write(f"Switched on {cap}.\n")
     elif cmd == "list":
         # Read-only: the app IDs whose identifier contains the given text.
         q = "" if sys.argv[2] == "*" else f"filter%5Bidentifier%5D={sys.argv[2]}&"
