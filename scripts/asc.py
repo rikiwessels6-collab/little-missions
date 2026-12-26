@@ -72,6 +72,15 @@ def main():
         caps = sorted({c["attributes"].get("capabilityType", "") for c in res.get("included", [])})
         print(ids[0]["id"])
         sys.stderr.write(f"App ID found. Capabilities: {', '.join(caps) or 'none'}\n")
+    elif cmd == "list":
+        # Read-only: the app IDs whose identifier contains the given text.
+        res = call("GET", f"/bundleIds?filter%5Bidentifier%5D={sys.argv[2]}&limit=50&include=bundleIdCapabilities")
+        caps = {}
+        for c in res.get("included", []):
+            caps[c["id"]] = c["attributes"].get("capabilityType", "")
+        for d in res.get("data", []):
+            mine = [caps.get(r["id"], "") for r in d.get("relationships", {}).get("bundleIdCapabilities", {}).get("data", []) or []]
+            print(f"{d['attributes']['identifier']}  ({d['attributes'].get('name', '')})  {', '.join(sorted(m for m in mine if m))}")
     elif cmd == "create-cert":
         csr = open(sys.argv[2]).read()
         csr_body = "".join(l for l in csr.splitlines() if "-----" not in l)
