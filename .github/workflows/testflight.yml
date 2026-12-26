@@ -19,7 +19,7 @@ on:
         type: boolean
         default: false
       link_group:
-        description: "Let Xcode link the App Group to both app IDs first (one-off)"
+        description: "Sign with Xcode's automatic App Store signing, which can link the App Group (one-off)"
         type: boolean
         default: false
       upload:
@@ -103,34 +103,6 @@ jobs:
       - name: Generate Xcode project
         run: xcodegen generate
 
-      # Xcode's automatic signing can link an App Group to an app ID, which
-      # Apple's API can't. Only App Groups is asked for here, so iCloud is left alone.
-      - name: Link the App Group to both app IDs (one-off)
-        if: inputs.link_group == true
-        run: |
-          cat > "$RUNNER_TEMP/groups.entitlements" <<PLIST
-          <?xml version="1.0" encoding="UTF-8"?>
-          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-          <plist version="1.0"><dict>
-            <key>com.apple.security.application-groups</key><array><string>${APP_GROUP}</string></array>
-          </dict></plist>
-          PLIST
-          xcodebuild build \
-            -project LittleMissions.xcodeproj \
-            -scheme LittleMissions \
-            -configuration Release \
-            -destination 'generic/platform=iOS' \
-            -derivedDataPath "$RUNNER_TEMP/linkgroup" \
-            -allowProvisioningUpdates \
-            -authenticationKeyPath "$ASC_KEY_FILE" \
-            -authenticationKeyID "$ASC_KEY_ID" \
-            -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
-            DEVELOPMENT_TEAM="$TEAM_ID" \
-            CODE_SIGN_STYLE=Automatic \
-            CODE_SIGN_ENTITLEMENTS="$RUNNER_TEMP/groups.entitlements" > "$RUNNER_TEMP/linkgroup.log" 2>&1 || true
-          grep -iE "error|provision|group|profile|signing" "$RUNNER_TEMP/linkgroup.log" | sort -u | head -40
-          tail -5 "$RUNNER_TEMP/linkgroup.log"
-
       - name: Archive
         run: |
           xcodebuild archive \
@@ -154,6 +126,7 @@ jobs:
       # A temporary distribution certificate and App Store profile, made with the API key.
       - name: Make a signing certificate and profile
         id: signing
+        if: inputs.link_group != true
         run: |
           S="$RUNNER_TEMP/signing"; mkdir -p "$S"
           /usr/bin/openssl genrsa -out "$S/key.pem" 2048 2>/dev/null
@@ -223,6 +196,25 @@ jobs:
       - name: Sign and upload to App Store Connect
         run: |
           echo "Destination: $EXPORT_DEST"
+          if [ "${{ inputs.link_group }}" = "true" ]; then
+            # Automatic App Store signing: Xcode makes the profiles itself and
+            # links the App Group to both app IDs on the way.
+            cat > "$RUNNER_TEMP/ExportOptions.plist" <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>${EXPORT_DEST}</string>
+            <key>teamID</key><string>${TEAM_ID}</string>
+            <key>signingStyle</key><string>automatic</string>
+            <key>uploadSymbols</key><true/>
+          </dict>
+          </plist>
+          PLIST
+            AUTO="-allowProvisioningUpdates"
+          else
+          AUTO=""
           cat > "$RUNNER_TEMP/ExportOptions.plist" <<PLIST
           <?xml version="1.0" encoding="UTF-8"?>
           <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -242,7 +234,8 @@ jobs:
           </dict>
           </plist>
           PLIST
-          xcodebuild -exportArchive \
+          fi
+          xcodebuild -exportArchive $AUTO \
             -archivePath "$RUNNER_TEMP/LittleMissions.xcarchive" \
             -exportPath "$RUNNER_TEMP/export" \
             -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" \
