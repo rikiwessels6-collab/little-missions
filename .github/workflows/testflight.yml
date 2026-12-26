@@ -72,8 +72,8 @@ jobs:
           echo "bundle_res_id=$BUNDLE_RES_ID" >> "$GITHUB_OUTPUT"
           # The widget has its own app ID (one-off setup in docs/TESTFLIGHT.md, "Widget").
           WIDGET_RES_ID=$(python3 scripts/asc.py check "$WIDGET_ID") || {
-            echo "App IDs on Apple's site with littlemissions in them:"
-            python3 scripts/asc.py list littlemissions || true
+            echo "Every app ID this API key's team has on Apple's site:"
+            python3 scripts/asc.py list '*' || true
             echo "::error::The widget's app ID $WIDGET_ID is not registered yet. Do the one-off Widget steps in docs/TESTFLIGHT.md, then run this again."
             exit 1
           }

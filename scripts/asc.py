@@ -74,7 +74,8 @@ def main():
         sys.stderr.write(f"App ID found. Capabilities: {', '.join(caps) or 'none'}\n")
     elif cmd == "list":
         # Read-only: the app IDs whose identifier contains the given text.
-        res = call("GET", f"/bundleIds?filter%5Bidentifier%5D={sys.argv[2]}&limit=50&include=bundleIdCapabilities")
+        q = "" if sys.argv[2] == "*" else f"filter%5Bidentifier%5D={sys.argv[2]}&"
+        res = call("GET", f"/bundleIds?{q}limit=200&include=bundleIdCapabilities")
         caps = {}
         for c in res.get("included", []):
             caps[c["id"]] = c["attributes"].get("capabilityType", "")
