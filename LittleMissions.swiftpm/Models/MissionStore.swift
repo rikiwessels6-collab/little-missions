@@ -204,6 +204,7 @@ final class MissionStore: ObservableObject {
         guard let raw = try? JSONEncoder.app.encode(data) else { return }
         try? raw.write(to: fileURL, options: [.atomic])
         syncProfileName()
+        FamilyWallLink.schedule(from: self)
     }
 
     /// Drops plan items of kinds the app no longer uses (like the old energy check).
