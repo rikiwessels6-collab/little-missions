@@ -14,6 +14,10 @@ on:
         type: choice
         options: [Production, Development]
         default: Production
+      setup_widget:
+        description: "First register the widget's app ID and switch on App Groups (one-off)"
+        type: boolean
+        default: false
       upload:
         description: "Upload to TestFlight (untick for a signing check that uploads nothing)"
         type: boolean
@@ -64,6 +68,16 @@ jobs:
           mkdir -p "$RUNNER_TEMP/keys"
           printf '%s\n' "$ASC_KEY_P8" | tr -d '\r' > "$RUNNER_TEMP/keys/AuthKey_${ASC_KEY_ID}.p8"
           echo "ASC_KEY_FILE=$RUNNER_TEMP/keys/AuthKey_${ASC_KEY_ID}.p8" >> "$GITHUB_ENV"
+
+      - name: Register the widget's app ID and switch on App Groups (one-off)
+        if: inputs.setup_widget == true
+        run: |
+          MAIN=$(python3 scripts/asc.py check "$BUNDLE_ID")
+          WIDGET=$(python3 scripts/asc.py register-bundle "$WIDGET_ID" "Little Missions Widget")
+          python3 scripts/asc.py enable-cap "$WIDGET" APP_GROUPS
+          python3 scripts/asc.py enable-cap "$MAIN" APP_GROUPS
+          echo "Little Missions app IDs now:"
+          python3 scripts/asc.py list littlemissions
 
       - name: Check the app ID with Apple
         id: appid
