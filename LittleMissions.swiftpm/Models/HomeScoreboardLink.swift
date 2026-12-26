@@ -1,11 +1,11 @@
 import Foundation
 
-/// Sends a small stars summary to the Family Wall planner on the kitchen iPad.
-/// Only runs once a grown-up pastes the Family Wall address in Settings.
+/// Sends a small stars summary to the Home Scoreboard on the wall iPad.
+/// Only runs once a grown-up pastes the Home Scoreboard address in Settings.
 /// Sends the child's name, star counts and today's mission count, nothing else.
 @MainActor
-enum FamilyWallLink {
-    private static let addressKey = "familyWall.address"
+enum HomeScoreboardLink {
+    private static let addressKey = "homeScoreboard.address"
     private static var pending: Task<Void, Never>?
     private static var lastSent: String?
 

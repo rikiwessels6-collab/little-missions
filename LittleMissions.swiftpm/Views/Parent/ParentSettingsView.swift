@@ -10,7 +10,7 @@ struct ParentSettingsView: View {
     @State private var newIdea = ""
     @State private var badgeItem: PhotosPickerItem?
     @State private var confirmReset = false
-    @State private var wallAddress = FamilyWallLink.address
+    @State private var wallAddress = HomeScoreboardLink.address
 
     /// Quick picks for team cheers. Shown as plain words only.
     private let cheerPresets = ["Broncos win!", "Go Lions!", "Up the Maroons!", "What a try!", "What a goal!"]
@@ -144,25 +144,25 @@ struct ParentSettingsView: View {
             }
 
             Section {
-                TextField("Paste the Family Wall address", text: $wallAddress)
+                TextField("Paste the Home Scoreboard address", text: $wallAddress)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
                     .keyboardType(.URL)
                     .onChange(of: wallAddress) { _, new in
-                        FamilyWallLink.address = new
-                        FamilyWallLink.schedule(from: store)
+                        HomeScoreboardLink.address = new
+                        HomeScoreboardLink.schedule(from: store)
                     }
                 if !wallAddress.isEmpty {
-                    if FamilyWallLink.isValid(wallAddress) {
-                        Label("Stars will show on the Family Wall", systemImage: "checkmark.circle")
+                    if HomeScoreboardLink.isValid(wallAddress) {
+                        Label("Stars will show on the Home Scoreboard", systemImage: "checkmark.circle")
                     } else {
-                        Label("That doesn't look like the Family Wall address", systemImage: "exclamationmark.triangle")
+                        Label("That doesn't look like the Home Scoreboard address", systemImage: "exclamationmark.triangle")
                     }
                 }
             } header: {
-                Text("Family Wall")
+                Text("Home Scoreboard")
             } footer: {
-                Text("Shows \(settings.childName)'s stars and today's missions on the family wall planner. Only the name, star count and mission count are sent.")
+                Text("Shows \(settings.childName)'s stars and today's missions on the Home Scoreboard. Only the name, star count and mission count are sent.")
             }
 
             Section("Rest") {
