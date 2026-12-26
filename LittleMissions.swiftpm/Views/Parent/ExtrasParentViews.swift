@@ -22,7 +22,7 @@ struct ChildrenEditorView: View {
                             Text(profile.icon).font(.title)
                         }
                         VStack(alignment: .leading) {
-                            Text(profile.name).font(.headline)
+                            Text(profile.displayName).font(.headline)
                             if profile.id == store.profileID {
                                 Text("Showing now").font(.caption).foregroundStyle(.secondary)
                             }
@@ -77,15 +77,22 @@ struct PocketMoneyEditorView: View {
 
     var body: some View {
         List {
+            if store.isTeen {
+                Section {
+                    Text("In teen mode, money comes from paid jobs and paid extra jobs, not from every star.")
+                        .foregroundStyle(.secondary)
+                }
+            } else {
             Section {
                 Stepper("Each star: \(Money.text(store.settings.centsPerStar))",
                         value: Binding(get: { store.settings.centsPerStar },
                                        set: { store.setCentsPerStar($0) }),
                         in: 0...200, step: 5)
             } footer: {
-                Text("Stars \(store.settings.childName) earns turn into pocket money at this rate. Swapping stars in the reward shop doesn't change it. Set it to $0.00 to hide pocket money.")
+                Text("Stars \(store.settings.nameInSentence) earns turn into pocket money at this rate. Swapping stars in the reward shop doesn't change it. Set it to $0.00 to hide pocket money.")
             }
-            Section("\(store.settings.childName)") {
+            }
+            Section(store.settings.parentName) {
                 LabeledContent("Earned", value: Money.text(store.moneyEarnedCents))
                 LabeledContent("Paid", value: Money.text(store.moneyPaidCents))
                 LabeledContent("To pay", value: Money.text(store.moneyOwedCents))
@@ -96,6 +103,14 @@ struct PocketMoneyEditorView: View {
                     Label("Mark \(Money.text(store.moneyOwedCents)) as paid", systemImage: "checkmark.circle.fill")
                 }
                 .disabled(store.moneyOwedCents == 0)
+            }
+            if store.isTeen && !store.recentMoney.isEmpty {
+                Section("Earned lately") {
+                    ForEach(store.recentMoney) { event in
+                        LabeledContent("\(event.reason), \(event.date.formatted(.dateTime.weekday(.abbreviated).day()))",
+                                       value: Money.text(event.cents))
+                    }
+                }
             }
             if !store.data.moneyPaid.isEmpty {
                 Section("Paid") {

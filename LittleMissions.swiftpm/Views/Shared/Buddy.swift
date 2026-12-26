@@ -92,6 +92,8 @@ struct BuddyFigure: View {
         .rotationEffect(.degrees(mood == .wiggle ? 10 : 0))
         .animation(effects.animates ? .spring(response: 0.3, dampingFraction: 0.35) : nil, value: mood)
         .onAppear(perform: startIdle)
+        // Cancelled when Boots leaves the screen, so blinking stops with it.
+        .task { await blinkLoop() }
         .accessibilityLabel("Boots the footy buddy")
     }
 
@@ -133,19 +135,22 @@ struct BuddyFigure: View {
         }
     }
 
+    /// The endless idle bob only runs on the Full effects setting.
     private func startIdle() {
-        guard effects.animates else { return }
+        guard effects.ambientMotion else { return }
         withAnimation(.easeInOut(duration: 1.6).repeatForever(autoreverses: true)) { bob = true }
-        scheduleBlink()
     }
 
-    private func scheduleBlink() {
-        DispatchQueue.main.asyncAfter(deadline: .now() + Double.random(in: 2.5...5)) {
+    /// Blinks every few seconds while Boots is on screen (Full effects only).
+    @MainActor
+    private func blinkLoop() async {
+        guard effects.ambientMotion else { return }
+        while !Task.isCancelled {
+            try? await Task.sleep(nanoseconds: UInt64(Double.random(in: 2.5...5) * 1_000_000_000))
+            guard !Task.isCancelled else { return }
             withAnimation(.easeInOut(duration: 0.08)) { blink = true }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
-                withAnimation(.easeInOut(duration: 0.08)) { blink = false }
-                scheduleBlink()
-            }
+            try? await Task.sleep(nanoseconds: 150_000_000)
+            withAnimation(.easeInOut(duration: 0.08)) { blink = false }
         }
     }
 }
@@ -161,8 +166,14 @@ struct BuddyStrip: View {
     @State private var mood: BuddyFigure.Mood = .idle
     @State private var line = ""
     @State private var tapCount = 0
+    /// The living player's move after a tick: a high five, a dance, a diving try or a cheer.
+    @State private var reaction: PlayerFigure.Mood?
+    @State private var reactionID = 0
+
+    private static let tickMoves: [PlayerFigure.Mood] = [.highFive, .dance, .dive, .cheer]
 
     private var playerMood: PlayerFigure.Mood {
+        if let reaction { return reaction }
         switch mood {
         case .idle: return .idle
         case .wiggle: return .wave
@@ -182,7 +193,7 @@ struct BuddyStrip: View {
 
     var body: some View {
         HStack(alignment: .center, spacing: 10) {
-            PlayerFigure(mood: playerMood, size: 96, levelIcon: Season.level(for: store.starsEarned, sport: store.settings.sport).icon)
+            PlayerFigure(mood: playerMood, size: 96, levelIcon: store.settings.seasonOn ? store.seasonLevel.icon : Season.level(for: store.starsEarned, sport: store.settings.sport).icon)
                 .onTapGesture { tapped() }
             if !line.isEmpty {
                 Text(line)
@@ -202,7 +213,11 @@ struct BuddyStrip: View {
         }
         .animation(.spring(response: 0.4, dampingFraction: 0.7), value: line)
         .softHaptic(.impact(weight: .light), trigger: tapCount, enabled: effects.hapticsOn)
-        .onAppear { line = greeting }
+        .onAppear {
+            line = greeting
+            // The player waves hello when the board opens.
+            react(.wave, for: 1.6)
+        }
         .onChange(of: part) { _, _ in line = greeting }
         .onChange(of: store.starPulse) { _, _ in cheer() }
     }
@@ -223,7 +238,19 @@ struct BuddyStrip: View {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { mood = .idle }
     }
 
+    /// Holds a move for a moment, then back to standing.
+    private func react(_ move: PlayerFigure.Mood, for seconds: Double) {
+        guard effects.animates else { return }
+        reactionID += 1
+        let id = reactionID
+        reaction = move
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds) {
+            if id == reactionID { reaction = nil }
+        }
+    }
+
     private func cheer() {
+        react(Self.tickMoves.randomElement() ?? .cheer, for: 1.5)
         mood = .cheer
         let cheers = ["Yes! Nice work.", "Great job!", "That's a star for you.", "Woohoo!"]
         let teamCheer = Bool.random() ? store.settings.teamCheers.randomElement() : nil

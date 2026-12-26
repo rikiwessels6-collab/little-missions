@@ -11,7 +11,7 @@ struct ParentInboxView: View {
     var body: some View {
         NavigationStack {
             List {
-                if family.approvals.isEmpty && family.toGive.isEmpty {
+                if family.approvals.isEmpty && family.toGive.isEmpty && family.payAsks.isEmpty {
                     Section {
                         VStack(spacing: 10) {
                             Image(systemName: "checkmark.seal.fill")
@@ -25,6 +25,19 @@ struct ParentInboxView: View {
                         }
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 24)
+                    }
+                }
+
+                if !family.payAsks.isEmpty {
+                    Section {
+                        ForEach(family.payAsks, id: \.tile.id) { item in
+                            PayAskRow(childID: item.childID, name: item.name, tile: item.tile,
+                                      showName: family.hasManyChildren)
+                        }
+                    } header: {
+                        Text("Pay asks")
+                    } footer: {
+                        Text("Yes means the job pays this much each time it's done, from now on. Not now leaves the job as it was.")
                     }
                 }
 

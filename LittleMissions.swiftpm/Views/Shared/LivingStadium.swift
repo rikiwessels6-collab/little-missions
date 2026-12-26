@@ -3,40 +3,53 @@ import SwiftUI
 /// The job board's background: a living stadium. The sky follows the part of
 /// the day, clouds drift by day and stars twinkle at bedtime, floodlights glow
 /// in the evening, and the stands fill with fans as jobs get done. Kept soft
-/// so the tiles stay easy to read. It stops moving when motion is turned down.
+/// so the tiles stay easy to read. Only the moving layers (clouds, stars,
+/// fans, the world themes) are redrawn, ten times a second; they stand still
+/// when effects are not on Full (Calm, Off or Reduce Motion), while the app is
+/// in the background, or while something covers the board (`paused`).
 struct LivingStadiumBackground: View {
     var part: DayPart
     /// How many of today's jobs are done, from 0 to 1. Fills the crowd.
     var progress: Double
+    /// Set while an overlay or full-screen view covers the board.
+    var paused: Bool = false
 
     @Environment(\.effects) private var effects
     @Environment(\.palette) private var palette
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.scenePhase) private var scenePhase
+
+    /// True when the moving layers should tick.
+    private var moving: Bool { effects.ambientMotion && scenePhase == .active && !paused }
+
+    private var schedule: AnimationTimelineSchedule {
+        .animation(minimumInterval: 1.0 / 10.0, paused: !moving)
+    }
+
+    /// The time for the moving layers: 0 (a still picture) when motion is off.
+    private func motionTime(_ date: Date) -> Double {
+        effects.ambientMotion ? date.timeIntervalSinceReferenceDate : 0
+    }
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 20.0, paused: !effects.animates)) { context in
-            let t = effects.animates ? context.date.timeIntervalSinceReferenceDate : 0
-            GeometryReader { geo in
-                let w = geo.size.width, h = geo.size.height
-                ZStack(alignment: .top) {
-                    if palette.sport.isWorld {
-                        WorldScene(theme: palette.sport, part: part, progress: progress, t: t)
-                    } else {
-                        sky
-                        if night {
-                            stars(t: t, w: w, h: h)
-                        } else {
-                            sun.position(x: w * 0.82, y: h * 0.09)
-                            clouds(t: t, w: w, h: h)
-                        }
-                        stands(t: t, w: w, h: h)
-                        grass(w: w, h: h)
-                    }
-                    // A soft wash keeps the tiles easy to read.
-                    Rectangle().fill(washColor)
+        GeometryReader { geo in
+            let w = geo.size.width, h = geo.size.height
+            ZStack(alignment: .top) {
+                ThemeScenery(theme: palette.sport, part: part, progress: progress,
+                             primary: palette.primary, secondary: palette.secondary, highlight: palette.highlight,
+                             animate: effects.ambientMotion, paused: scenePhase != .active || paused)
+                if !palette.sport.isWorld {
+                    // The lines and posts for the chosen sport, on the grass.
+                    let top = h * 0.5 + 10
+                    FieldMarkings(sport: palette.sport, highlight: palette.highlight)
+                        .frame(width: w, height: h - top)
+                        .position(x: w / 2, y: top + (h - top) / 2)
+                        .brightness(part == .bedtime ? -0.25 : 0)
                 }
-                .frame(width: w, height: h)
+                // A soft wash keeps the tiles easy to read.
+                Rectangle().fill(washColor)
             }
+            .frame(width: w, height: h)
         }
         .ignoresSafeArea()
         .accessibilityHidden(true)
@@ -97,32 +110,47 @@ struct LivingStadiumBackground: View {
         }
     }
 
-    private func stands(t: Double, w: CGFloat, h: CGFloat) -> some View {
+    /// The roof, floodlight towers and the stand itself. Never moves.
+    private func standsBack(w: CGFloat, h: CGFloat) -> some View {
         let top = h * 0.3
         let height = h * 0.2
         return ZStack(alignment: .top) {
             // Roof and floodlight towers
             Rectangle().fill(Color(white: 0.25)).frame(width: w, height: 10).position(x: w / 2, y: top - 4)
             ForEach([0.08, 0.92], id: \.self) { fx in
-                floodlight(t: t).position(x: w * fx, y: top - 50)
+                floodlight.position(x: w * fx, y: top - 50)
             }
-            // The stand with fans, filling as jobs get done
+            // The stand, which the fans fill as jobs get done
             Rectangle().fill(Color(white: night ? 0.18 : 0.32)).frame(width: w, height: height).position(x: w / 2, y: top + height / 2)
-            Fans(fill: 0.15 + progress * 0.85, t: t, colours: [palette.primary, palette.secondary, palette.highlight, .white])
-                .frame(width: w, height: height)
-                .position(x: w / 2, y: top + height / 2)
-            // Advertising boards in the team colours
-            HStack(spacing: 0) {
-                ForEach(0..<6, id: \.self) { i in
-                    Rectangle().fill(i % 2 == 0 ? palette.primary : palette.secondary)
-                }
-            }
-            .frame(width: w, height: 8)
-            .position(x: w / 2, y: top + height + 4)
         }
+        .frame(width: w, height: h)
     }
 
-    private func floodlight(t: Double) -> some View {
+    /// The fans in the stand: the only moving part of the stands.
+    private func fans(t: Double, w: CGFloat, h: CGFloat) -> some View {
+        let top = h * 0.3
+        let height = h * 0.2
+        return Fans(fill: 0.15 + progress * 0.85, t: t, colours: [palette.primary, palette.secondary, palette.highlight, .white])
+            .frame(width: w, height: height)
+            .position(x: w / 2, y: top + height / 2)
+            .frame(width: w, height: h)
+    }
+
+    /// Advertising boards in the team colours, under the stand. Never move.
+    private func adBoards(w: CGFloat, h: CGFloat) -> some View {
+        let top = h * 0.3
+        let height = h * 0.2
+        return HStack(spacing: 0) {
+            ForEach(0..<6, id: \.self) { i in
+                Rectangle().fill(i % 2 == 0 ? palette.primary : palette.secondary)
+            }
+        }
+        .frame(width: w, height: 8)
+        .position(x: w / 2, y: top + height + 4)
+        .frame(width: w, height: h)
+    }
+
+    private var floodlight: some View {
         VStack(spacing: 0) {
             ZStack {
                 if evening {
@@ -298,5 +326,22 @@ struct FieldMarkings: View {
             NetPattern().stroke(Color.white.opacity(0.5), lineWidth: 1)
             Rectangle().stroke(Color.white, lineWidth: 5)
         }
+    }
+}
+
+/// A still, softened copy of the board's scene, behind the child's other
+/// screens (Today, Tomorrow, stars, the morning briefing). It follows the
+/// chosen theme and colours, so changing the theme changes every screen,
+/// and it never animates, so it costs nothing while the screen is up.
+struct ThemedPageBackground: View {
+    var part: DayPart = .current()
+
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        LivingStadiumBackground(part: part, progress: 0.4, paused: true)
+            .overlay(Theme.pageBackground.opacity(colorScheme == .dark ? 0.6 : 0.55).ignoresSafeArea())
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
     }
 }

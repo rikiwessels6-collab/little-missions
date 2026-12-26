@@ -108,7 +108,7 @@ struct MorningBriefingView: View {
         .padding(28)
         .frame(maxWidth: 900)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Theme.pageBackground.ignoresSafeArea())
+        .background(ThemedPageBackground())
         .onAppear {
             parts = Self.makeParts(store)
             play(from: 0)
@@ -158,7 +158,7 @@ struct MorningBriefingView: View {
     // MARK: The words
 
     static func makeParts(_ store: MissionStore) -> [BriefingPart] {
-        let name = store.settings.childName
+        let name = store.settings.spokenName
         let key = DateKey.today
         let board = store.board(for: key)
         let day = DateKey.dayName(for: key)
@@ -176,7 +176,7 @@ struct MorningBriefingView: View {
         if !jobs.isEmpty {
             let names = jobs.map { $0.title.lowercased() }
             parts.append(BriefingPart(icons: jobs.map(\.icon),
-                                      text: "Your morning jobs: \(Self.list(names)). That's \(jobs.count) to score a try."))
+                                      text: "Your morning jobs are \(Self.list(names)). That's \(jobs.count) to score a try."))
         }
 
         let events = store.events(on: key)
@@ -207,11 +207,14 @@ struct GamePlanButton: View {
     @EnvironmentObject private var store: MissionStore
     @ObservedObject private var briefing = MorningBriefing.shared
     @Environment(\.palette) private var palette
+    /// Used instead of opening the briefing straight away, for example by a
+    /// sheet that must close first.
+    var action: (() -> Void)? = nil
 
     var body: some View {
         if store.settings.briefingMode != .off {
             Button {
-                briefing.show()
+                if let action { action() } else { briefing.show() }
             } label: {
                 HStack(spacing: 14) {
                     Image(systemName: "megaphone.fill")

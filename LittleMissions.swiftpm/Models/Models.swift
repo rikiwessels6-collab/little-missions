@@ -131,6 +131,10 @@ struct PlannerEvent: Identifiable, Codable, Hashable {
     var part: DayPart = .afterSchool
     /// A packing list that goes with this event, like training kit.
     var kitListID: UUID? = nil
+    /// A "Grand Final job": a bigger job for double stars. Optional so older saves still load.
+    var isBoss: Bool? = nil
+
+    var boss: Bool { isBoss ?? false }
 
     var timeText: String? { minuteOfDay.map { TimeFormat.text(for: $0) } }
 
@@ -195,6 +199,15 @@ struct RoutineTile: Identifiable, Codable, Hashable {
     var isOneOff: Bool = false
     /// The child takes a photo to show it's done (photo proof).
     var needsPhoto: Bool = false
+    /// A Grand Final job: worth double stars.
+    var isBoss: Bool = false
+    /// Teen mode: money this job earns each time it's done, in cents (agreed by a grown-up).
+    var payCents: Int? = nil
+    /// Teen mode: pay the teen asked for, in cents, waiting for a grown-up's yes.
+    /// The job works as an unpaid job in the meantime.
+    var payAsked: Int? = nil
+    /// Teen mode: the teen added this job herself, so she can change or remove it.
+    var addedByTeen: Bool = false
 
     func shows(on date: Date) -> Bool {
         guard schoolDaysOnly else { return true }
@@ -217,6 +230,10 @@ extension RoutineTile {
         timerMinutes = try c.decodeIfPresent(Int.self, forKey: .timerMinutes)
         isOneOff = try c.decodeIfPresent(Bool.self, forKey: .isOneOff) ?? false
         needsPhoto = try c.decodeIfPresent(Bool.self, forKey: .needsPhoto) ?? false
+        isBoss = try c.decodeIfPresent(Bool.self, forKey: .isBoss) ?? false
+        payCents = try c.decodeIfPresent(Int.self, forKey: .payCents)
+        payAsked = try c.decodeIfPresent(Int.self, forKey: .payAsked)
+        addedByTeen = try c.decodeIfPresent(Bool.self, forKey: .addedByTeen) ?? false
     }
 }
 
@@ -426,6 +443,69 @@ struct CheerNote: Identifiable, Codable, Hashable {
     var text: String
     var date: Date
     var seen: Bool = false
+    /// Stars given with a fair play award (0 for an ordinary cheer).
+    var fairPlayStars: Int = 0
+
+    init(from: String, text: String, date: Date, fairPlayStars: Int = 0) {
+        self.from = from
+        self.text = text
+        self.date = date
+        self.fairPlayStars = fairPlayStars
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        from = try c.decodeIfPresent(String.self, forKey: .from) ?? ""
+        text = try c.decodeIfPresent(String.self, forKey: .text) ?? ""
+        date = try c.decodeIfPresent(Date.self, forKey: .date) ?? Date()
+        seen = try c.decodeIfPresent(Bool.self, forKey: .seen) ?? false
+        fairPlayStars = try c.decodeIfPresent(Int.self, forKey: .fairPlayStars) ?? 0
+    }
+}
+
+/// Good choices a grown-up can give fair play stars for. Stars are only ever
+/// added for behaviour, never taken away.
+enum FairPlayChoice: String, CaseIterable, Identifiable {
+    case calm, shared, kind, helped, kept, listened, brave
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .calm: return "Stayed calm"
+        case .shared: return "Shared"
+        case .kind: return "Was kind"
+        case .helped: return "Helped out"
+        case .kept: return "Kept trying"
+        case .listened: return "Listened well"
+        case .brave: return "Was brave"
+        }
+    }
+
+    /// What the child sees and hears.
+    var forChild: String {
+        switch self {
+        case .calm: return "You stayed calm"
+        case .shared: return "You shared"
+        case .kind: return "You were kind"
+        case .helped: return "You helped out"
+        case .kept: return "You kept trying"
+        case .listened: return "You listened well"
+        case .brave: return "You were brave"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .calm: return "leaf.fill"
+        case .shared: return "hands.and.sparkles.fill"
+        case .kind: return "heart.fill"
+        case .helped: return "hand.raised.fill"
+        case .kept: return "arrow.clockwise.circle.fill"
+        case .listened: return "ear.fill"
+        case .brave: return "shield.fill"
+        }
+    }
 }
 
 // MARK: - Settings
@@ -791,13 +871,14 @@ enum Season {
 }
 
 struct AppSettings: Codable, Hashable {
-    var childName: String = "Alex"
+    /// Blank until a grown-up types one (no made-up starter name).
+    var childName: String = ""
     var blockMinutes: Int = 6
     var breakMinutes: Int = 2
     var calmPassMinutes: Int = 5
     var parentPIN: String? = nil
     var effects: EffectsLevel = .full
-    var soundsOn: Bool = false
+    var soundsOn: Bool = true
     var hapticsOn: Bool = true
     var movementIdeas: [String] = SampleData.movementIdeas
     var colorTheme: ColorTheme = .teamMaroon
@@ -831,6 +912,8 @@ struct AppSettings: Codable, Hashable {
     var commentatorVoiceOn: Bool = true
     /// The child's own player, made in "Make your player".
     var avatar: PlayerLook? = nil
+    /// Outfits in the wardrobe unlock as stars are earned (off: every outfit is free).
+    var wardrobeUsesStars: Bool = false
     /// Open parent mode with Face ID or Touch ID, with the parent PIN as the backup. Kept on each device.
     var faceIDLock: Bool = false
     /// Rewards wait for a grown-up's yes before stars are taken.
@@ -846,6 +929,34 @@ struct AppSettings: Codable, Hashable {
     var themeSetAt: Date = .distantPast
     /// The child's picture, shared so the iPad and parents' phones show the same one.
     var childIcon: String? = nil
+    /// Older versions started every board with the name "Alex". That made-up
+    /// name is cleared once, so a board nobody named shows no name.
+    var defaultNameCleared: Bool = true
+    /// The season: weekly rounds, a ladder that lasts a school term, and player card packs.
+    var seasonOn: Bool = true
+    /// Rounds (weeks) in a season.
+    var seasonRounds: Int = 10
+    /// The season ladder step this device has celebrated, as "seasonKey#step".
+    var seenSeasonLevel: String = ""
+    /// Sounds used to start off. Older saves switch them on once; a later "off" stays off.
+    var soundsDefaultApplied: Bool = true
+    /// Teen mode: a clean, grown-up board with money and points instead of players and games.
+    var teenMode: Bool = false
+    /// Teen mode: the teen's own PIN, asked for when her board is picked on a shared iPad.
+    var teenPIN: String? = nil
+    /// Teen mode: her accent colour.
+    var teenAccent: TeenAccent = .ocean
+
+    /// The name as typed, without stray spaces. Empty when none is set.
+    var trimmedName: String { childName.trimmingCharacters(in: .whitespacesAndNewlines) }
+    /// For grown-ups' screens and alerts: the name, or "Your child".
+    var parentName: String { trimmedName.isEmpty ? "Your child" : trimmedName }
+    /// The same, in the middle of a sentence: the name, or "your child".
+    var nameInSentence: String { trimmedName.isEmpty ? "your child" : trimmedName }
+    /// For words spoken or shown to the child: the name, or "Champ".
+    var spokenName: String { trimmedName.isEmpty ? "Champ" : trimmedName }
+    /// "Hi Jackson", or just "Hi" with no name.
+    var greeting: String { trimmedName.isEmpty ? "Hi" : "Hi \(trimmedName)" }
 
     func wakeMinute(for board: TileBoard) -> Int {
         wakeMinutes[board.rawValue] ?? board.defaultWakeMinute
@@ -881,6 +992,7 @@ struct AppSettings: Codable, Hashable {
         wakeSound = try c.decodeIfPresent(WakeSound.self, forKey: .wakeSound) ?? d.wakeSound
         briefingMode = try c.decodeIfPresent(BriefingMode.self, forKey: .briefingMode) ?? d.briefingMode
         avatar = try c.decodeIfPresent(PlayerLook.self, forKey: .avatar)
+        wardrobeUsesStars = try c.decodeIfPresent(Bool.self, forKey: .wardrobeUsesStars) ?? false
         commentatorOn = try c.decodeIfPresent(Bool.self, forKey: .commentatorOn) ?? d.commentatorOn
         commentatorVoiceOn = try c.decodeIfPresent(Bool.self, forKey: .commentatorVoiceOn) ?? d.commentatorVoiceOn
         faceIDLock = try c.decodeIfPresent(Bool.self, forKey: .faceIDLock) ?? false
@@ -890,6 +1002,17 @@ struct AppSettings: Codable, Hashable {
         centsPerStar = try c.decodeIfPresent(Int.self, forKey: .centsPerStar) ?? d.centsPerStar
         themeSetAt = try c.decodeIfPresent(Date.self, forKey: .themeSetAt) ?? .distantPast
         childIcon = try c.decodeIfPresent(String.self, forKey: .childIcon)
+        seasonOn = try c.decodeIfPresent(Bool.self, forKey: .seasonOn) ?? true
+        seasonRounds = max(6, min(16, try c.decodeIfPresent(Int.self, forKey: .seasonRounds) ?? 10))
+        seenSeasonLevel = try c.decodeIfPresent(String.self, forKey: .seenSeasonLevel) ?? ""
+        if !(try c.decodeIfPresent(Bool.self, forKey: .defaultNameCleared) ?? false) {
+            if childName == "Alex" { childName = "" }
+        }
+        defaultNameCleared = true
+        soundsDefaultApplied = try c.decodeIfPresent(Bool.self, forKey: .soundsDefaultApplied) ?? false
+        teenMode = try c.decodeIfPresent(Bool.self, forKey: .teenMode) ?? false
+        teenPIN = try c.decodeIfPresent(String.self, forKey: .teenPIN)
+        teenAccent = try c.decodeIfPresent(TeenAccent.self, forKey: .teenAccent) ?? d.teenAccent
     }
 }
 
@@ -931,6 +1054,22 @@ struct AppData: Codable, Equatable {
     var moneyPaid: [MoneyPayment] = []
     /// Stars count towards pocket money from this date.
     var moneyStart: Date? = nil
+    /// Mondays ("yyyy-MM-dd") a parent picked for a season to start, like the first day of term.
+    var seasonStarts: [String] = []
+    /// Player cards won in the season, opened or still in their pack.
+    var seasonCards: [SeasonCard] = []
+    /// Best penalty shootout score.
+    var shootoutBest: Int = 0
+    /// Extra jobs the child can pick for bonus stars.
+    var bounties: [Bounty] = []
+    /// Bounty jobs done on each date, keyed "yyyy-MM-dd".
+    var bountyDone: [String: [UUID]] = [:]
+    /// One real reward the stars fill up towards.
+    var goalJar: GoalJar? = nil
+    /// Money earned from paid jobs (teen mode). Counted from `moneyStart`, paid out with `moneyPaid`.
+    var moneyEvents: [MoneyEvent] = []
+    /// Teen mode: what she is saving her money for.
+    var savingsGoal: SavingsGoal? = nil
 
     init() {}
 
@@ -958,6 +1097,14 @@ struct AppData: Codable, Equatable {
         tileProofs = try c.decodeIfPresent([String: [String: String]].self, forKey: .tileProofs) ?? [:]
         moneyPaid = try c.decodeIfPresent([MoneyPayment].self, forKey: .moneyPaid) ?? []
         moneyStart = try c.decodeIfPresent(Date.self, forKey: .moneyStart)
+        seasonStarts = try c.decodeIfPresent([String].self, forKey: .seasonStarts) ?? []
+        seasonCards = try c.decodeIfPresent([SeasonCard].self, forKey: .seasonCards) ?? []
+        shootoutBest = try c.decodeIfPresent(Int.self, forKey: .shootoutBest) ?? 0
+        bounties = try c.decodeIfPresent([Bounty].self, forKey: .bounties) ?? []
+        bountyDone = try c.decodeIfPresent([String: [UUID]].self, forKey: .bountyDone) ?? [:]
+        goalJar = try c.decodeIfPresent(GoalJar.self, forKey: .goalJar)
+        moneyEvents = try c.decodeIfPresent([MoneyEvent].self, forKey: .moneyEvents) ?? []
+        savingsGoal = try c.decodeIfPresent(SavingsGoal.self, forKey: .savingsGoal)
     }
 }
 

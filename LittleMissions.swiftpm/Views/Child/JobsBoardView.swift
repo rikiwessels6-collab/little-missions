@@ -9,6 +9,8 @@ struct JobsBoardView: View {
 
     let dateKey: String
     @Binding var part: DayPart
+    /// Opens today's and tomorrow's plans.
+    var whatsNext: () -> Void = {}
 
     @State private var celebrate = 0
     @State private var tileTick = 0
@@ -29,6 +31,12 @@ struct JobsBoardView: View {
 
     private var tiles: [RoutineTile] { store.tiles(for: part) }
 
+    /// True while an overlay or full-screen view covers the board, so the
+    /// living background can stop moving and save battery.
+    private var backgroundCovered: Bool {
+        partDone != nil || kickPart != nil || timerTile != nil || active != nil || showWeek
+    }
+
     private var progress: Double {
         let all = tiles.count
         guard all > 0 else { return 0 }
@@ -39,33 +47,16 @@ struct JobsBoardView: View {
         ZStack {
             ScrollView {
                 VStack(spacing: 18) {
-                    BuddyStrip(part: part, dateKey: dateKey)
-                    PartPicker(part: $part, dateKey: dateKey)
-                    if part == .morning {
-                        GamePlanButton()
+                    HStack(alignment: .center, spacing: 8) {
+                        BuddyStrip(part: part, dateKey: dateKey)
+                        ReadAloudButton(text: { ReadAloudText.jobs(store, part: part, dateKey: dateKey) }, compact: true)
                     }
-                    StreakChip()
+                    PartPicker(part: $part, dateKey: dateKey)
                     ForEach(store.kitLists(on: dateKey).filter { $0.part == part }) { list in
                         KitChecklistCard(list: list, dateKey: dateKey)
                     }
                     if !tiles.isEmpty {
                         FieldProgressCard(done: store.doneCount(for: part, dateKey: dateKey), total: tiles.count, part: part)
-                    }
-                    ViewThatFits(in: .horizontal) {
-                        HStack(spacing: 12) {
-                            ReadAloudButton(text: { ReadAloudText.jobs(store, part: part, dateKey: dateKey) })
-                            Spacer()
-                            BraveTryButton()
-                            RestButton { active = .calmCorner }
-                        }
-                        VStack(alignment: .leading, spacing: 10) {
-                            HStack {
-                                ReadAloudButton(text: { ReadAloudText.jobs(store, part: part, dateKey: dateKey) })
-                                Spacer()
-                                RestButton { active = .calmCorner }
-                            }
-                            BraveTryButton()
-                        }
                     }
                     if store.activeBoard != .school {
                         Label(store.activeBoard == .holiday ? "Holiday jobs" : "Weekend jobs", systemImage: store.activeBoard.icon)
@@ -107,6 +98,9 @@ struct JobsBoardView: View {
                         .id(part)
                         .transition(.opacity.combined(with: .scale(scale: 0.97)))
                     }
+                    // The season round, goal jar and bounty board sit under the jobs,
+                    // so the jobs stay the first thing on the screen.
+                    BoardExtras()
                     if part == .bedtime {
                         if store.extras.weekReview && Calendar.current.component(.weekday, from: Date()) == 6 {
                             Button {
@@ -123,6 +117,9 @@ struct JobsBoardView: View {
                 .padding()
             }
             .animation(.spring(response: 0.45, dampingFraction: 0.8), value: part)
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                JobsDock(whatsNext: whatsNext, rest: { active = .calmCorner })
+            }
             .sheet(item: $fact) { fact in
                 FactSheet(fact: fact)
                     .environmentObject(store)
@@ -163,9 +160,9 @@ struct JobsBoardView: View {
                 .zIndex(1)
             }
         }
-        .background(LivingStadiumBackground(part: part, progress: progress))
+        .background(LivingStadiumBackground(part: part, progress: progress, paused: backgroundCovered))
         .celebration(trigger: celebrate, confetti: false, star: true)
-        .softHaptic(.success, trigger: tileTick, enabled: effects.hapticsOn)
+        .softHaptic(.impact(weight: .medium), trigger: tileTick, enabled: effects.hapticsOn)
         .fullScreenCover(isPresented: $showWeek) {
             WeekReviewView()
                 .environmentObject(store)
@@ -257,11 +254,14 @@ struct JobsBoardView: View {
     }
 
     /// A commentator call for the tick, read aloud when that is turned on.
+    /// Calls come on the first tick, every second tick and one job from the
+    /// end, so the voice never slows a busy morning down.
     private func showCall(for part: DayPart) {
         guard store.settings.commentatorOn else { return }
         let list = store.tiles(for: part)
         let done = list.filter { store.isTileDone($0.id, dateKey: dateKey) }.count
-        let text = Footy.call(sport: store.settings.sport, name: store.settings.childName, done: done, total: list.count)
+        guard Self.callsOnTick(done: done, total: list.count) else { return }
+        let text = Footy.call(sport: store.settings.sport, name: store.settings.spokenName, done: done, total: list.count)
         callID += 1
         let id = callID
         withAnimation(.spring(response: 0.45, dampingFraction: 0.8)) { call = text }
@@ -274,6 +274,11 @@ struct JobsBoardView: View {
             guard id == callID else { return }
             withAnimation(.easeOut(duration: 0.3)) { call = nil }
         }
+    }
+
+    /// True for the ticks that get a commentator call.
+    static func callsOnTick(done: Int, total: Int) -> Bool {
+        done == 1 || done % 2 == 1 || done == total - 1
     }
 
     /// When a tile's mission is finished, tick the tile.
@@ -335,7 +340,11 @@ struct JobTile: View {
                     .lineLimit(2)
                     .minimumScaleFactor(0.7)
                     .foregroundStyle(done ? .secondary : .primary)
-                if tile.missionID != nil && !done {
+                if tile.isBoss && !done {
+                    Label("Grand Final job · double stars", systemImage: "trophy.fill")
+                        .font(.caption.weight(.heavy))
+                        .foregroundStyle(palette.highlight)
+                } else if tile.missionID != nil && !done {
                     Label("Show me the steps", systemImage: "play.circle.fill")
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(palette.primary)
@@ -361,7 +370,8 @@ struct JobTile: View {
             )
             .overlay(
                 RoundedRectangle(cornerRadius: 28, style: .continuous)
-                    .stroke(done ? Color.green : (tile.isOneOff ? Color.orange : palette.primary.opacity(0.25)), lineWidth: done || tile.isOneOff ? 3 : 2)
+                    .stroke(done ? Color.green : (tile.isBoss ? palette.highlight : (tile.isOneOff ? Color.orange : palette.primary.opacity(0.25))),
+                            lineWidth: tile.isBoss && !done ? 5 : (done || tile.isOneOff ? 3 : 2))
             )
             .shadow(color: .black.opacity(done ? 0 : 0.08), radius: 8, y: 4)
         }
@@ -374,12 +384,12 @@ struct JobTile: View {
                 Button("Not done yet", systemImage: "arrow.uturn.backward") { undo() }
             }
         }
-        .accessibilityLabel("\(tile.title)\(done ? ", done" : "")")
+        .accessibilityLabel("\(tile.title)\(tile.isBoss ? ", Grand Final job, double stars" : "")\(done ? ", done" : "")")
     }
 
     @ViewBuilder
     private var picture: some View {
-        if let image = PhotoStore.image(tile.photoID) {
+        if let image = PhotoStore.image(tile.photoID, maxPoints: 260) {
             Image(uiImage: image)
                 .resizable()
                 .scaledToFill()
@@ -409,26 +419,23 @@ struct PartPicker: View {
                 Button {
                     part = p
                 } label: {
-                    VStack(spacing: 6) {
-                        HStack(spacing: 6) {
-                            Image(systemName: done == total && total > 0 ? "checkmark.circle.fill" : p.icon)
-                                .contentTransition(.symbolEffect(.replace))
-                            Text(p.label(on: store.activeBoard)).lineLimit(1).minimumScaleFactor(0.7)
-                        }
-                        .font(.headline)
-                        Text(total == 0 ? "No jobs" : "\(done) of \(total)")
-                            .font(.subheadline)
+                    HStack(spacing: 6) {
+                        Image(systemName: done == total && total > 0 ? "checkmark.circle.fill" : p.icon)
+                            .contentTransition(.symbolEffect(.replace))
+                        Text(p.label(on: store.activeBoard)).lineLimit(1).minimumScaleFactor(0.7)
+                        Text(total == 0 ? "" : "\(done)/\(total)")
+                            .foregroundStyle(selected ? Color.white.opacity(0.85) : Color.secondary)
                             .contentTransition(.numericText())
-                        ProgressView(value: Double(done), total: Double(max(total, 1)))
-                            .tint(done == total && total > 0 ? .green : (selected ? .white : palette.primary))
                     }
+                    .font(.subheadline.weight(.semibold))
                     .foregroundStyle(selected ? .white : .primary)
-                    .padding(12)
+                    .padding(.vertical, 9)
+                    .padding(.horizontal, 10)
                     .frame(maxWidth: .infinity)
                     .background(
-                        RoundedRectangle(cornerRadius: 20, style: .continuous)
-                            .fill(selected ? palette.primary : Theme.cardBackground)
+                        Capsule().fill(selected ? palette.primary : Theme.cardBackground)
                     )
+                    .accessibilityLabel("\(p.label(on: store.activeBoard)), \(done) of \(total) done")
                 }
                 .buttonStyle(SquishyButtonStyle())
             }
@@ -489,7 +496,7 @@ struct PartDoneOverlay: View {
                         .transition(.scale.combined(with: .opacity))
                 }
                 if playerOfMatch {
-                    PlayerOfMatchCard(sport: palette.sport, name: store.settings.childName, starsToday: starsToday)
+                    PlayerOfMatchCard(sport: palette.sport, name: store.settings.spokenName, starsToday: starsToday)
                 }
                 Button(action: kick) {
                     Label(Footy.kickButton(sport: palette.sport), systemImage: palette.sport.figureIcon)

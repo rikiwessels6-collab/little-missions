@@ -457,7 +457,7 @@ private struct SetupReadyStep: View {
                 .frame(width: 110, height: 110)
                 .background(LinearGradient(colors: [palette.primary, palette.secondary], startPoint: .topLeading, endPoint: .bottomTrailing),
                             in: Circle())
-            Text("\(plan.name)'s board").font(.title.bold())
+            Text(plan.name.isEmpty ? "Their board" : "\(plan.name)'s board").font(.title.bold())
             SetupCard {
                 ReadyLine(symbol: "globe.asia.australia.fill", text: "\(plan.sport.label) world in \(plan.colors.label) colours")
                 ForEach(DayPart.allCases) { part in
@@ -506,7 +506,7 @@ private struct SetupDoneView: View {
                 .foregroundStyle(.green)
                 .scaleEffect(pop ? 1 : 0.4)
                 .opacity(pop ? 1 : 0)
-            Text("\(plan.name)'s board is ready").font(.title.bold()).multilineTextAlignment(.center)
+            Text(plan.name.isEmpty ? "The board is ready" : "\(plan.name)'s board is ready").font(.title.bold()).multilineTextAlignment(.center)
             Text(CloudSync.shared.role == .off
                  ? "It's on this device now."
                  : "It shows on the iPad and linked phones straight away.")
@@ -627,7 +627,7 @@ struct SetupPromptCard: View {
                     .frame(width: 44, height: 44)
                     .background(palette.primary.gradient, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Set up \(name)'s board").font(.headline)
+                    Text(name == "Your child" ? "Set up your child's board" : "Set up \(name)'s board").font(.headline)
                     Text("Jobs, rewards and their world in six quick steps.").font(.subheadline).foregroundStyle(.secondary)
                 }
             }

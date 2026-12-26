@@ -86,6 +86,7 @@ struct ParentGateButton: View {
 
 struct PINEntryView: View {
     let expected: String
+    var title: String = "Parent PIN"
     let onSuccess: () -> Void
     @Environment(\.dismiss) private var dismiss
 
@@ -94,7 +95,7 @@ struct PINEntryView: View {
 
     var body: some View {
         VStack(spacing: 20) {
-            Text("Parent PIN").font(.title.bold())
+            Text(title).font(.title.bold())
             HStack(spacing: 14) {
                 ForEach(0..<max(expected.count, 4), id: \.self) { i in
                     Circle()

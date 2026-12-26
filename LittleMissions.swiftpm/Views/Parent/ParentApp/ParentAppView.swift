@@ -8,7 +8,8 @@ struct ParentAppView: View {
     enum Tab: String { case today, inbox, plan, family, setup }
 
     @EnvironmentObject private var store: MissionStore
-    @ObservedObject private var sync = CloudSync.shared
+    /// Only used to start a sync, so this view doesn't redraw on every sync status change.
+    private var sync: CloudSync { CloudSync.shared }
     @State private var tab: Tab = ParentAppView.launchTab == .setup ? .today : ParentAppView.launchTab
     @State private var demoSetup = ParentAppView.launchTab == .setup
 
@@ -72,8 +73,10 @@ struct FamilySnapshot {
     var approvals: [(childID: String, name: String, claim: RewardClaim)] = []
     var toGive: [(childID: String, name: String, claim: RewardClaim)] = []
     var proofs: [(childID: String, name: String, tile: RoutineTile, photoID: String)] = []
+    /// Jobs a teen asked to be paid for.
+    var payAsks: [(childID: String, name: String, tile: RoutineTile)] = []
 
-    var waitingCount: Int { approvals.count + toGive.count }
+    var waitingCount: Int { approvals.count + toGive.count + payAsks.count }
     var hasManyChildren: Bool { children.count > 1 }
 
     init() {}
@@ -83,11 +86,12 @@ struct FamilySnapshot {
         let today = DateKey.today
         for profile in store.profiles {
             guard let data = store.storedData(for: profile.id) else { continue }
-            let name = data.settings.childName
+            let name = data.settings.parentName
             children.append(ChildDaySummary(profile: profile, data: data))
             activity += ParentActivity.today(for: profile, data: data)
             approvals += data.claimsToApprove.map { (profile.id, name, $0) }
             toGive += data.claimsToGive.map { (profile.id, name, $0) }
+            payAsks += data.payAsks.map { (profile.id, name, $0) }
             if data.settings.extras.photoProof {
                 proofs += data.proofs(on: today).map { (profile.id, name, $0.tile, $0.photoID) }
             }

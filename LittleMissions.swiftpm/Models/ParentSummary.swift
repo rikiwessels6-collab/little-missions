@@ -38,7 +38,7 @@ extension AppData {
         let usual = tiles.filter { $0.board == board && $0.part == part && (board != .school || $0.shows(on: date)) }
         let oneOffs = events(on: key).filter { $0.part == part }.map { event in
             RoutineTile(id: event.id, title: event.timeText.map { "\(event.title), \($0)" } ?? event.title,
-                        icon: event.icon, part: event.part, board: board, isOneOff: true)
+                        icon: event.icon, part: event.part, board: board, isOneOff: true, isBoss: event.boss)
         }
         return usual + oneOffs
     }
@@ -70,8 +70,14 @@ extension AppData {
             .reduce(0) { $0 + $1.amount }
     }
 
+    /// Money from paid jobs (teen mode) since pocket money started counting.
+    var moneyEventCents: Int {
+        let start = moneyStart ?? .distantPast
+        return moneyEvents.filter { $0.date >= start }.reduce(0) { $0 + $1.cents }
+    }
+
     var moneyOwedCents: Int {
-        max(0, moneyStars * settings.centsPerStar - moneyPaid.reduce(0) { $0 + $1.cents })
+        max(0, moneyStars * settings.centsPerStar + moneyEventCents - moneyPaid.reduce(0) { $0 + $1.cents })
     }
 
     /// Photos taken today for jobs, newest first.
@@ -88,17 +94,12 @@ extension AppData {
         return !list.isEmpty && list.allSatisfy { isTileDone($0.id, dateKey: key) }
     }
 
-    /// Mornings in a row with every job done (today counts once it's done).
+    /// Mornings with every job done, in a run that allows two rest days a
+    /// week (today counts once it's done).
     var morningStreak: Int {
-        let calendar = Calendar.current
-        var day = calendar.startOfDay(for: Date())
-        if !wasPartDone(.morning, on: day) { day = calendar.date(byAdding: .day, value: -1, to: day) ?? day }
-        var count = 0
-        while count < 400, wasPartDone(.morning, on: day) {
-            count += 1
-            day = calendar.date(byAdding: .day, value: -1, to: day) ?? day
-        }
-        return count
+        GentleStreak.run(today: Date(), calendar: .current,
+                         scheduled: { day in !tiles(for: .morning, on: day).filter { !$0.isOneOff }.isEmpty },
+                         played: { wasPartDone(.morning, on: $0) })
     }
 }
 
@@ -128,18 +129,22 @@ struct ChildDaySummary: Identifiable {
     let board: TileBoard
     /// Still the starter board, so the guided setup is worth offering.
     let needsSetup: Bool
+    /// Teen mode is on for this child.
+    let isTeen: Bool
+    /// Jobs the teen asked to be paid for, waiting for a yes.
+    let payAsks: Int
 
     var done: Int { parts.reduce(0) { $0 + $1.done } }
     var total: Int { parts.reduce(0) { $0 + $1.total } }
     var progress: Double { total == 0 ? 0 : Double(done) / Double(total) }
-    var waiting: Int { toApprove + toGive }
+    var waiting: Int { toApprove + toGive + payAsks }
 
     init(profile: ChildProfile, data: AppData, date: Date = Date()) {
         let key = DateKey.key(for: date)
         needsSetup = data.isStarterBoard
         let board = data.board(for: key)
         id = profile.id
-        name = data.settings.childName
+        name = data.settings.parentName
         icon = data.settings.childIcon ?? profile.icon
         look = data.settings.avatar
         self.board = board
@@ -156,7 +161,9 @@ struct ChildDaySummary: Identifiable {
         toGive = data.claimsToGive.count
         let extras = data.settings.extras
         proofsToday = extras.photoProof ? data.proofs(on: key).count : 0
-        moneyOwedCents = extras.pocketMoney && data.settings.centsPerStar > 0 ? data.moneyOwedCents : nil
+        moneyOwedCents = extras.pocketMoney && (data.settings.centsPerStar > 0 || data.settings.teenMode) ? data.moneyOwedCents : nil
+        isTeen = data.settings.teenMode
+        payAsks = data.payAsks.count
         morningStreak = extras.trophies ? data.morningStreak : nil
     }
 
@@ -196,7 +203,7 @@ struct ParentActivity: Identifiable {
 
     /// Today's events for one child, newest first.
     static func today(for profile: ChildProfile, data: AppData, now: Date = Date()) -> [ParentActivity] {
-        let name = data.settings.childName
+        let name = data.settings.parentName
         let calendar = Calendar.current
         var list: [ParentActivity] = []
         for event in data.starEvents where calendar.isDate(event.date, inSameDayAs: now) {

@@ -8,12 +8,21 @@ on:
 
 jobs:
   build:
-    runs-on: macos-15
+    runs-on: macos-15-intel  # arm64 Macs were full on Dec 23; Intel has the same Xcode 26
     steps:
       - uses: actions/checkout@v4
 
       - name: Xcode version
         run: xcodebuild -version
+
+      - name: Logic tests (streaks with rest days, made-in-code sounds)
+        shell: bash
+        run: |
+          xcrun swiftc -swift-version 5 \
+            LittleMissions.swiftpm/Models/GentleStreak.swift \
+            LittleMissions.swiftpm/Models/ToneSynth.swift \
+            scripts/logic-tests/main.swift -o /tmp/logic-tests
+          /tmp/logic-tests
 
       - name: Type-check the app code for iPad and iPhone
         shell: bash
@@ -35,6 +44,7 @@ jobs:
 
       - name: Screenshots on an iPad simulator
         shell: bash
+        timeout-minutes: 60
         working-directory: LittleMissions.swiftpm
         run: |
           DEVICE=$(xcrun simctl list devices available | grep -m1 -E "iPad Pro 13-inch|iPad Pro \(12.9-inch\)" | sed -E 's/^ *(.*) \(([0-9A-F-]{36})\).*/\2/')
@@ -52,6 +62,48 @@ jobs:
             sleep 6
             xcrun simctl io "$DEVICE" screenshot "../screenshots/$tab.png"
           done
+          # The job timer scenes (brushing, washing, dressing, shoes) at a few moments.
+          xcrun simctl terminate "$DEVICE" com.boundaryline.littlemissions || true
+          xcrun simctl launch "$DEVICE" com.boundaryline.littlemissions -sceneDemo
+          sleep 6
+          xcrun simctl io "$DEVICE" screenshot "../screenshots/scenes.png"
+          # The player picker and the wardrobe.
+          for page in player wardrobe; do
+            xcrun simctl terminate "$DEVICE" com.boundaryline.littlemissions || true
+            xcrun simctl launch "$DEVICE" com.boundaryline.littlemissions -playerDemo "$page"
+            sleep 6
+            xcrun simctl io "$DEVICE" screenshot "../screenshots/player-$page.png"
+          done
+          # The fair play award: the parent's sheet and the child's cheer.
+          for page in award cheer; do
+            xcrun simctl terminate "$DEVICE" com.boundaryline.littlemissions || true
+            xcrun simctl launch "$DEVICE" com.boundaryline.littlemissions -fairPlayDemo "$page"
+            sleep 6
+            xcrun simctl io "$DEVICE" screenshot "../screenshots/fairplay-$page.png"
+          done
+          # The season: this week's round, a card pack, the match report and the shootout.
+          for page in season pack report shootout highlights extras; do
+            xcrun simctl terminate "$DEVICE" com.boundaryline.littlemissions || true
+            xcrun simctl launch "$DEVICE" com.boundaryline.littlemissions -seasonDemo "$page"
+            sleep 6
+            xcrun simctl io "$DEVICE" screenshot "../screenshots/season-$page.png"
+          done
+          # Every theme's background, in the morning and at bedtime.
+          for part in morning bedtime; do
+            xcrun simctl terminate "$DEVICE" com.boundaryline.littlemissions || true
+            xcrun simctl launch "$DEVICE" com.boundaryline.littlemissions -themeDemo "$part"
+            sleep 8
+            xcrun simctl io "$DEVICE" screenshot "../screenshots/themes-$part.png"
+          done
+          # Teen mode: her board, her jobs, money and privileges, adding a job, and the parent's settings.
+          for page in today plan rewards add parent; do
+            xcrun simctl terminate "$DEVICE" com.boundaryline.littlemissions || true
+            xcrun simctl launch "$DEVICE" com.boundaryline.littlemissions -teenDemo "$page"
+            sleep 6
+            xcrun simctl io "$DEVICE" screenshot "../screenshots/teen-$page.png"
+          done
+          # Shut the iPad down so the iPhone simulator has the Mac to itself.
+          xcrun simctl shutdown "$DEVICE" || true
           # The parent app, on an iPhone.
           PHONE=$(xcrun simctl list devices available | grep -m1 -E "iPhone 1[5-7] Pro \(" | sed -E 's/^ *(.*) \(([0-9A-F-]{36})\).*/\2/')
           echo "Phone: $PHONE"
@@ -82,7 +134,7 @@ jobs:
 
   xcode-app:
     # The TestFlight version: same code, with iCloud family sharing switched on.
-    runs-on: macos-15
+    runs-on: macos-15-intel  # arm64 Macs were full on Dec 23; Intel has the same Xcode 26
     steps:
       - uses: actions/checkout@v4
 

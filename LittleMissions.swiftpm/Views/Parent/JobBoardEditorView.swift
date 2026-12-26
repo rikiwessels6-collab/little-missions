@@ -24,6 +24,16 @@ struct JobBoardEditorView: View {
                 Text("Weekdays use the school board and Saturday and Sunday the weekend board. Set holidays and other days in the planner.")
             }
 
+            Section {
+                NavigationLink {
+                    RoutinePacksView(board: board)
+                } label: {
+                    Label("Add a routine pack", systemImage: "square.stack.3d.up.fill")
+                }
+            } footer: {
+                Text("A whole school morning, after school or bedtime in one tap. Jobs already on the board are skipped.")
+            }
+
             ForEach(DayPart.allCases) { part in
                 Section {
                     ForEach(store.allTiles(for: part, board: board)) { tile in
@@ -31,7 +41,7 @@ struct JobBoardEditorView: View {
                             editing = tile
                         } label: {
                             HStack(spacing: 12) {
-                                if let image = PhotoStore.image(tile.photoID) {
+                                if let image = PhotoStore.image(tile.photoID, maxPoints: 80) {
                                     Image(uiImage: image)
                                         .resizable()
                                         .scaledToFill()
@@ -120,7 +130,39 @@ struct TileEditorView: View {
                     if tile.board == .school {
                         Toggle("School days only (Monday to Friday)", isOn: $tile.schoolDaysOnly)
                     }
-                    Toggle("Take a photo to finish", isOn: $tile.needsPhoto)
+                    if !store.isTeen {
+                        Toggle("Take a photo to finish", isOn: $tile.needsPhoto)
+                    }
+                }
+
+                if store.isTeen {
+                    Section {
+                        Toggle("This job pays", isOn: Binding(
+                            get: { (tile.payCents ?? 0) > 0 },
+                            set: { tile.payCents = $0 ? max(50, tile.payAsked ?? 100) : nil }
+                        ))
+                        if let pay = tile.payCents, pay > 0 {
+                            Stepper(Money.text(pay), value: Binding(
+                                get: { pay },
+                                set: { tile.payCents = $0 }
+                            ), in: 50...5000, step: 50)
+                        }
+                        if let asked = tile.payAsked, asked > 0 {
+                            HStack {
+                                Text("Asked for \(Money.text(asked))").foregroundStyle(.orange)
+                                Spacer()
+                                Button("Agree") {
+                                    tile.payCents = asked
+                                    tile.payAsked = nil
+                                }
+                                .buttonStyle(.bordered)
+                            }
+                        }
+                    } header: {
+                        Text("Pay")
+                    } footer: {
+                        Text("Paid each time it's ticked, added to what you owe in Pocket money. Taking a tick back the same day takes its pay back too.")
+                    }
                 }
 
                 Section {

@@ -9,53 +9,102 @@ struct ProfileSwitcher: View {
     @EnvironmentObject private var store: MissionStore
     @Environment(\.effects) private var effects
     @State private var tap = 0
+    /// A teen's board, waiting for her PIN.
+    @State private var unlocking: UnlockTarget?
+
+    struct UnlockTarget: Identifiable { let id: String }
 
     var body: some View {
         Menu {
             ForEach(store.profiles) { profile in
+                let teen = store.isTeenBoard(profile.id)
                 Button {
                     tap += 1
-                    withAnimation(.spring(response: 0.45, dampingFraction: 0.8)) { store.switchProfile(to: profile.id) }
+                    if teen {
+                        // Her board opens with her PIN, so younger children can't tick her jobs.
+                        unlocking = UnlockTarget(id: profile.id)
+                    } else {
+                        withAnimation(.spring(response: 0.45, dampingFraction: 0.8)) { store.switchProfile(to: profile.id) }
+                    }
                 } label: {
-                    Label("\(profile.icon) \(profile.name)", systemImage: profile.id == store.profileID ? "checkmark" : "person")
+                    Label("\(profile.icon) \(profile.displayName)",
+                          systemImage: profile.id == store.profileID ? "checkmark" : (teen ? "lock" : "person"))
                 }
             }
         } label: {
             HStack(spacing: 6) {
-                Text("\(store.activeProfile?.icon ?? "🙂") Hi \(store.settings.childName)")
+                Text("\(store.activeProfile?.icon ?? "🙂") \(store.settings.greeting)")
                 Image(systemName: "chevron.down.circle.fill")
             }
             .font(.title3.weight(.semibold))
             .foregroundStyle(.secondary)
         }
-        .accessibilityLabel("Showing \(store.settings.childName)'s board. Switch child.")
+        .accessibilityLabel("Showing \(store.settings.nameInSentence)'s board. Switch child.")
         .softHaptic(.selection, trigger: tap, enabled: effects.hapticsOn)
+        .sheet(item: $unlocking) { target in
+            TeenUnlockSheet(childID: target.id)
+                .environmentObject(store)
+                .presentationDetents([.medium, .large])
+        }
     }
 }
 
 // MARK: - Streaks
 
-/// A little flame for mornings in a row.
+/// The form guide: the last seven mornings as dots, and the run so far.
+/// Two rest days a week never break the run, so a missed day is just a
+/// rest, never a reset.
 struct StreakChip: View {
     @EnvironmentObject private var store: MissionStore
-    @Environment(\.effects) private var effects
+    @Environment(\.palette) private var palette
 
     var body: some View {
-        let streak = store.morningStreak
-        if store.extras.trophies && streak >= 2 {
-            HStack(spacing: 8) {
-                Text("🔥").font(.title2)
-                    .scaleEffect(effects.animates ? 1.08 : 1)
-                    .gentleWobble()
-                Text("\(streak) mornings in a row!")
+        if store.extras.trophies {
+            let streak = store.morningStreak
+            let form = store.morningForm
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 8) {
+                    ForEach(Array(form.enumerated()), id: \.offset) { _, day in
+                        FormDot(day: day, color: palette.primary)
+                    }
+                }
+                Text(streak >= 2 ? "\(streak) great mornings. Rest days don't break it." : "Your last 7 mornings. Rest days are fine.")
                     .font(.headline)
             }
             .padding(.horizontal, 16)
-            .padding(.vertical, 8)
-            .background(Color.orange.opacity(0.18), in: Capsule())
+            .padding(.vertical, 10)
+            .background(Color.orange.opacity(0.14), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
             .frame(maxWidth: .infinity, alignment: .leading)
-            .accessibilityElement(children: .combine)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(accessibilityText(streak: streak, form: form))
         }
+    }
+
+    private func accessibilityText(streak: Int, form: [GentleStreak.FormDay]) -> String {
+        let played = form.filter { $0 == .played }.count
+        return "\(played) of the last \(form.count) mornings done. \(streak) great mornings in your run. Rest days don't break it."
+    }
+}
+
+/// One day in the form guide: a filled dot for a done morning, a soft ring
+/// for a rest, a dashed ring for today.
+struct FormDot: View {
+    let day: GentleStreak.FormDay
+    let color: Color
+
+    var body: some View {
+        ZStack {
+            switch day {
+            case .played:
+                Circle().fill(color)
+                Image(systemName: "checkmark").font(.caption.bold()).foregroundStyle(.white)
+            case .rest:
+                Circle().stroke(Color.secondary.opacity(0.35), lineWidth: 2)
+            case .today:
+                Circle().stroke(color, style: StrokeStyle(lineWidth: 2, dash: [3, 3]))
+            }
+        }
+        .frame(width: 26, height: 26)
     }
 }
 
@@ -248,12 +297,12 @@ struct WeekReviewView: View {
             ("⭐️", "\(w.stars)", w.stars == 1 ? "star earned" : "stars earned"),
             ("🏅", "\(w.fullDays)", w.fullDays == 1 ? "full day" : "full days"),
             ("🦁", "\(w.braveTries)", w.braveTries == 1 ? "brave try" : "brave tries"),
-            ("🔥", "\(w.morningStreak)", "mornings in a row")
+            ("🔥", "\(w.morningStreak)", "great mornings")
         ]
         ScrollView {
             VStack(spacing: 22) {
                 PlayerFigure(mood: .cheer, size: 140)
-                Text("\(store.settings.childName)'s week")
+                Text(store.settings.trimmedName.isEmpty ? "My week" : "\(store.settings.trimmedName)'s week")
                     .font(.system(size: 40, weight: .black, design: .rounded))
                 if let best = w.bestDay {
                     Text("Best day: \(best)").font(.title2.bold()).foregroundStyle(palette.primary)

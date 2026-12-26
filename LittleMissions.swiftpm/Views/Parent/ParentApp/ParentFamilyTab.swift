@@ -20,18 +20,18 @@ struct ParentFamilyTab: View {
 
                 Section("Cheer them on") {
                     NavigationLink { SendCheerView() } label: {
-                        PlanLinkLabel(title: "Send a cheer", detail: "A note that pops up on \(store.settings.childName)'s board",
+                        PlanLinkLabel(title: "Send a cheer", detail: "A note that pops up on \(store.settings.nameInSentence)'s board",
                                       symbol: "heart.text.square.fill", color: .red)
                     }
                     if store.settings.extras.weekReview {
                         Button { showWeek = true } label: {
-                            PlanLinkLabel(title: "\(store.settings.childName)'s week", detail: "Jobs, stars, full days and brave tries",
+                            PlanLinkLabel(title: "\(store.settings.parentName)'s week", detail: "Jobs, stars, full days and brave tries",
                                           symbol: "chart.bar.fill", color: .purple)
                         }
                         .foregroundStyle(.primary)
                     }
                     NavigationLink { FeelingsAndBraveView() } label: {
-                        PlanLinkLabel(title: "Brave tries and feelings", detail: "What \(store.settings.childName) shared",
+                        PlanLinkLabel(title: "Brave tries and feelings", detail: "What \(store.settings.nameInSentence) shared",
                                       symbol: "bolt.heart.fill", color: .orange)
                     }
                 }

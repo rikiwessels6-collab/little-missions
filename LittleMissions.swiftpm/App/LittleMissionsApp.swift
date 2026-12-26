@@ -8,7 +8,8 @@ struct LittleMissionsApp: App {
     @Environment(\.scenePhase) private var scenePhase
 
     private var isScreenshotCheck: Bool {
-        ProcessInfo.processInfo.arguments.contains("-startTab")
+        let args = ProcessInfo.processInfo.arguments
+        return args.contains("-startTab") || args.contains("-teenDemo")
     }
 
     var body: some Scene {
@@ -22,6 +23,7 @@ struct LittleMissionsApp: App {
                 .onAppear {
                     sync.attach(store)
                     ParentDemo.seed(store)
+                    TeenDemo.seed(store)
                     WakeAlarm.shared.reschedule(store)
                 }
                 .onChange(of: scenePhase) { _, phase in
@@ -30,6 +32,10 @@ struct LittleMissionsApp: App {
                         sync.syncNow()
                         WakeAlarm.shared.reschedule(store)
                     } else if phase == .background {
+                        // On the shared iPad, a teen's board locks again when the iPad sleeps.
+                        if sync.role != .parent && UserDefaults.standard.string(forKey: "device.purpose") != "parent" {
+                            store.handBack()
+                        }
                         store.saveNow()
                     }
                 }
@@ -57,6 +63,35 @@ struct RootView: View {
     }
 
     var body: some View {
+        let args = ProcessInfo.processInfo.arguments
+        if args.contains("-sceneDemo") {
+            // Screenshot check for the job timer scenes.
+            JobScenesDemoView()
+        } else if let i = args.firstIndex(of: "-fairPlayDemo"), i + 1 < args.count {
+            // Screenshot check for the fair play award (the parent's sheet and the child's cheer).
+            if args[i + 1] == "cheer" {
+                CheerPopup(cheer: CheerNote(from: store.cheerSenders.first ?? "Dad", text: "You stayed calm", date: Date(), fairPlayStars: 2)) {}
+            } else {
+                FairPlayAwardView()
+            }
+        } else if let i = args.firstIndex(of: "-seasonDemo"), i + 1 < args.count {
+            // Screenshot check for the season: card pack, match report, shootout and the season card.
+            SeasonDemoView(page: args[i + 1])
+        } else if let i = args.firstIndex(of: "-themeDemo"), i + 1 < args.count {
+            // Screenshot check for every theme's background.
+            ThemeGalleryDemoView(part: args[i + 1] == "bedtime" ? .bedtime : .morning)
+        } else if let i = args.firstIndex(of: "-playerDemo"), i + 1 < args.count {
+            // Screenshot check for the player picker and the wardrobe.
+            PlayerMakerView(startTab: args[i + 1] == "wardrobe" ? .wardrobe : .player, demoCharacter: .girl)
+        } else if TeenDemo.page == "parent" {
+            // Screenshot check for teen mode in parent mode.
+            NavigationStack { TeenSettingsView() }
+        } else {
+            mainBody
+        }
+    }
+
+    private var mainBody: some View {
         ZStack {
             if sync.role == .parent || ParentAppView.isDemo {
                 // Linked as a parent (scanned the QR code or typed the family code):

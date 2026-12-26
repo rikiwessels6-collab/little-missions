@@ -7,6 +7,7 @@ struct RewardsEditorView: View {
     @State private var editing: Reward?
     @State private var giving: Reward?
     @State private var bonusReason = ""
+    @State private var fairPlay = false
 
     var body: some View {
         List {
@@ -47,6 +48,50 @@ struct RewardsEditorView: View {
                 } footer: {
                     Text("Your child swapped stars for these in the reward shop. Tap Given when you hand it over. Swipe to give the stars back instead.")
                 }
+            }
+
+            if store.goalJarFull, let jar = store.goalJar, jar.givenAt == nil {
+                Section {
+                    Label("The goal jar for \(jar.title) is full", systemImage: "trophy.fill")
+                        .font(.headline)
+                    Button("I gave the reward") { store.markGoalJarGiven() }
+                }
+            }
+
+            Section {
+                NavigationLink {
+                    BountyEditorView()
+                } label: {
+                    Label("Bounty board (\(store.bounties.count))", systemImage: "scroll.fill")
+                }
+                NavigationLink {
+                    GoalJarEditorView()
+                } label: {
+                    Label(store.goalJar.flatMap { $0.givenAt == nil ? "Big goal jar: \($0.title)" : nil } ?? "Big goal jar", systemImage: "trophy.circle.fill")
+                }
+            } footer: {
+                Text("Extra jobs your child can pick for bonus stars, and one real reward the stars fill up towards.")
+            }
+
+            Section {
+                NavigationLink {
+                    SeasonSettingsView()
+                } label: {
+                    Label("Season, rounds and card packs", systemImage: "trophy.fill")
+                }
+            } footer: {
+                Text("Each week is a round. Playing most days wins it and opens a card pack. The ladder lasts a whole season.")
+            }
+
+            Section {
+                Button {
+                    fairPlay = true
+                } label: {
+                    Label("Give fair play stars", systemImage: "star.circle.fill")
+                        .font(.headline)
+                }
+            } footer: {
+                Text("Extra stars for a good choice, like staying calm or sharing. Your child sees a fair play award on their board.")
             }
 
             Section {
@@ -100,8 +145,22 @@ struct RewardsEditorView: View {
             } footer: {
                 Text("Your child can swap stars for these in the reward shop. \"Give\" swaps the stars for them, if you hand one over yourself.")
             }
+
+            Section {
+                Toggle("Unlock outfits with stars", isOn: Binding(
+                    get: { store.settings.wardrobeUsesStars },
+                    set: { var s = store.settings; s.wardrobeUsesStars = $0; store.updateSettings(s) }
+                ))
+            } header: {
+                Text("Player wardrobe")
+            } footer: {
+                Text("When on, new outfits in the wardrobe open up as your child earns stars. Stars are not spent on them. When off, every outfit is free to try.")
+            }
         }
         .navigationTitle("Rewards and stars")
+        .sheet(isPresented: $fairPlay) {
+            FairPlayAwardView().environmentObject(store)
+        }
         .sheet(item: $editing) { reward in
             RewardEditor(reward: reward)
         }

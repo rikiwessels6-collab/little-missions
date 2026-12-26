@@ -447,23 +447,40 @@ struct CheerPopup: View {
     @Environment(\.palette) private var palette
     @State private var shown = false
 
+    private var isFairPlay: Bool { cheer.fairPlayStars > 0 }
+
+    private var spoken: String {
+        guard isFairPlay else { return "A cheer from \(cheer.from). \(cheer.text)" }
+        let stars = "\(cheer.fairPlayStars) star\(cheer.fairPlayStars == 1 ? "" : "s")"
+        return "Fair play award! \(cheer.text). \(stars)\(cheer.from.isEmpty ? "" : " from \(cheer.from)")."
+    }
+
     var body: some View {
         ZStack {
             Color.black.opacity(0.3).ignoresSafeArea()
             VStack(spacing: 18) {
                 HStack(alignment: .bottom, spacing: 8) {
                     PlayerFigure(mood: shown ? .cheer : .idle, size: 100)
-                    Text("💌").font(.system(size: 60))
+                    Text(isFairPlay ? "🏅" : "💌").font(.system(size: 60))
                         .rotationEffect(.degrees(shown ? -8 : 20))
                         .scaleEffect(shown ? 1 : 0.3)
                 }
-                Text("A cheer from \(cheer.from)")
+                Text(isFairPlay ? "Fair play award!" : "A cheer from \(cheer.from)")
                     .font(.title2.bold())
                     .foregroundStyle(palette.primary)
                 Text(cheer.text)
                     .font(.system(size: 32, weight: .bold, design: .rounded))
                     .multilineTextAlignment(.center)
-                ReadAloudButton(text: { "A cheer from \(cheer.from). \(cheer.text)" })
+                if isFairPlay {
+                    Label("+\(cheer.fairPlayStars) star\(cheer.fairPlayStars == 1 ? "" : "s")\(cheer.from.isEmpty ? "" : " from \(cheer.from)")",
+                          systemImage: "star.fill")
+                        .font(.title3.bold())
+                        .foregroundStyle(Theme.star.blended(with: .orange))
+                        .padding(.horizontal, 16).padding(.vertical, 8)
+                        .background(Theme.star.opacity(0.18), in: Capsule())
+                        .scaleEffect(shown ? 1 : 0.5)
+                }
+                ReadAloudButton(text: { spoken })
                 Button("Thanks!", action: close)
                     .buttonStyle(BigButtonStyle(height: 64))
                     .frame(maxWidth: 320)
@@ -525,7 +542,7 @@ struct SendCheerView: View {
                 } header: {
                     Text("Message")
                 } footer: {
-                    Text("Up to 140 letters. It pops up on \(store.settings.childName)'s board.")
+                    Text("Up to 140 letters. It pops up on \(store.settings.nameInSentence)'s board.")
                 }
                 Section {
                     Button(sent ? "Sent!" : "Send cheer") {

@@ -7,6 +7,7 @@ struct FamilySharingView: View {
     @ObservedObject private var sync = CloudSync.shared
     @State private var confirmStop = false
     @State private var confirmNewCode = false
+    @State private var confirmUseCode = false
     @State private var typedCode = ""
 
     var body: some View {
@@ -128,6 +129,16 @@ struct FamilySharingView: View {
                     Text("Anyone with this link can see and change the board, so only share it with family. Linked phones get an alert when a job is ticked off.")
                 }
                 Section {
+                    Button {
+                        confirmUseCode = true
+                    } label: {
+                        Label("Show a code to type instead", systemImage: "character.textbox")
+                    }
+                    .disabled(isWorking)
+                } footer: {
+                    Text("The iPad then shows a QR code and a short family code. A phone can scan it or type the code in \"Got a family code instead?\". Phones linked now join again once.")
+                }
+                Section {
                     Button("Stop sharing", role: .destructive) { confirmStop = true }
                 } footer: {
                     Text("Linked phones lose access. The board stays on this iPad.")
@@ -135,7 +146,7 @@ struct FamilySharingView: View {
 
             case .parent:
                 Section {
-                    Label("This phone is linked to \(store.settings.childName)'s board.", systemImage: "checkmark.circle.fill")
+                    Label("This phone is linked to \(store.settings.nameInSentence)'s board.", systemImage: "checkmark.circle.fill")
                     if !sync.notificationsAllowed {
                         Button("Turn on tick-off alerts") {
                             Task { await sync.requestNotificationPermission() }
@@ -166,6 +177,15 @@ struct FamilySharingView: View {
         }
         .confirmationDialog("Make a new code? Phones using the old code stop syncing.", isPresented: $confirmNewCode, titleVisibility: .visible) {
             Button("Make a new code") { sync.startCodeSharing() }
+        }
+        .confirmationDialog("Switch to a family code? Phones linked now need to scan the new QR code or type the code once.",
+                            isPresented: $confirmUseCode, titleVisibility: .visible) {
+            Button("Switch to a family code") {
+                // Ends the share link first, so old phones are told to link again
+                // instead of quietly falling behind.
+                sync.stopSharing()
+                sync.startCodeSharing()
+            }
         }
     }
 

@@ -10,10 +10,12 @@ struct PlayerMakerView: View {
     @Environment(\.palette) private var palette
 
     enum Tab: String, CaseIterable, Identifiable {
-        case hair, face, eyes, clothes, jersey, gear
+        case player, wardrobe, hair, face, eyes, clothes, jersey, gear
         var id: String { rawValue }
         var label: String {
             switch self {
+            case .player: return "Player"
+            case .wardrobe: return "Wardrobe"
             case .hair: return "Hair"
             case .face: return "Face"
             case .eyes: return "Eyes"
@@ -24,6 +26,8 @@ struct PlayerMakerView: View {
         }
         var icon: String {
             switch self {
+            case .player: return "person.crop.circle.fill"
+            case .wardrobe: return "hanger"
             case .hair: return "comb.fill"
             case .face: return "face.smiling.inverse"
             case .eyes: return "eye.fill"
@@ -37,10 +41,19 @@ struct PlayerMakerView: View {
     @State private var look = PlayerLook()
     @State private var loaded = false
     @State private var showBack = false
-    @State private var tab: Tab = .hair
+    @State private var tab: Tab = .player
+    /// Turns the player round once when an outfit changes.
+    @State private var spin = 0.0
     @State private var pose: PlayerAvatarView.Pose = .wave
     @State private var reactID = 0
     @State private var tap = 0
+    /// Only for the screenshot check: who to show, without saving anything.
+    private let demoCharacter: GameCharacter?
+
+    init(startTab: Tab = .player, demoCharacter: GameCharacter? = nil) {
+        _tab = State(initialValue: startTab)
+        self.demoCharacter = demoCharacter
+    }
 
     var body: some View {
         NavigationStack {
@@ -75,10 +88,13 @@ struct PlayerMakerView: View {
             }
             .onAppear {
                 if !loaded {
-                    if let saved = store.settings.avatar {
+                    if let demo = demoCharacter {
+                        look.character = demo
+                        look.wardrobe = tab == .wardrobe ? GameOutfit(top: .kitGreen, hat: .cap, cape: true) : GameOutfit()
+                    } else if let saved = store.settings.avatar {
                         look = saved
                     } else {
-                        look.backName = String(store.settings.childName.uppercased().prefix(12))
+                        look.backName = String(store.settings.trimmedName.uppercased().prefix(12))
                     }
                     loaded = true
                 }
@@ -96,6 +112,9 @@ struct PlayerMakerView: View {
         reactID += 1
         let id = reactID
         withAnimation(.spring(response: 0.35, dampingFraction: 0.6)) { pose = .cheer }
+        if look.character != nil && effects.animates {
+            withAnimation(.easeInOut(duration: 0.7)) { spin += 360 }
+        }
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.1) {
             guard id == reactID else { return }
             withAnimation(.spring(response: 0.4, dampingFraction: 0.8)) { pose = .idle }
@@ -109,11 +128,12 @@ struct PlayerMakerView: View {
             StadiumBackdrop(crowdFill: 0.85)
             PlayerAvatarView(look: look.wearingOnlyUnlocked(starsEarned: store.starsEarned),
                              size: 230, pose: pose, back: showBack)
+                .rotation3DEffect(.degrees(spin), axis: (x: 0, y: 1, z: 0))
                 .id(showBack)
                 .transition(.asymmetric(insertion: .scale(scale: 0.6).combined(with: .opacity), removal: .opacity))
                 .padding(.bottom, 6)
                 .onTapGesture {
-                    let moves: [PlayerAvatarView.Pose] = [.wave, .dance, .kick, .cheer]
+                    let moves: [PlayerAvatarView.Pose] = [.wave, .dance, .kick, .cheer, .highFive, .dive]
                     let next = moves[((moves.firstIndex(of: pose) ?? -1) + 1) % moves.count]
                     tap += 1
                     withAnimation(.spring(response: 0.4, dampingFraction: 0.7)) { pose = next }
@@ -121,6 +141,7 @@ struct PlayerMakerView: View {
                 .accessibilityHint("Tap to see a move")
             HStack {
                 Spacer()
+                if look.character == nil {
                 Button {
                     tap += 1
                     withAnimation(.spring(response: 0.45, dampingFraction: 0.75)) { showBack.toggle() }
@@ -132,6 +153,7 @@ struct PlayerMakerView: View {
                 }
                 .buttonStyle(SquishyButtonStyle())
                 .padding(12)
+                }
             }
             .frame(maxHeight: .infinity, alignment: .top)
         }
@@ -142,7 +164,7 @@ struct PlayerMakerView: View {
     private var tabBar: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 10) {
-                ForEach(Tab.allCases) { item in
+                ForEach(visibleTabs) { item in
                     let selected = tab == item
                     Button {
                         tap += 1
@@ -171,9 +193,25 @@ struct PlayerMakerView: View {
         .background(.bar)
     }
 
+    /// Ready-made players dress up in the wardrobe; the build-your-own player has the full builder.
+    private var visibleTabs: [Tab] {
+        look.character == nil ? [.player, .hair, .face, .eyes, .clothes, .jersey, .gear] : [.player, .wardrobe]
+    }
+
     @ViewBuilder
     private var tabContent: some View {
         switch tab {
+        case .player:
+            section("Pick your player") { playerPicker }
+        case .wardrobe:
+            section("Tops") { wardrobeTops }
+            section("Hats") { wardrobeHats }
+            section("Extras") { wardrobeExtras }
+            if store.settings.wardrobeUsesStars {
+                Text("Earn stars to unlock more outfits.")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
         case .hair:
             section("Style") { chips(PlayerLook.HairStyle.allCases, label: \.label, selection: $look.hairStyle) }
             section("Colour") { swatches(PlayerLook.hairColors, selection: $look.hairColor) }
@@ -237,6 +275,125 @@ struct PlayerMakerView: View {
         }
         .buttonStyle(SquishyButtonStyle())
         .accessibilityLabel(change > 0 ? "Number up" : "Number down")
+    }
+
+    // MARK: Player and wardrobe
+
+    private var playerPicker: some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 12)], spacing: 12) {
+            ForEach(GameCharacter.allCases) { character in
+                pickCard(selected: look.character == character, label: character.label) {
+                    GameKidView(character: character,
+                                outfit: GameOutfit(top: look.wardrobe.top, hat: character.startingHat),
+                                size: 130, animated: false)
+                } action: {
+                    guard look.character != character else { return }
+                    look.character = character
+                    look.wardrobe.hat = character.startingHat
+                }
+            }
+            pickCard(selected: look.character == nil, label: "Build my own") {
+                PlayerAvatarView(look: ownLook.wearingOnlyUnlocked(starsEarned: store.starsEarned), size: 130)
+            } action: {
+                look.character = nil
+            }
+        }
+    }
+
+    private var wardrobeTops: some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 130), spacing: 12)], spacing: 12) {
+            ForEach(GameTop.allCases) { top in
+                let locked = isLocked(stars: top.stars)
+                pickCard(selected: look.wardrobe.top == top, label: top.label, lockedStars: locked ? top.stars : nil) {
+                    GameKidView(character: look.character ?? .boy,
+                                outfit: GameOutfit(top: top, hat: .none),
+                                size: 110, animated: false)
+                } action: {
+                    guard !locked else { SoundCue.pop.play(effects); return }
+                    look.wardrobe.top = top
+                }
+            }
+        }
+    }
+
+    private var wardrobeHats: some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 130), spacing: 12)], spacing: 12) {
+            ForEach(GameHat.allCases) { hat in
+                let locked = isLocked(stars: hat.stars)
+                pickCard(selected: look.wardrobe.hat == hat, label: hat.label, lockedStars: locked ? hat.stars : nil) {
+                    GameKidView(character: look.character ?? .boy,
+                                outfit: GameOutfit(top: look.wardrobe.top, hat: hat),
+                                size: 110, animated: false)
+                        .frame(height: 70, alignment: .top)
+                        .clipped()
+                } action: {
+                    guard !locked else { SoundCue.pop.play(effects); return }
+                    look.wardrobe.hat = hat
+                }
+            }
+        }
+    }
+
+    private var wardrobeExtras: some View {
+        let locked = isLocked(stars: GameOutfit.capeStars)
+        return LazyVGrid(columns: [GridItem(.adaptive(minimum: 130), spacing: 12)], spacing: 12) {
+            pickCard(selected: look.wardrobe.cape, label: look.wardrobe.cape ? "Super cape on" : "Super cape",
+                     lockedStars: locked ? GameOutfit.capeStars : nil) {
+                GameKidView(character: look.character ?? .boy,
+                            outfit: GameOutfit(top: look.wardrobe.top, hat: look.wardrobe.hat, cape: true),
+                            size: 110, animated: false)
+            } action: {
+                guard !locked else { SoundCue.pop.play(effects); return }
+                look.wardrobe.cape.toggle()
+            }
+        }
+    }
+
+    /// The build-your-own player, as it was last made.
+    private var ownLook: PlayerLook {
+        var own = look
+        own.character = nil
+        return own
+    }
+
+    private func isLocked(stars: Int) -> Bool {
+        store.settings.wardrobeUsesStars && store.starsEarned < stars
+    }
+
+    private func pickCard<Preview: View>(selected: Bool, label: String, lockedStars: Int? = nil,
+                                         @ViewBuilder preview: () -> Preview,
+                                         action: @escaping () -> Void) -> some View {
+        let lockNote = lockedStars.map { ", locked until \($0) stars" } ?? ""
+        return Button {
+            withAnimation(.snappy) { action() }
+        } label: {
+            VStack(spacing: 6) {
+                preview()
+                    .opacity(lockedStars == nil ? 1 : 0.35)
+                    .overlay {
+                        if let stars = lockedStars {
+                            Label("\(stars)", systemImage: "lock.fill")
+                                .font(.headline)
+                                .padding(.horizontal, 10).padding(.vertical, 6)
+                                .background(.ultraThinMaterial, in: Capsule())
+                        }
+                    }
+                Text(label)
+                    .font(.headline)
+                    .multilineTextAlignment(.center)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.8)
+            }
+            .padding(10)
+            .frame(maxWidth: .infinity)
+            .background(selected ? palette.primary.opacity(0.18) : Theme.cardBackground,
+                        in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .stroke(selected ? palette.primary : .clear, lineWidth: 3))
+        }
+        .buttonStyle(SquishyButtonStyle())
+        .foregroundStyle(.primary)
+        .accessibilityLabel(label + lockNote + (selected ? ", chosen" : ""))
     }
 
     // MARK: Gear

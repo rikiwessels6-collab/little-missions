@@ -26,6 +26,8 @@ struct BlockTimerView: View {
     @State private var movementIdea = ""
     @State private var celebrate = 0
 
+    /// Twice a second, so the seconds count down evenly. Only the counting
+    /// phases change anything on screen.
     private let ticker = Timer.publish(every: 0.5, on: .main, in: .common).autoconnect()
 
     private var blockSeconds: TimeInterval {
@@ -49,12 +51,14 @@ struct BlockTimerView: View {
         .celebration(trigger: celebrate, confetti: false, star: true)
         .softHaptic(.success, trigger: celebrate, enabled: effects.hapticsOn)
         .onReceive(ticker) { date in
-            now = date
+            // Only the counting phases show the time, so only they redraw.
             switch phase {
-            case .working(let end) where date >= end:
-                blockFinished()
-            case .movement(let end) where date >= end:
-                withAnimation(.spring) { phase = .breakDone }
+            case .working(let end):
+                now = date
+                if date >= end { blockFinished() }
+            case .movement(let end):
+                now = date
+                if date >= end { withAnimation(.spring) { phase = .breakDone } }
             default:
                 break
             }
@@ -75,6 +79,7 @@ struct BlockTimerView: View {
                     .multilineTextAlignment(.center)
                     .foregroundStyle(.secondary)
                 Button {
+                    now = Date()
                     withAnimation(.spring) { phase = .working(end: Date().addingTimeInterval(blockSeconds)) }
                 } label: {
                     Label("Start block \(block)", systemImage: "play.fill")
@@ -88,9 +93,11 @@ struct BlockTimerView: View {
             VStack(spacing: 24) {
                 TimerRing(progress: 1 - remaining / blockSeconds, color: palette.primary) {
                     VStack {
-                        Text(Self.minutesText(remaining))
-                            .font(.system(size: 44, weight: .bold, design: .rounded))
-                            .contentTransition(.numericText())
+                        Text(Self.clockText(remaining))
+                            .font(.system(size: 64, weight: .heavy, design: .rounded).monospacedDigit())
+                            .contentTransition(.numericText(countsDown: true))
+                            .animation(effects.animates ? .snappy : nil, value: Self.clockText(remaining))
+                            .accessibilityLabel(Self.minutesText(remaining) + " left")
                         Text("left in block \(block)")
                             .font(.title3)
                             .foregroundStyle(.secondary)
@@ -110,12 +117,13 @@ struct BlockTimerView: View {
                     VStack {
                         Text("Paused")
                             .font(.system(size: 40, weight: .bold, design: .rounded))
-                        Text(Self.minutesText(remaining) + " left")
+                        Text(Self.clockText(remaining) + " left")
                             .font(.title3)
                             .foregroundStyle(.secondary)
                     }
                 }
                 Button {
+                    now = Date()
                     withAnimation { phase = .working(end: Date().addingTimeInterval(remaining)) }
                 } label: {
                     Label("Keep going", systemImage: "play.fill")
@@ -138,6 +146,7 @@ struct BlockTimerView: View {
                 if block < totalBlocks {
                     Button {
                         movementIdea = store.settings.movementIdeas.randomElement() ?? "Stretch up tall"
+                        now = Date()
                         withAnimation(.spring) { phase = .movement(end: Date().addingTimeInterval(breakSeconds)) }
                     } label: {
                         Label("Start my movement break", systemImage: "figure.run")
@@ -163,10 +172,12 @@ struct BlockTimerView: View {
                 Text(movementIdea)
                     .font(.system(size: 36, weight: .bold, design: .rounded))
                     .multilineTextAlignment(.center)
-                Text(Self.minutesText(remaining) + " left")
-                    .font(.title2)
+                Text(Self.clockText(remaining))
+                    .font(.system(size: 52, weight: .heavy, design: .rounded).monospacedDigit())
                     .foregroundStyle(.secondary)
-                    .contentTransition(.numericText())
+                    .contentTransition(.numericText(countsDown: true))
+                    .animation(effects.animates ? .snappy : nil, value: Self.clockText(remaining))
+                    .accessibilityLabel(Self.minutesText(remaining) + " left")
                 Button("I'm ready for the next block") {
                     withAnimation(.spring) { phase = .breakDone }
                 }
@@ -182,6 +193,7 @@ struct BlockTimerView: View {
                     .foregroundStyle(.secondary)
                 Button {
                     block += 1
+                    now = Date()
                     withAnimation(.spring) { phase = .working(end: Date().addingTimeInterval(blockSeconds)) }
                 } label: {
                     Label("Start block \(block + 1)", systemImage: "play.fill")
@@ -197,6 +209,13 @@ struct BlockTimerView: View {
         SoundCue.step.play(effects)
         celebrate += 1
         withAnimation(.spring(response: 0.5, dampingFraction: 0.7)) { phase = .blockDone }
+    }
+
+    /// The time left as a clock, like 4:59, counting down each second.
+    static func clockText(_ seconds: TimeInterval) -> String {
+        let whole = max(0, Int(seconds.rounded(.up)))
+        let secs = whole % 60
+        return "\(whole / 60):\(secs < 10 ? "0" : "")\(secs)"
     }
 
     static func minutesText(_ seconds: TimeInterval) -> String {
@@ -260,7 +279,8 @@ struct MovingFigure: View {
     @Environment(\.effects) private var effects
 
     var body: some View {
-        if effects.animates {
+        // An endless loop, so only on the Full effects setting.
+        if effects.ambientMotion {
             figure
                 .phaseAnimator([0.0, 1.0]) { view, phase in
                     view

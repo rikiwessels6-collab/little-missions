@@ -11,6 +11,10 @@ struct PlayerAvatarView: View {
         case cheer
         case kick
         case dance
+        /// A high five, one hand up.
+        case highFive
+        /// A diving try: leaning forward, arms out.
+        case dive
     }
 
     let look: PlayerLook
@@ -21,15 +25,42 @@ struct PlayerAvatarView: View {
 
     @Environment(\.effects) private var effects
     @Environment(\.palette) private var palette
+    @Environment(\.scenePhase) private var scenePhase
+
+    /// The idle bounce and blink loop forever, so they only run on the Full
+    /// effects setting. The short action poses run whenever effects are on.
+    private var moves: Bool { pose == .idle ? effects.ambientMotion : effects.animates }
+
+    /// The gentle idle bounce looks the same at 12 frames a second; the
+    /// action poses keep 30.
+    private var frameInterval: Double { pose == .idle ? 1.0 / 12.0 : 1.0 / 30.0 }
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !effects.animates)) { context in
-            let t = effects.animates ? context.date.timeIntervalSinceReferenceDate : 0
-            PlayerDrawing(look: look, sport: palette.sport, pose: pose, back: back, t: t, size: size)
+        if let character = look.character {
+            GameKidView(character: character, outfit: look.wardrobe, size: size, pose: gamePose)
+                .accessibilityElement()
+                .accessibilityLabel("Your player, in the \(look.wardrobe.top.label.lowercased())")
+        } else {
+            TimelineView(.animation(minimumInterval: frameInterval, paused: !moves || scenePhase != .active)) { context in
+                let t = moves ? context.date.timeIntervalSinceReferenceDate : 0
+                PlayerDrawing(look: look, sport: palette.sport, pose: pose, back: back, t: t, size: size)
+            }
+            .frame(width: size * 0.8, height: size)
+            .accessibilityElement()
+            .accessibilityLabel(back ? "Your player's jersey: \(look.backName), number \(look.number)" : "Your player, number \(look.number)")
         }
-        .frame(width: size * 0.8, height: size)
-        .accessibilityElement()
-        .accessibilityLabel(back ? "Your player's jersey: \(look.backName), number \(look.number)" : "Your player, number \(look.number)")
+    }
+
+    private var gamePose: GameKidView.Pose {
+        switch pose {
+        case .idle: return .idle
+        case .wave: return .wave
+        case .cheer: return .cheer
+        case .kick: return .kick
+        case .dance: return .dance
+        case .highFive: return .highFive
+        case .dive: return .dive
+        }
     }
 }
 
@@ -59,6 +90,8 @@ private struct PlayerDrawing: View {
         case .cheer: return -CGFloat(abs(wave(0.9))) * 9 * u
         case .dance: return -CGFloat(abs(wave(0.7))) * 4 * u
         case .kick: return 0
+        case .highFive: return -CGFloat(abs(wave(0.8))) * 5 * u
+        case .dive: return -CGFloat(abs(wave(1.0))) * 6 * u
         }
     }
 
@@ -66,6 +99,7 @@ private struct PlayerDrawing: View {
         switch pose {
         case .dance: return wave(1.4) * 7
         case .cheer: return wave(0.9) * 2
+        case .dive: return -38 + wave(1.0) * 4
         default: return wave(3.2) * 1
         }
     }
@@ -77,7 +111,7 @@ private struct PlayerDrawing: View {
         return cycle < 0.13
     }
 
-    private var happy: Bool { pose == .cheer || pose == .dance }
+    private var happy: Bool { pose == .cheer || pose == .dance || pose == .highFive || pose == .dive }
 
     private var armAngles: (left: Double, right: Double) {
         switch pose {
@@ -86,6 +120,8 @@ private struct PlayerDrawing: View {
         case .cheer: return (155 + wave(0.45) * 12, -155 - wave(0.45) * 12)
         case .kick: return (55, -40)
         case .dance: return (110 + wave(0.7) * 45, -110 + wave(0.7, 0.5) * 45)
+        case .highFive: return (16, -165 + wave(0.6) * 8)
+        case .dive: return (150, -150)
         }
     }
 
@@ -1018,7 +1054,7 @@ struct PlayerFigure: View {
     @EnvironmentObject private var store: MissionStore
 
     enum Mood: Equatable {
-        case idle, wave, cheer, kick, dance, sleepy
+        case idle, wave, cheer, kick, dance, sleepy, highFive, dive
     }
 
     var body: some View {
@@ -1033,6 +1069,8 @@ struct PlayerFigure: View {
         case .cheer: return .cheer
         case .kick: return .kick
         case .dance: return .dance
+        case .highFive: return .highFive
+        case .dive: return .dive
         }
     }
 }

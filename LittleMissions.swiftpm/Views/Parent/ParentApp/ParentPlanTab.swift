@@ -16,7 +16,7 @@ struct ParentPlanTab: View {
                     Button {
                         setupTarget = SetupTarget(mode: .child(store.profileID))
                     } label: {
-                        PlanLinkLabel(title: "Guided setup", detail: "Set up \(store.settings.childName)'s board step by step",
+                        PlanLinkLabel(title: "Guided setup", detail: "Set up \(store.settings.nameInSentence)'s board step by step",
                                       symbol: "wand.and.stars", color: palette.primary)
                     }
                     .foregroundStyle(.primary)
@@ -39,7 +39,7 @@ struct ParentPlanTab: View {
                 } header: {
                     Text("Days")
                 } footer: {
-                    Text("Change a plan here and it shows on \(store.settings.childName)'s iPad straight away.")
+                    Text("Change a plan here and it shows on \(store.settings.nameInSentence)'s iPad straight away.")
                 }
 
                 Section("Jobs and routines") {
@@ -160,7 +160,7 @@ struct ParentChildPicker: View {
                 .listRowBackground(Color.clear)
                 .listRowInsets(EdgeInsets())
             } footer: {
-                Text("Changes here are for \(store.settings.childName).")
+                Text("Changes here are for \(store.settings.nameInSentence).")
             }
         }
     }
