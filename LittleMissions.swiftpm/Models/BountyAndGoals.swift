@@ -11,6 +11,8 @@ struct Bounty: Identifiable, Codable, Hashable {
     var icon: String
     /// Bonus stars, 1 to 5.
     var stars: Int = 2
+    /// Teen mode: money it earns, in cents.
+    var cents: Int? = nil
 }
 
 /// One real reward the child saves up for. It fills with stars earned and
@@ -98,6 +100,10 @@ extension MissionStore {
             var ids = d.bountyDone[dateKey] ?? []
             ids.append(bounty.id)
             d.bountyDone[dateKey] = ids
+        }
+        if data.settings.teenMode, let cents = bounty.cents, cents > 0 {
+            addMoney(cents, reason: "Extra job: \(bounty.title)", key: "\(dateKey)-bounty-\(bounty.id)")
+            onTick?("did an extra job: \(bounty.title)")
         }
         return awardStar("Bounty: \(bounty.title)", amount: max(1, min(5, bounty.stars)), key: "\(dateKey)-bounty-\(bounty.id)")
     }

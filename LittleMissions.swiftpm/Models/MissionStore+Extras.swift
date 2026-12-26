@@ -34,7 +34,7 @@ extension MissionStore {
         }
         if packed && !wasAllPacked && isAllPacked(list, dateKey: dateKey) {
             awardStar("Packed your \(list.name.lowercased())", key: "\(dateKey)-kit-\(list.id)")
-            onTick?("packed the \(list.name.lowercased())")
+            if !data.settings.teenMode { onTick?("packed the \(list.name.lowercased())") }
         }
     }
 
@@ -95,7 +95,7 @@ extension MissionStore {
             .reduce(0) { $0 + $1.amount }
     }
 
-    var moneyEarnedCents: Int { moneyStars * data.settings.centsPerStar }
+    var moneyEarnedCents: Int { moneyStars * data.settings.centsPerStar + data.moneyEventCents }
     var moneyPaidCents: Int { data.moneyPaid.reduce(0) { $0 + $1.cents } }
     var moneyOwedCents: Int { max(0, moneyEarnedCents - moneyPaidCents) }
 

@@ -8,7 +8,8 @@ struct LittleMissionsApp: App {
     @Environment(\.scenePhase) private var scenePhase
 
     private var isScreenshotCheck: Bool {
-        ProcessInfo.processInfo.arguments.contains("-startTab")
+        let args = ProcessInfo.processInfo.arguments
+        return args.contains("-startTab") || args.contains("-teenDemo")
     }
 
     var body: some Scene {
@@ -22,6 +23,7 @@ struct LittleMissionsApp: App {
                 .onAppear {
                     sync.attach(store)
                     ParentDemo.seed(store)
+                    TeenDemo.seed(store)
                     WakeAlarm.shared.reschedule(store)
                 }
                 .onChange(of: scenePhase) { _, phase in
@@ -31,6 +33,10 @@ struct LittleMissionsApp: App {
                         WakeAlarm.shared.reschedule(store)
                         store.refreshWidget()
                     } else if phase == .background {
+                        // On the shared iPad, a teen's board locks again when the iPad sleeps.
+                        if sync.role != .parent && UserDefaults.standard.string(forKey: "device.purpose") != "parent" {
+                            store.handBack()
+                        }
                         store.saveNow()
                     }
                 }
@@ -78,6 +84,9 @@ struct RootView: View {
         } else if let i = args.firstIndex(of: "-playerDemo"), i + 1 < args.count {
             // Screenshot check for the player picker and the wardrobe.
             PlayerMakerView(startTab: args[i + 1] == "wardrobe" ? .wardrobe : .player, demoCharacter: .girl)
+        } else if TeenDemo.page == "parent" {
+            // Screenshot check for teen mode in parent mode.
+            NavigationStack { TeenSettingsView() }
         } else {
             mainBody
         }

@@ -55,8 +55,11 @@ struct ParentHomeView: View {
                 .listRowBackground(Color.clear)
             }
 
-            if !store.claimsToApprove.isEmpty || !store.claimsToGive.isEmpty {
+            if !store.claimsToApprove.isEmpty || !store.claimsToGive.isEmpty || !store.data.payAsks.isEmpty {
                 Section("Waiting for you") {
+                    ForEach(store.data.payAsks) { tile in
+                        PayAskRow(childID: store.profileID, name: store.settings.parentName, tile: tile, showName: true)
+                    }
                     ForEach(store.claimsToApprove) { claim in
                         ClaimApprovalRow(claim: claim)
                     }
@@ -71,7 +74,12 @@ struct ParentHomeView: View {
 
             Section {
                 Label("Today: \(store.activeBoard.label)", systemImage: store.activeBoard.icon)
-                Label("\(store.starTotal) stars to spend", systemImage: "star.fill")
+                Label("\(store.starTotal) \(store.isTeen ? "points" : "stars") to spend", systemImage: "star.fill")
+                NavigationLink { TeenSettingsView() } label: {
+                    Label(store.isTeen ? "Teen mode is on" : "Teen mode", systemImage: "person.crop.circle.badge.checkmark")
+                }
+            } footer: {
+                Text(store.isTeen ? "Pay, PIN, colour and privileges for \(store.settings.nameInSentence)'s grown-up board." : "A grown-up board for an older child, around 12 and up.")
             }
 
             Section {
