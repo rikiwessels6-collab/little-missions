@@ -10,6 +10,7 @@ struct ParentSettingsView: View {
     @State private var newIdea = ""
     @State private var badgeItem: PhotosPickerItem?
     @State private var confirmReset = false
+    @State private var wallAddress = HomeScoreboardLink.address
 
     /// Quick picks for team cheers. Shown as plain words only.
     private let cheerPresets = ["Broncos win!", "Go Lions!", "Up the Maroons!", "What a try!", "What a goal!"]
@@ -140,6 +141,28 @@ struct ParentSettingsView: View {
                 Text("Boards")
             } footer: {
                 Text("Holidays set in the planner always use the holiday board. Turn this off to use the school board every day unless the planner says otherwise.")
+            }
+
+            Section {
+                TextField("Paste the Home Scoreboard address", text: $wallAddress)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .keyboardType(.URL)
+                    .onChange(of: wallAddress) { _, new in
+                        HomeScoreboardLink.address = new
+                        HomeScoreboardLink.schedule(from: store)
+                    }
+                if !wallAddress.isEmpty {
+                    if HomeScoreboardLink.isValid(wallAddress) {
+                        Label("Stars will show on the Home Scoreboard", systemImage: "checkmark.circle")
+                    } else {
+                        Label("That doesn't look like the Home Scoreboard address", systemImage: "exclamationmark.triangle")
+                    }
+                }
+            } header: {
+                Text("Home Scoreboard")
+            } footer: {
+                Text("Shows \(settings.childName)'s stars and today's missions on the Home Scoreboard. Only the name, star count and mission count are sent.")
             }
 
             Section("Rest") {
