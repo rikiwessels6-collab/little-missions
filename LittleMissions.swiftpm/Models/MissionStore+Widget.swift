@@ -28,6 +28,9 @@ extension MissionStore {
     /// Writes the widget's copy and asks the widget to redraw, only when something changed.
     func refreshWidget() {
         guard WidgetSnapshot.fileURL != nil else { return }
+        // The widget follows the younger child's jobs. While a teen board is
+        // open on the shared iPad, leave the widget showing the last child's.
+        guard !isTeen else { return }
         let snapshot = widgetSnapshot()
         guard snapshot != WidgetSnapshot.load(), snapshot.save() else { return }
         #if canImport(WidgetKit)
