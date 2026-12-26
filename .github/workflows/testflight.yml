@@ -14,6 +14,10 @@ on:
         type: choice
         options: [Production, Development]
         default: Production
+      upload:
+        description: "Upload to TestFlight (untick for a signing check that uploads nothing)"
+        type: boolean
+        default: true
 
 env:
   BUNDLE_ID: com.boundaryline.littlemissions
@@ -22,6 +26,8 @@ env:
   # Production for normal builds. A one-off Development build lets the app
   # create iCloud's share type, which can then be deployed to Production.
   CLOUDKIT_ENV: ${{ inputs.cloudkit_environment || 'Production' }}
+  # upload sends the build to App Store Connect; export only signs it here.
+  EXPORT_DEST: ${{ inputs.upload == false && 'export' || 'upload' }}
 
 jobs:
   testflight:
@@ -168,13 +174,14 @@ jobs:
 
       - name: Sign and upload to App Store Connect
         run: |
+          echo "Destination: $EXPORT_DEST"
           cat > "$RUNNER_TEMP/ExportOptions.plist" <<PLIST
           <?xml version="1.0" encoding="UTF-8"?>
           <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
           <plist version="1.0">
           <dict>
             <key>method</key><string>app-store-connect</string>
-            <key>destination</key><string>upload</string>
+            <key>destination</key><string>${EXPORT_DEST}</string>
             <key>teamID</key><string>${TEAM_ID}</string>
             <key>signingStyle</key><string>manual</string>
             <key>signingCertificate</key><string>Apple Distribution</string>
@@ -200,6 +207,17 @@ jobs:
               done
               exit 1
             }
+
+      # A signing check keeps the signed app here, so show what it carries.
+      - name: Show the signed app (signing check only)
+        if: env.EXPORT_DEST == 'export'
+        run: |
+          ls -la "$RUNNER_TEMP/export"
+          mkdir -p "$RUNNER_TEMP/ipa" && cd "$RUNNER_TEMP/ipa" && unzip -q "$RUNNER_TEMP"/export/*.ipa
+          APP="$RUNNER_TEMP/ipa/Payload/Little Missions.app"
+          echo "== App"; codesign -d --entitlements - "$APP" 2>&1 | grep -iE "application-groups|group\.|icloud|Authority" || true
+          echo "== Widget"; codesign -d --entitlements - "$APP/PlugIns/LittleMissionsWidget.appex" 2>&1 | grep -iE "application-groups|group\.|Authority" || true
+          codesign --verify --deep --strict "$APP" && echo "Signature OK"
 
       # The certificate and profile were only for this run.
       - name: Clean up signing
