@@ -62,6 +62,13 @@ jobs:
             sleep 6
             xcrun simctl io "$DEVICE" screenshot "../screenshots/$tab.png"
           done
+          # A holiday with a cricket game in the evening: no school on the plan, and the game on it.
+          for tab in today jobs; do
+            xcrun simctl terminate "$DEVICE" com.boundaryline.littlemissions || true
+            xcrun simctl launch "$DEVICE" com.boundaryline.littlemissions -startTab "$tab" -holidayDemo
+            sleep 6
+            xcrun simctl io "$DEVICE" screenshot "../screenshots/holiday-$tab.png"
+          done
           # The job timer scenes (brushing, washing, dressing, shoes) at a few moments.
           xcrun simctl terminate "$DEVICE" com.boundaryline.littlemissions || true
           xcrun simctl launch "$DEVICE" com.boundaryline.littlemissions -sceneDemo

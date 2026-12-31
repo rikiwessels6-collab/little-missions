@@ -6,6 +6,9 @@ struct LittleMissionsApp: App {
     @StateObject private var store = MissionStore()
     @ObservedObject private var sync = CloudSync.shared
     @Environment(\.scenePhase) private var scenePhase
+    /// While the app is open, check for changes from the family's phones every few
+    /// minutes, in case iCloud's "something changed" ping is late or never comes.
+    private let checkTimer = Timer.publish(every: 180, on: .main, in: .common).autoconnect()
 
     private var isScreenshotCheck: Bool {
         let args = ProcessInfo.processInfo.arguments
@@ -25,6 +28,11 @@ struct LittleMissionsApp: App {
                     ParentDemo.seed(store)
                     TeenDemo.seed(store)
                     WakeAlarm.shared.reschedule(store)
+                }
+                .onReceive(checkTimer) { _ in
+                    guard scenePhase == .active else { return }
+                    store.ensureUpcomingPlans()
+                    sync.syncNow()
                 }
                 .onChange(of: scenePhase) { _, phase in
                     if phase == .active {

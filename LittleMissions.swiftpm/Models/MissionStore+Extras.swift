@@ -24,7 +24,7 @@ extension MissionStore {
     func setPacked(_ list: KitList, item index: Int, packed: Bool, dateKey: String) {
         let key = "\(list.id.uuidString):\(index)"
         let wasAllPacked = isAllPacked(list, dateKey: dateKey)
-        change { d in
+        change(isEdit: false) { d in
             var items = d.kitPacked[dateKey] ?? []
             items.removeAll { $0 == key }
             if packed { items.append(key) }
@@ -70,7 +70,7 @@ extension MissionStore {
     /// Saves the child's photo for a job and ticks it off.
     @discardableResult
     func addProof(_ photoID: String, for tile: RoutineTile, dateKey: String) -> Bool {
-        change { d in
+        change(isEdit: false) { d in
             d.tileProofs[dateKey, default: [:]][tile.id.uuidString] = photoID
             // Keep a week of photos.
             let cutoff = DateKey.key(for: Date().addingTimeInterval(-7 * 86_400))

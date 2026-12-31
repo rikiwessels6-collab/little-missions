@@ -49,6 +49,9 @@ struct ParentPlanTab: View {
                     NavigationLink { PlannerView() } label: {
                         PlanLinkLabel(title: "Planner", detail: "Holidays, weekends and one-off events", symbol: "calendar.day.timeline.left", color: .blue)
                     }
+                    NavigationLink { PlanEditorView(target: .weekday(AppData.holidayPlanKey), title: "Holiday days") } label: {
+                        PlanLinkLabel(title: "Holiday plan", detail: "What a day at home looks like, with no school", symbol: TileBoard.holiday.icon, color: .orange)
+                    }
                     NavigationLink { MissionsListView() } label: {
                         PlanLinkLabel(title: "Missions", detail: "Step-by-step jobs and timers", symbol: "list.bullet.rectangle.fill", color: .indigo)
                     }
@@ -92,7 +95,7 @@ struct PlanDayRow: View {
 
     var body: some View {
         let key = DateKey.key(for: date)
-        let items = store.items(for: key)
+        let items = store.items(in: .date(key))
         let events = store.events(on: key)
         NavigationLink {
             PlanEditorView(target: .date(key), title: title)

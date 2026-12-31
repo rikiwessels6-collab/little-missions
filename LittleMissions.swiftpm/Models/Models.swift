@@ -331,6 +331,9 @@ extension UUID {
 struct DayPlan: Codable, Hashable {
     var dateKey: String
     var items: [PlanItem]
+    /// The usual plan this day was copied from: a weekday ("2" is Monday) or "holiday".
+    /// Nil for days saved by older versions, which were always copied from their weekday.
+    var source: String? = nil
 }
 
 // MARK: - Stars and rewards
@@ -1162,4 +1165,7 @@ enum DateKey {
         ("2", "Monday"), ("3", "Tuesday"), ("4", "Wednesday"),
         ("5", "Thursday"), ("6", "Friday"), ("7", "Saturday"), ("1", "Sunday")
     ]
+
+    /// The usual plans a parent can set: each weekday, and one for school holidays.
+    static let usualPlanNames: [(key: String, name: String)] = weekdayNames + [(AppData.holidayPlanKey, "Holidays")]
 }

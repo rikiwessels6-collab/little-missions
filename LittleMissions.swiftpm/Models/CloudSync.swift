@@ -59,6 +59,9 @@ final class CloudSync: ObservableObject {
     private weak var store: MissionStore?
     private var pushTask: Task<Void, Never>?
     private var isApplyingRemote = false
+    /// The silent "something changed" ping is asked for again once each launch,
+    /// in case the first ask failed (it was only ever asked for when linking).
+    private var subscribedThisLaunch = false
     private var queue: Task<Void, Never>?
 
     /// The latest copy of each board record this device has seen from iCloud,
@@ -303,6 +306,14 @@ final class CloudSync: ObservableObject {
     func syncNow() {
         guard Self.isAvailable, role != .off else { return }
         enqueue(nil) { [self] in
+            if !self.subscribedThisLaunch {
+                self.subscribedThisLaunch = true
+                if self.mode == .code {
+                    try? await self.codeSubscribe()
+                } else {
+                    try? await self.subscribeToChanges()
+                }
+            }
             if self.mode == .code {
                 try await self.codePull(replaceLocal: false)
                 try await self.codePush()
@@ -314,6 +325,12 @@ final class CloudSync: ObservableObject {
                 try await self.ensureShareLink()
             }
         }
+    }
+
+    /// Fetches and merges, and returns when done. For pull to refresh.
+    func refresh() async {
+        syncNow()
+        await queue?.value
     }
 
     /// Used when a silent push arrives. Returns when the fetch is finished.

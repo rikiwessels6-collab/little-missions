@@ -26,6 +26,48 @@ extension AppData {
         dayBoards[dateKey] ?? automaticBoard(for: dateKey)
     }
 
+    /// The key of the holiday plan among the usual plans.
+    static let holidayPlanKey = "holiday"
+
+    /// Which usual plan a date copies: its weekday's plan on school days,
+    /// the holiday plan on a holiday, and Saturday's plan on a weekday the planner made a weekend.
+    func planTemplateKey(for dateKey: String) -> String {
+        guard let date = DateKey.date(for: dateKey) else { return "" }
+        let weekday = DateKey.weekdayKey(for: date)
+        switch board(for: dateKey) {
+        case .holiday: return Self.holidayPlanKey
+        case .weekend: return (weekday == "1" || weekday == "7") ? weekday : "7"
+        case .school: return weekday
+        }
+    }
+
+    /// A usual plan by key. Until a holiday plan is set up, holidays use Saturday's plan.
+    func planTemplate(forKey key: String) -> [PlanItem] {
+        if key == Self.holidayPlanKey { return templates[key] ?? templates["7"] ?? [] }
+        return templates[key] ?? []
+    }
+
+    /// The day's one-off events from the planner, as items on the day's plan, so
+    /// "Cricket game, 6:00 pm" shows in Now and Then and in the plan list.
+    /// They share the event's id, which is also its job tile's id.
+    func eventPlanItems(on dateKey: String) -> [PlanItem] {
+        events(on: dateKey).map { event in
+            PlanItem(id: event.id, kind: .activity, title: event.title, icon: event.icon,
+                     minuteOfDay: event.minuteOfDay ?? Self.usualMinute(for: event.part),
+                     isChange: true, changeNote: "Special today",
+                     isDone: isTileDone(event.id, dateKey: dateKey))
+        }
+    }
+
+    /// Where an event with no time sits on the plan.
+    static func usualMinute(for part: DayPart) -> Int {
+        switch part {
+        case .morning: return 9 * 60
+        case .afterSchool: return 16 * 60
+        case .bedtime: return 18 * 60 + 30
+        }
+    }
+
     func events(on dateKey: String) -> [PlannerEvent] {
         events.filter { $0.dateKey == dateKey }
             .sorted { ($0.minuteOfDay ?? 0, $0.title) < ($1.minuteOfDay ?? 0, $1.title) }
