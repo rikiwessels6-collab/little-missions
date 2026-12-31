@@ -73,7 +73,10 @@ struct RootView: View {
 
     var body: some View {
         let args = ProcessInfo.processInfo.arguments
-        if args.contains("-sceneDemo") {
+        if args.contains("-juiceDemo") {
+            // Screenshot check for the livelier games: a goal mid-celebration.
+            JuiceDemoView()
+        } else if args.contains("-sceneDemo") {
             // Screenshot check for the job timer scenes.
             JobScenesDemoView()
         } else if let i = args.firstIndex(of: "-fairPlayDemo"), i + 1 < args.count {

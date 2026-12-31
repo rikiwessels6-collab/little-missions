@@ -69,6 +69,11 @@ jobs:
             sleep 6
             xcrun simctl io "$DEVICE" screenshot "../screenshots/holiday-$tab.png"
           done
+          # A goal in the shootout, frozen mid-celebration.
+          xcrun simctl terminate "$DEVICE" com.boundaryline.littlemissions || true
+          xcrun simctl launch "$DEVICE" com.boundaryline.littlemissions -juiceDemo
+          sleep 6
+          xcrun simctl io "$DEVICE" screenshot "../screenshots/games-goal.png"
           # The job timer scenes (brushing, washing, dressing, shoes) at a few moments.
           xcrun simctl terminate "$DEVICE" com.boundaryline.littlemissions || true
           xcrun simctl launch "$DEVICE" com.boundaryline.littlemissions -sceneDemo

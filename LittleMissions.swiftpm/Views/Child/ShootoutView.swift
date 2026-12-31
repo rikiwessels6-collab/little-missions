@@ -10,7 +10,7 @@ struct ShootoutView: View {
 
     static let gameSeconds = 20.0
 
-    enum Phase: Equatable { case ready, playing, over }
+    enum Phase: Equatable { case ready, countdown, playing, over }
     enum Shot: Equatable { case none, flying, goal, saved, wide }
 
     @State private var phase: Phase = .ready
@@ -25,6 +25,14 @@ struct ShootoutView: View {
     @State private var cheer = 0
     @State private var newBest = false
     @State private var lastTick = Date()
+    // The ball's arc and the fun around a goal.
+    @State private var flightProgress: Double = 0
+    @State private var shotStart: CGPoint = .zero
+    @State private var shotTarget: CGPoint = .zero
+    @State private var streak = 0
+    @State private var shakes = 0
+    @State private var jumps = 0
+    @State private var bursts = 0
 
     private let ticker = Timer.publish(every: 1.0 / 30.0, on: .main, in: .common).autoconnect()
 
@@ -44,6 +52,7 @@ struct ShootoutView: View {
                 Stripes().fill(Color.white.opacity(0.08)).ignoresSafeArea()
 
                 GoalNet(width: goalWidth, height: goalHeight)
+                    .netBulge(trigger: bursts, enabled: effects.animates)
                     .position(x: size.width / 2, y: goalTop + goalHeight / 2)
 
                 // The keeper slides along the goal line and dives to save.
@@ -55,27 +64,47 @@ struct ShootoutView: View {
 
                 if phase != .over {
                     PlayerFigure(mood: shot == .goal ? .cheer : (shot == .flying ? .kick : .idle), size: 120)
+                        .happyJump(trigger: jumps, height: 60)
                         .position(x: start.x - 90, y: start.y + 8)
                         .allowsHitTesting(false)
 
-                    Text("⚽️")
-                        .font(.system(size: ballSize(at: ball == .zero ? start : ball, start: start, goalLine: goalLine)))
-                        .rotationEffect(.degrees(spin))
-                        .position(ball == .zero ? start : ball)
-                        .offset(shot == .none ? drag : .zero)
-                        .gesture(shootGesture(start: start, goalLine: goalLine, goalWidth: goalWidth, keeperX: keeperX, size: size))
-                        .accessibilityLabel("Ball. Swipe up to shoot.")
+                    if shot == .none {
+                        Text("⚽️")
+                            .font(.system(size: ballSize(at: ball == .zero ? start : ball, start: start, goalLine: goalLine)))
+                            .rotationEffect(.degrees(spin))
+                            .position(ball == .zero ? start : ball)
+                            .offset(drag)
+                            .gesture(shootGesture(start: start, goalLine: goalLine, goalWidth: goalWidth, keeperX: keeperX, size: size))
+                            .accessibilityLabel("Ball. Swipe up to shoot.")
+                    } else {
+                        // Three in a row and the ball catches fire.
+                        ArcBall(progress: flightProgress, ball: "⚽️", start: shotStart, end: shotTarget,
+                                lift: goalHeight * 0.55, startSize: 64, endSize: 34, spinTurns: 2.5,
+                                trailColor: streak >= 2 ? .orange : .white, showsTrail: effects.animates)
+                    }
+                }
+
+                if bursts > 0 && effects.animates {
+                    ImpactBurst(at: shotTarget, colors: [palette.highlight, .white, .orange], radius: goalWidth * 0.32)
+                        .id(bursts)
+                    FloatUpText(text: "+1", color: palette.highlight)
+                        .position(shotTarget)
+                        .id("float-\(bursts)")
                 }
 
                 VStack {
                     header
                     Spacer()
                     if phase == .playing, let banner = bannerText {
-                        Text(banner)
-                            .font(.system(size: 48, weight: .black, design: .rounded))
-                            .foregroundStyle(.white)
-                            .shadow(radius: 6)
-                            .transition(.scale.combined(with: .opacity))
+                        VStack(spacing: 6) {
+                            SlamText(text: banner, size: shot == .goal ? 64 : 48,
+                                     color: shot == .goal ? palette.highlight : .white)
+                            if shot == .goal, let combo = comboText {
+                                SlamText(text: combo, size: 34, color: .orange)
+                            }
+                        }
+                        .id("banner-\(goals)-\(shot == .goal)")
+                        .transition(.scale.combined(with: .opacity))
                     }
                     Spacer()
                     Text(phase == .playing ? "Swipe the ball up to shoot" : " ")
@@ -85,11 +114,13 @@ struct ShootoutView: View {
                 .padding()
 
                 if phase == .ready { readyCard }
+                if phase == .countdown { GameCountdown { begin() } }
                 if phase == .over { overCard }
             }
             .onAppear { ball = start }
             .onReceive(ticker) { now in tick(now) }
         }
+        .gameShake(shakes, amount: 10)
         .celebration(trigger: cheer, confetti: true, star: false)
         .softHaptic(.success, trigger: cheer, enabled: effects.hapticsOn)
         .animation(.spring(response: 0.35, dampingFraction: 0.7), value: shot)
@@ -103,8 +134,19 @@ struct ShootoutView: View {
     private var bannerText: String? {
         switch shot {
         case .goal: return "GOAL!"
-        case .saved: return "Saved!"
+        case .saved: return "What a save!"
         case .wide: return "Just wide!"
+        default: return nil
+        }
+    }
+
+    /// A cheer for goals in a row.
+    private var comboText: String? {
+        switch streak {
+        case 2: return "2 in a row!"
+        case 3: return "HAT TRICK!"
+        case 4: return "4 in a row!"
+        case 5...: return "ON FIRE! \(streak) in a row"
         default: return nil
         }
     }
@@ -125,6 +167,9 @@ struct ShootoutView: View {
                 .font(.system(size: 34, weight: .black, design: .rounded))
                 .monospacedDigit()
                 .foregroundStyle(timeLeft <= 5 ? .yellow : .white)
+                .contentTransition(.numericText(countsDown: true))
+                .scaleEffect(timeLeft <= 5 && phase == .playing && effects.animates ? 1.25 : 1)
+                .animation(.spring(response: 0.3, dampingFraction: 0.4), value: Int(timeLeft.rounded(.up)))
                 .padding(.horizontal, 16)
                 .padding(.vertical, 8)
                 .background(.black.opacity(0.25), in: Capsule())
@@ -149,7 +194,7 @@ struct ShootoutView: View {
                 Text("Your best: \(store.data.shootoutBest)")
                     .font(.headline)
             }
-            Button("Start") { begin() }
+            Button("Start") { kickOff() }
                 .buttonStyle(BigButtonStyle(color: palette.primary, height: 64))
         }
         .padding(28)
@@ -160,14 +205,17 @@ struct ShootoutView: View {
 
     private var overCard: some View {
         VStack(spacing: 16) {
-            Text(goals == 1 ? "You scored 1 goal!" : "You scored \(goals) goals!")
-                .font(.system(size: 38, weight: .black, design: .rounded))
-                .multilineTextAlignment(.center)
-            Text(newBest ? "That's your best ever!" : "Your best: \(store.data.shootoutBest)")
-                .font(.title3.weight(.semibold))
-                .foregroundStyle(newBest ? palette.highlight : .secondary)
+            SlamText(text: goals == 1 ? "You scored 1 goal!" : "You scored \(goals) goals!",
+                     size: 38, color: palette.primary, outline: palette.highlight.opacity(0.7))
+            if newBest {
+                SlamText(text: "NEW BEST!", size: 30, color: palette.highlight, outline: .black.opacity(0.2))
+            } else {
+                Text("Your best: \(store.data.shootoutBest)")
+                    .font(.title3.weight(.semibold))
+                    .foregroundStyle(.secondary)
+            }
             HStack(spacing: 12) {
-                Button("Play again") { begin() }
+                Button("Play again") { kickOff() }
                     .buttonStyle(BigButtonStyle(color: palette.primary, height: 60))
                 Button("Done") { dismiss() }
                     .buttonStyle(BigButtonStyle(color: palette.secondary, height: 60))
@@ -181,8 +229,18 @@ struct ShootoutView: View {
 
     // MARK: Game
 
+    /// "3, 2, 1, GO!" first, unless effects are off.
+    private func kickOff() {
+        if effects.animates {
+            phase = .countdown
+        } else {
+            begin()
+        }
+    }
+
     private func begin() {
         goals = 0
+        streak = 0
         timeLeft = Self.gameSeconds
         shot = .none
         ball = .zero
@@ -208,7 +266,7 @@ struct ShootoutView: View {
         phase = .over
         newBest = store.recordShootout(goals)
         if newBest || goals > 0 { cheer += 1 }
-        SoundCue.finish.play(effects)
+        (newBest ? SoundCue.goal : SoundCue.finish).play(effects)
     }
 
     /// Where the keeper is, from the centre of the goal.
@@ -230,34 +288,51 @@ struct ShootoutView: View {
                 let dx = value.predictedEndTranslation.width
                 let travel = start.y - goalLine
                 let x = start.x + dx * travel / max(-dy, 1)
-                shoot(to: CGPoint(x: x, y: goalLine - goalWidth * 0.12), goalWidth: goalWidth, centre: size.width / 2)
+                shoot(from: start, to: CGPoint(x: x, y: goalLine - goalWidth * 0.12), goalWidth: goalWidth, centre: size.width / 2)
             }
     }
 
-    private func shoot(to target: CGPoint, goalWidth: CGFloat, centre: CGFloat) {
+    private func shoot(from start: CGPoint, to target: CGPoint, goalWidth: CGFloat, centre: CGFloat) {
+        shotStart = start
+        shotTarget = target
+        flightProgress = 0
         shot = .flying
-        SoundCue.step.play(effects)
-        withAnimation(effects.animates ? .easeOut(duration: 0.45) : nil) {
-            ball = target
-            spin += 540
+        SoundCue.whoosh.play(effects)
+        if effects.animates {
+            // A moment after the ball's arc is on screen, so the flight is seen.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.02) {
+                withAnimation(.timingCurve(0.2, 0.8, 0.4, 1, duration: 0.45)) { flightProgress = 1 }
+            }
+        } else {
+            flightProgress = 1
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.48) {
             guard phase == .playing else { return }
             let keeperX = centre + keeperOffset(goalWidth: goalWidth)
             let inGoal = abs(target.x - centre) < goalWidth * 0.48
             let reach = goalWidth * 0.13
             if !inGoal {
                 shot = .wide
+                streak = 0
+                SoundCue.boing.play(effects)
             } else if abs(target.x - keeperX) < reach {
                 shot = .saved
                 keeperDive = true
+                streak = 0
+                SoundCue.boing.play(effects)
             } else {
                 shot = .goal
+                streak += 1
                 goals += 1
                 cheer += 1
-                SoundCue.finish.play(effects)
+                SoundCue.goal.play(effects)
+                if effects.animates {
+                    bursts += 1
+                    jumps += 1
+                    shakes += 1
+                }
             }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
                 keeperDive = false
                 withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
                     ball = .zero
@@ -272,6 +347,25 @@ struct ShootoutView: View {
         let total = max(start.y - goalLine, 1)
         let progress = min(1, max(0, (start.y - point.y) / total))
         return 64 - 30 * progress
+    }
+}
+
+private struct NetPose {
+    var stretch: CGFloat = 1
+}
+
+extension View {
+    /// The net balloons back when the ball goes in, then springs into place.
+    func netBulge(trigger: Int, enabled: Bool) -> some View {
+        keyframeAnimator(initialValue: NetPose(), trigger: trigger) { view, pose in
+            view.scaleEffect(x: 1 + (pose.stretch - 1) * 0.4, y: pose.stretch, anchor: .bottom)
+        } keyframes: { _ in
+            KeyframeTrack(\.stretch) {
+                CubicKeyframe(enabled ? 1.14 : 1, duration: 0.12)
+                CubicKeyframe(enabled ? 0.95 : 1, duration: 0.14)
+                SpringKeyframe(1.0, duration: 0.5, spring: .bouncy)
+            }
+        }
     }
 }
 
