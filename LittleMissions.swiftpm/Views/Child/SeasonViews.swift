@@ -277,19 +277,38 @@ struct PackOpeningView: View {
     /// A demo card for the screenshot check.
     var demoCard: SeasonCard? = nil
 
-    enum Stage { case pack, shaking, revealed }
+    enum Stage { case pack, bursting, revealed }
+
+    /// Taps it takes to burst the pack open: each one shakes it harder and makes it glow.
+    private let tapsToOpen = 3
 
     @State private var stage: Stage = .pack
     @State private var card: SeasonCard?
-    @State private var flip: Double = 90
-    @State private var shake = false
+    @State private var taps = 0
+    @State private var shakes = 0
+    @State private var flapOff = false
+    @State private var cardIn = false
+    @State private var bursts = 0
     @State private var cheer = 0
 
     var body: some View {
         ZStack {
             LinearGradient(colors: [palette.primary.opacity(0.9), .black.opacity(0.85)], startPoint: .top, endPoint: .bottom)
                 .ignoresSafeArea()
-            VStack(spacing: 28) {
+            if stage == .revealed {
+                Sunburst(color: card?.shiny == true ? palette.highlight : .white)
+                    .ignoresSafeArea()
+                    .transition(.opacity)
+            }
+            if bursts > 0 && effects.animates {
+                GeometryReader { geo in
+                    ImpactBurst(at: CGPoint(x: geo.size.width / 2, y: geo.size.height * 0.45),
+                                colors: [palette.highlight, .white, palette.secondary],
+                                sparkCount: card?.shiny == true ? 34 : 22, radius: 240, duration: 1.2)
+                }
+                .id(bursts)
+            }
+            VStack(spacing: 24) {
                 HStack {
                     Spacer()
                     Button("Close") { dismiss() }
@@ -301,18 +320,42 @@ struct PackOpeningView: View {
                 Spacer()
                 if let card, stage == .revealed {
                     SeasonCardView(card: card, width: 300)
-                        .rotation3DEffect(.degrees(flip), axis: (x: 0, y: 1, z: 0))
-                    Text(card.shiny ? "A rare shiny card!" : "A new card for your album!")
-                        .font(.title.weight(.heavy))
-                        .foregroundStyle(.white)
+                        .shadow(color: card.shiny ? palette.highlight.opacity(0.9) : .black.opacity(0.4),
+                                radius: card.shiny ? 34 : 16)
+                        .scaleEffect(cardIn ? 1 : 0.15)
+                        .rotationEffect(.degrees(cardIn ? 0 : -540))
+                        .offset(y: cardIn ? 0 : 180)
+                    SlamText(text: card.shiny ? "A RARE SHINY CARD!" : "NEW CARD!", size: 42,
+                             color: card.shiny ? palette.highlight : .white)
+                    Text("It's in your album now.")
+                        .font(.title3.weight(.semibold))
+                        .foregroundStyle(.white.opacity(0.85))
                 } else {
                     pack
-                        .rotationEffect(.degrees(shake ? 4 : -4))
-                        .animation(stage == .shaking && effects.animates ? .easeInOut(duration: 0.09).repeatCount(8, autoreverses: true) : .default, value: shake)
-                        .onTapGesture { open() }
-                    Text("Tap the pack to open it")
-                        .font(.title2.weight(.bold))
+                        .modifier(GameShakeEffect(amount: 5 + CGFloat(taps) * 6, shakes: CGFloat(shakes)))
+                        .animation(.linear(duration: 0.35), value: shakes)
+                        .scaleEffect(stage == .bursting ? 1.3 : 1 + CGFloat(taps) * 0.05)
+                        .opacity(stage == .bursting ? 0 : 1)
+                        .animation(.spring(response: 0.3, dampingFraction: 0.45), value: taps)
+                        .animation(.easeIn(duration: 0.25), value: stage)
+                        .onTapGesture { tap() }
+                    Text(tapPrompt)
+                        .font(.title2.weight(.heavy))
                         .foregroundStyle(.white)
+                        .contentTransition(.opacity)
+                        .animation(.easeInOut(duration: 0.2), value: taps)
+                    if effects.animates {
+                        HStack(spacing: 12) {
+                            ForEach(0..<tapsToOpen, id: \.self) { i in
+                                Circle()
+                                    .fill(i < taps ? palette.highlight : .white.opacity(0.3))
+                                    .frame(width: 18, height: 18)
+                                    .scaleEffect(i < taps ? 1.3 : 1)
+                                    .animation(.spring(response: 0.3, dampingFraction: 0.4), value: taps)
+                            }
+                        }
+                        .accessibilityHidden(true)
+                    }
                 }
                 Spacer()
                 if stage == .revealed {
@@ -325,9 +368,19 @@ struct PackOpeningView: View {
         }
         .celebration(trigger: cheer, confetti: true, star: false)
         .softHaptic(.success, trigger: cheer, enabled: effects.hapticsOn)
+        .softHaptic(.impact(weight: .heavy), trigger: taps, enabled: effects.hapticsOn)
         .onAppear {
             card = demoCard ?? store.unopenedCards.first
             if demoCard != nil { reveal(animated: false) }
+        }
+    }
+
+    private var tapPrompt: String {
+        guard effects.animates else { return "Tap the pack to open it" }
+        switch taps {
+        case 0: return "Tap the pack to open it!"
+        case tapsToOpen - 1: return "One more tap!"
+        default: return "Keep tapping!"
         }
     }
 
@@ -350,43 +403,59 @@ struct PackOpeningView: View {
                         .foregroundStyle(.white.opacity(0.9))
                 }
             }
-            // The tear line along the top
+            // The tear strip along the top, which flies off when the pack bursts.
             VStack {
                 ZigZag()
                     .stroke(.white.opacity(0.8), style: StrokeStyle(lineWidth: 3, dash: [6, 4]))
                     .frame(height: 14)
                     .padding(.top, 24)
+                    .offset(y: flapOff ? -260 : 0)
+                    .rotationEffect(.degrees(flapOff ? 40 : 0))
+                    .opacity(flapOff ? 0 : 1)
                 Spacer()
             }
         }
         .frame(width: 260, height: 360)
+        // It glows brighter with each tap.
+        .shadow(color: palette.highlight.opacity(0.25 * Double(taps)), radius: 10 + CGFloat(taps) * 14)
         .shadow(color: .black.opacity(0.35), radius: 16, y: 8)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Card pack. Tap to open.")
         .accessibilityAddTraits(.isButton)
     }
 
-    private func open() {
+    private func tap() {
         guard stage == .pack, card != nil else { return }
-        SoundCue.pop.play(effects)
-        if effects.animates {
-            stage = .shaking
-            shake.toggle()
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { reveal(animated: true) }
-        } else {
+        guard effects.animates else {
+            SoundCue.pop.play(effects)
             reveal(animated: false)
+            return
         }
+        taps += 1
+        shakes += 1
+        SoundCue.pop.play(effects)
+        guard taps >= tapsToOpen else { return }
+        stage = .bursting
+        withAnimation(.easeIn(duration: 0.25)) { flapOff = true }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { reveal(animated: true) }
     }
 
     private func reveal(animated: Bool) {
         guard let card else { return }
         if demoCard == nil { store.openCard(card.id) }
-        stage = .revealed
-        flip = animated ? 90 : 0
+        withAnimation(.easeOut(duration: 0.3)) { stage = .revealed }
         if animated {
-            withAnimation(.spring(response: 0.6, dampingFraction: 0.7)) { flip = 0 }
+            cardIn = false
+            bursts += 1
+            withAnimation(.spring(response: 0.75, dampingFraction: 0.55)) { cardIn = true }
+        } else {
+            cardIn = true
         }
-        SoundCue.finish.play(effects)
+        SoundCue.sparkle.play(effects)
+        if card.shiny {
+            // A rare one gets the crowd as well.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { SoundCue.finish.play(effects) }
+        }
         if card.shiny || effects.showsConfetti { cheer += 1 }
     }
 
@@ -396,8 +465,10 @@ struct PackOpeningView: View {
             return
         }
         card = upNext
+        taps = 0
+        flapOff = false
+        cardIn = false
         stage = .pack
-        flip = 90
     }
 }
 

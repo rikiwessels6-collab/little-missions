@@ -10,7 +10,8 @@ struct TomorrowPreviewCard: View {
     var body: some View {
         let key = DateKey.tomorrow
         let items = store.items(for: key)
-        let changes = items.filter(\.isChange)
+        // Events are shown on their own just below, so they are not repeated as changes.
+        let changes = items.filter { $0.isChange && !store.isEventItem($0, on: key) }
         let board = store.board(for: key)
         let events = store.events(on: key)
         VStack(alignment: .leading, spacing: 14) {

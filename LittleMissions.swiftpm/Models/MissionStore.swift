@@ -188,8 +188,11 @@ final class MissionStore: ObservableObject {
 
     // MARK: Saving
 
-    /// `isEdit` is false for automatic changes (like making today's plan),
-    /// so they do not win over a real edit made on another device.
+    /// `isEdit` is false for automatic changes (like making today's plan) and for
+    /// the child's own ticks, stars and swaps, which are combined when syncing
+    /// anyway, so they never win over a real edit made on another device.
+    /// (Before, a tick on the iPad could make the iPad's copy "newer" than a
+    /// parent's event added a moment earlier on a phone, and the event was lost.)
     func change(isEdit: Bool = true, _ edit: (inout AppData) -> Void) {
         edit(&data)
         if isEdit { data.lastEdit = Date() }
@@ -204,6 +207,8 @@ final class MissionStore: ObservableObject {
         data = merged
         scheduleSave()
         syncProfileName()
+        // A holiday marked on a phone changes today's plan here too.
+        ensureUpcomingPlans()
     }
 
     private func scheduleSave() {
@@ -232,7 +237,9 @@ final class MissionStore: ObservableObject {
             d.templates[key] = items.filter(keep)
         }
         for (key, plan) in d.days {
-            d.days[key] = DayPlan(dateKey: plan.dateKey, items: plan.items.filter(keep))
+            var kept = plan
+            kept.items = plan.items.filter(keep)
+            d.days[key] = kept
         }
         d.tiles.removeAll { $0.icon == "\u{1F944}" || $0.title.lowercased().contains("spoon") }
         d.events.removeAll { $0.icon == "\u{1F944}" || $0.title.lowercased().contains("spoon") }
@@ -298,17 +305,24 @@ final class MissionStore: ObservableObject {
 
     // MARK: Day plans
 
-    /// Makes sure today and tomorrow have plans, copied from the weekday plan.
+    /// Makes sure today and tomorrow have plans, copied from the right usual plan:
+    /// the weekday's plan on a school day, the holiday plan on a holiday.
+    /// A day already made from the wrong one (say, a Friday later marked as a holiday)
+    /// is made again, keeping anything a grown-up added to that day.
     func ensureUpcomingPlans() {
         let calendar = Calendar.current
         for offset in 0...1 {
             guard let date = calendar.date(byAdding: .day, value: offset, to: Date()) else { continue }
             let key = DateKey.key(for: date)
-            if data.days[key] == nil {
-                let template = data.templates[DateKey.weekdayKey(for: date)] ?? []
+            let source = data.planTemplateKey(for: key)
+            if let plan = data.days[key] {
+                if let fixed = replanned(plan, dateKey: key, date: date, to: source) {
+                    change(isEdit: false) { $0.days[key] = fixed }
+                }
+            } else {
                 // Same ids on every device, so ticks match up when syncing.
-                let items = template.map { $0.copy(forDate: key) }
-                change(isEdit: false) { $0.days[key] = DayPlan(dateKey: key, items: Self.sorted(items)) }
+                let items = data.planTemplate(forKey: source).map { $0.copy(forDate: key) }
+                change(isEdit: false) { $0.days[key] = DayPlan(dateKey: key, items: Self.sorted(items), source: source) }
             }
         }
         // Keep the file small: drop plans older than 60 days.
@@ -319,12 +333,48 @@ final class MissionStore: ObservableObject {
         }
     }
 
+    /// The day's plan, with the planner's one-off events for that day in it.
     func items(for dateKey: String) -> [PlanItem] {
-        data.days[dateKey]?.items ?? []
+        let stored = data.days[dateKey]?.items ?? []
+        let events = data.eventPlanItems(on: dateKey).filter { event in !stored.contains { $0.id == event.id } }
+        return events.isEmpty ? stored : Self.sorted(stored + events)
+    }
+
+    /// True for a plan item that is one of the planner's events.
+    func isEventItem(_ item: PlanItem, on dateKey: String) -> Bool {
+        data.events.contains { $0.id == item.id && $0.dateKey == dateKey }
+    }
+
+    /// A day's plan made again from another usual plan, or nil if it already matches.
+    /// Items copied from the old usual plan go (so no "School" on a holiday);
+    /// items a grown-up added to just that day stay; ticks carry over.
+    func replanned(_ plan: DayPlan, dateKey: String, date: Date, to source: String,
+                   oldTemplate: [PlanItem]? = nil) -> DayPlan? {
+        let current = plan.source ?? DateKey.weekdayKey(for: date)
+        guard current != source || oldTemplate != nil else { return nil }
+        let old = oldTemplate ?? data.planTemplate(forKey: current)
+        let oldIDs = Set(old.map { $0.copy(forDate: dateKey).id })
+        let oldLooks = Set(old.map { "\($0.title)|\($0.minuteOfDay)" })
+        let added = plan.items.filter { !oldIDs.contains($0.id) && !oldLooks.contains("\($0.title)|\($0.minuteOfDay)") }
+        var items = data.planTemplate(forKey: source).map { template -> PlanItem in
+            var item = template.copy(forDate: dateKey)
+            if let before = plan.items.first(where: { $0.id == item.id }) {
+                item.isDone = before.isDone
+                item.doneAt = before.doneAt
+            } else if item.kind == .jobs, let part = item.jobPart {
+                let tiles = data.tiles(for: part, on: date)
+                if !tiles.isEmpty && tiles.allSatisfy({ data.isTileDone($0.id, dateKey: dateKey) }) {
+                    item.isDone = true
+                }
+            }
+            return item
+        }
+        items += added.filter { extra in !items.contains { $0.id == extra.id } }
+        return DayPlan(dateKey: dateKey, items: Self.sorted(items), source: source)
     }
 
     func templateItems(for weekdayKey: String) -> [PlanItem] {
-        data.templates[weekdayKey] ?? []
+        weekdayKey == AppData.holidayPlanKey ? data.planTemplate(forKey: weekdayKey) : (data.templates[weekdayKey] ?? [])
     }
 
     func changes(for dateKey: String) -> [PlanItem] {
@@ -347,11 +397,19 @@ final class MissionStore: ObservableObject {
     }
 
     func setDone(_ done: Bool, itemID: UUID, dateKey: String) {
+        // A planner event is ticked on the job board, where its tile lives.
+        if data.days[dateKey]?.items.contains(where: { $0.id == itemID }) != true,
+           let event = data.events.first(where: { $0.id == itemID && $0.dateKey == dateKey }),
+           let date = DateKey.date(for: dateKey),
+           let tile = data.tiles(for: event.part, on: date).first(where: { $0.id == event.id }) {
+            if isTileDone(tile.id, dateKey: dateKey) != done { setTile(tile, done: done, dateKey: dateKey) }
+            return
+        }
         if done, let item = items(for: dateKey).first(where: { $0.id == itemID }), !item.isDone,
            item.kind == .mission || item.kind == .activity {
             onTick?(item.title)
         }
-        change { d in
+        change(isEdit: false) { d in
             guard var plan = d.days[dateKey],
                   let index = plan.items.firstIndex(where: { $0.id == itemID }) else { return }
             plan.items[index].isDone = done
@@ -362,6 +420,8 @@ final class MissionStore: ObservableObject {
 
     /// Saves an item into a date plan (dateKey) or a weekday plan (weekdayKey).
     func saveItem(_ item: PlanItem, in target: PlanTarget) {
+        let before = holidayTemplateBefore(target)
+        defer { refreshHolidayDays(after: before) }
         change { d in
             var items = Self.items(in: target, data: d)
             if let index = items.firstIndex(where: { $0.id == item.id }) {
@@ -374,6 +434,8 @@ final class MissionStore: ObservableObject {
     }
 
     func deleteItems(_ ids: Set<UUID>, in target: PlanTarget) {
+        let before = holidayTemplateBefore(target)
+        defer { refreshHolidayDays(after: before) }
         change { d in
             let items = Self.items(in: target, data: d).filter { !ids.contains($0.id) }
             Self.setItems(items, in: target, data: &d)
@@ -384,16 +446,36 @@ final class MissionStore: ObservableObject {
         Self.items(in: target, data: data)
     }
 
+    /// The holiday plan before an edit to it, so today and tomorrow can follow the edit.
+    private func holidayTemplateBefore(_ target: PlanTarget) -> [PlanItem]? {
+        guard case .weekday(let key) = target, key == AppData.holidayPlanKey else { return nil }
+        return data.planTemplate(forKey: key)
+    }
+
+    /// After the holiday plan changes, holidays today and tomorrow get the new plan
+    /// (keeping ticks and anything added to just that day).
+    private func refreshHolidayDays(after before: [PlanItem]?) {
+        guard let before else { return }
+        for offset in 0...1 {
+            guard let date = Calendar.current.date(byAdding: .day, value: offset, to: Date()) else { continue }
+            let key = DateKey.key(for: date)
+            guard let plan = data.days[key], plan.source == AppData.holidayPlanKey,
+                  let fixed = replanned(plan, dateKey: key, date: date, to: AppData.holidayPlanKey, oldTemplate: before),
+                  fixed != plan else { continue }
+            change(isEdit: false) { $0.days[key] = fixed }
+        }
+    }
+
     /// Replaces a date's plan with a fresh copy of its weekday plan.
     func resetFromTemplate(dateKey: String) {
-        guard let date = DateKey.date(for: dateKey) else { return }
-        let template = data.templates[DateKey.weekdayKey(for: date)] ?? []
-        change { $0.days[dateKey] = DayPlan(dateKey: dateKey, items: Self.sorted(template.map { $0.freshCopy() })) }
+        let source = data.planTemplateKey(for: dateKey)
+        let template = data.planTemplate(forKey: source)
+        change { $0.days[dateKey] = DayPlan(dateKey: dateKey, items: Self.sorted(template.map { $0.copy(forDate: dateKey) }), source: source) }
     }
 
     /// Copies one weekday plan to other weekdays.
     func copyTemplate(from weekdayKey: String, to others: [String]) {
-        let source = data.templates[weekdayKey] ?? []
+        let source = data.planTemplate(forKey: weekdayKey)
         change { d in
             for key in others where key != weekdayKey {
                 d.templates[key] = source.map { $0.freshCopy() }
@@ -404,13 +486,13 @@ final class MissionStore: ObservableObject {
     private static func items(in target: PlanTarget, data: AppData) -> [PlanItem] {
         switch target {
         case .date(let key): return data.days[key]?.items ?? []
-        case .weekday(let key): return data.templates[key] ?? []
+        case .weekday(let key): return key == AppData.holidayPlanKey ? data.planTemplate(forKey: key) : (data.templates[key] ?? [])
         }
     }
 
     private static func setItems(_ items: [PlanItem], in target: PlanTarget, data: inout AppData) {
         switch target {
-        case .date(let key): data.days[key] = DayPlan(dateKey: key, items: items)
+        case .date(let key): data.days[key] = DayPlan(dateKey: key, items: items, source: data.days[key]?.source)
         case .weekday(let key): data.templates[key] = items
         }
     }
@@ -470,6 +552,8 @@ final class MissionStore: ObservableObject {
             let cutoff = DateKey.key(for: Date().addingTimeInterval(-30 * 86_400))
             d.dayBoards = d.dayBoards.filter { $0.key >= cutoff }
         }
+        // Today's and tomorrow's plans follow: no school on a holiday.
+        ensureUpcomingPlans()
     }
 
     /// The tiles the child sees on a date: that day's board, plus any one-off events.
@@ -515,7 +599,7 @@ final class MissionStore: ObservableObject {
     @discardableResult
     func setTile(_ tile: RoutineTile, done: Bool, dateKey: String) -> Bool {
         let wasPartDone = isPartDone(tile.part, dateKey: dateKey)
-        change { d in
+        change(isEdit: false) { d in
             var ids = d.tilesDone[dateKey] ?? []
             ids.removeAll { $0 == tile.id }
             if done { ids.append(tile.id) }
@@ -608,7 +692,7 @@ final class MissionStore: ObservableObject {
     @discardableResult
     func awardStar(_ reason: String, amount: Int = 1, key: String? = nil) -> Bool {
         if let key, data.starEvents.contains(where: { $0.key == key }) { return false }
-        change { $0.starEvents.append(StarEvent(date: Date(), reason: reason, amount: amount, key: key)) }
+        change(isEdit: false) { $0.starEvents.append(StarEvent(date: Date(), reason: reason, amount: amount, key: key)) }
         if amount > 0 { starPulse += 1 }
         return true
     }
@@ -684,7 +768,7 @@ final class MissionStore: ObservableObject {
     var recentBraveTries: [BraveTry] { data.braveTries.sorted { $0.date > $1.date } }
 
     func recordBraveTry(_ what: String) {
-        change { $0.braveTries.append(BraveTry(date: Date(), what: what)) }
+        change(isEdit: false) { $0.braveTries.append(BraveTry(date: Date(), what: what)) }
         awardStar("Brave try: \(what)", amount: 2)
         onTick?("a brave try (\(what))")
     }
@@ -692,7 +776,7 @@ final class MissionStore: ObservableObject {
     // MARK: Feelings
 
     func recordFeeling(_ feeling: Feeling) {
-        change { $0.feelingChecks.append(FeelingCheck(date: Date(), feeling: feeling)) }
+        change(isEdit: false) { $0.feelingChecks.append(FeelingCheck(date: Date(), feeling: feeling)) }
     }
 
     var recentFeelings: [FeelingCheck] { data.feelingChecks.sorted { $0.date > $1.date } }
@@ -727,7 +811,7 @@ final class MissionStore: ObservableObject {
     }
 
     func markCheerSeen(_ id: UUID) {
-        change { d in
+        change(isEdit: false) { d in
             if let index = d.cheers.firstIndex(where: { $0.id == id }) { d.cheers[index].seen = true }
         }
     }
@@ -745,7 +829,7 @@ final class MissionStore: ObservableObject {
     func unlockFact(for part: DayPart, dateKey: String) -> Int {
         let number = ScienceFacts.number(for: part, dateKey: dateKey)
         if !data.unlockedFacts.contains(number) {
-            change { $0.unlockedFacts.append(number) }
+            change(isEdit: false) { $0.unlockedFacts.append(number) }
         }
         return number
     }
@@ -778,7 +862,7 @@ final class MissionStore: ObservableObject {
         guard starTotal - starsOnHold >= reward.cost else { return nil }
         let waits = needsApproval ?? data.settings.rewardApproval
         let claim = RewardClaim(rewardID: reward.id, title: reward.title, icon: reward.icon, cost: reward.cost, date: Date(), approved: !waits)
-        change { d in
+        change(isEdit: false) { d in
             if !waits {
                 d.starEvents.append(StarEvent(date: Date(), reason: "Swapped for \(reward.title)", amount: -reward.cost, key: "claim-\(claim.id)"))
             }

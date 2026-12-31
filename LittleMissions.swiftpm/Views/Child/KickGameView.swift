@@ -39,6 +39,15 @@ struct KickGameView: View {
     @State private var movingRight = true
     @State private var cheerTick = 0
     @State private var finished = false
+    // The ball's arc, and the fun when it goes in.
+    @State private var flightProgress: Double = 0
+    @State private var kickStart: CGPoint = .zero
+    @State private var kickTarget: CGPoint = .zero
+    @State private var shakes = 0
+    @State private var jumps = 0
+    @State private var bursts = 0
+    @State private var floatText = ""
+    @State private var postsPop = false
 
     private let ticker = Timer.publish(every: 1.0 / 30.0, on: .main, in: .common).autoconnect()
 
@@ -58,24 +67,44 @@ struct KickGameView: View {
 
                 GoalPosts(sport: palette.sport, size: postSize(goalWidth), height: goalWidth * 1.4)
                     .frame(width: postSize(goalWidth), height: goalWidth)
+                    .scaleEffect(postsPop ? 1.1 : 1, anchor: .bottom)
                     .position(x: goalCentreX * size.width, y: goalY)
 
                 if !finished {
-                    // The child's player lines up the kick.
-                    PlayerFigure(mood: isFlying ? .kick : .idle, size: 130)
+                    // The child's player lines up the kick, and jumps for joy on a goal.
+                    PlayerFigure(mood: playerMood, size: 130)
+                        .happyJump(trigger: jumps, height: 70)
                         .position(x: start.x - 95, y: start.y + 5)
                         .allowsHitTesting(false)
                 }
 
                 if !finished {
-                    // The ball
-                    Text(palette.sport.playBall)
-                        .font(.system(size: ballSize(at: ballPosition, start: start)))
-                        .rotationEffect(.degrees(ballSpin))
-                        .position(ballPosition == .zero ? start : ballPosition)
-                        .offset(flight == .ready ? drag : .zero)
-                        .gesture(kickGesture(start: start, goalY: goalY, goalWidth: goalWidth, size: size))
-                        .accessibilityLabel("Ball. Swipe up to kick.")
+                    if flight == .ready {
+                        // The ball, waiting to be swiped (it wiggles a little to say "kick me").
+                        Text(palette.sport.playBall)
+                            .font(.system(size: ballSize(at: ballPosition, start: start)))
+                            .rotationEffect(.degrees(ballSpin))
+                            .gentleWobble()
+                            .position(ballPosition == .zero ? start : ballPosition)
+                            .offset(drag)
+                            .gesture(kickGesture(start: start, goalY: goalY, goalWidth: goalWidth, size: size))
+                            .accessibilityLabel("Ball. Swipe up to kick.")
+                    } else {
+                        // In the air: an arc with a trail, gold when it is going in.
+                        ArcBall(progress: flightProgress, ball: palette.sport.playBall,
+                                start: kickStart, end: kickTarget, lift: size.height * 0.16,
+                                startSize: 80, endSize: 38, spinTurns: 2,
+                                trailColor: flightOutcome == .goal ? palette.highlight : .white,
+                                showsTrail: effects.animates)
+                    }
+                }
+
+                if bursts > 0 && effects.animates {
+                    ImpactBurst(at: kickTarget, colors: [palette.highlight, .white, palette.primary])
+                        .id(bursts)
+                    FloatUpText(text: floatText, color: palette.highlight)
+                        .position(kickTarget)
+                        .id("float-\(bursts)")
                 }
 
                 VStack {
@@ -99,8 +128,10 @@ struct KickGameView: View {
             .onAppear { ballPosition = start }
             .onReceive(ticker) { _ in moveGoal() }
         }
+        .gameShake(shakes)
         .celebration(trigger: cheerTick, confetti: true, star: false)
         .softHaptic(.success, trigger: cheerTick, enabled: effects.hapticsOn)
+        .softHaptic(.impact(weight: .medium), trigger: kicksLeft, enabled: effects.hapticsOn)
         .animation(.spring(response: 0.4, dampingFraction: 0.7), value: flight)
         .animation(.spring(response: 0.5, dampingFraction: 0.75), value: finished)
     }
@@ -108,6 +139,21 @@ struct KickGameView: View {
     private var isFlying: Bool {
         if case .flying = flight { return true }
         return false
+    }
+
+    private var flightOutcome: Outcome? {
+        switch flight {
+        case .flying(_, let outcome), .result(let outcome): return outcome
+        case .ready: return nil
+        }
+    }
+
+    private var playerMood: PlayerFigure.Mood {
+        switch flight {
+        case .ready: return .idle
+        case .flying: return .kick
+        case .result(let outcome): return outcome.scored ? .cheer : .idle
+        }
     }
 
     // MARK: Pieces
@@ -175,10 +221,9 @@ struct KickGameView: View {
 
     private func resultBanner(_ outcome: Outcome) -> some View {
         VStack(spacing: 6) {
-            Text(bannerTitle(outcome))
-                .font(.system(size: 50, weight: .black, design: .rounded))
-                .foregroundStyle(outcome == .goal ? palette.primary : .primary)
-                .multilineTextAlignment(.center)
+            SlamText(text: bannerTitle(outcome), size: outcome == .miss ? 40 : 56,
+                     color: outcome == .goal ? palette.primary : .primary,
+                     outline: outcome == .goal ? palette.highlight.opacity(0.8) : .black.opacity(0.12))
             if outcome == .goal, let cheer = palette.randomCheer {
                 Text(cheer).font(.title2.bold()).foregroundStyle(palette.secondary)
             }
@@ -196,9 +241,7 @@ struct KickGameView: View {
     private var finishedCard: some View {
         VStack(spacing: 18) {
             PlayerFigure(mood: .dance, size: 140)
-            Text(finishedText)
-                .font(.largeTitle.bold())
-                .multilineTextAlignment(.center)
+            SlamText(text: finishedText, size: 38, color: palette.primary, outline: palette.highlight.opacity(0.7))
             Label("You earned a bonus star.", systemImage: "star.fill")
                 .font(.title2)
             Button("Back to my jobs") { dismiss() }
@@ -246,7 +289,7 @@ struct KickGameView: View {
                 let x = start.x + dx * travel / max(-dy, 1)
                 let target = CGPoint(x: x, y: goalY)
                 let offset = abs(x - goalCentreX * size.width)
-                kick(to: target, outcome: outcome(offset: offset, goalWidth: goalWidth))
+                kick(from: start, to: target, outcome: outcome(offset: offset, goalWidth: goalWidth))
             }
     }
 
@@ -264,24 +307,54 @@ struct KickGameView: View {
         }
     }
 
-    private func kick(to target: CGPoint, outcome: Outcome) {
+    private func kick(from start: CGPoint, to target: CGPoint, outcome: Outcome) {
         let scored = outcome.scored
         kicksLeft -= 1
-        SoundCue.step.play(effects)
+        SoundCue.whoosh.play(effects)
+        kickStart = start
+        kickTarget = target
+        flightProgress = 0
         flight = .flying(target: target, outcome: outcome)
-        withAnimation(effects.animates ? .easeOut(duration: 0.7) : nil) {
-            ballPosition = target
-            ballSpin += 540
+        if effects.animates {
+            // Fast off the boot, floating at the top, dropping in at the end.
+            // (A moment after the ball's arc is on screen, so the flight is seen.)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.02) {
+                withAnimation(.timingCurve(0.25, 0.75, 0.45, 1, duration: 0.8)) { flightProgress = 1 }
+            }
+        } else {
+            flightProgress = 1
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.75) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.84) {
             if outcome == .goal { goals += 1 }
             if outcome == .behind { behinds += 1 }
             if scored {
                 cheerTick += 1
-                SoundCue.finish.play(effects)
+                SoundCue.goal.play(effects)
+                floatText = pointsText(outcome)
+                if effects.animates {
+                    bursts += 1
+                    jumps += 1
+                    if outcome == .goal { shakes += 1 }
+                    withAnimation(.spring(response: 0.18, dampingFraction: 0.35)) { postsPop = true }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+                        withAnimation(.spring(response: 0.4, dampingFraction: 0.4)) { postsPop = false }
+                    }
+                }
+            } else {
+                SoundCue.boing.play(effects)
             }
             flight = .result(outcome)
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.4) { nextKick() }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) { nextKick() }
+        }
+    }
+
+    /// What floats up from the posts when it goes in.
+    private func pointsText(_ outcome: Outcome) -> String {
+        switch (palette.sport, outcome) {
+        case (.afl, .goal): return "+6"
+        case (_, .behind): return "+1"
+        case (.league, _): return "+2"
+        default: return "+1"
         }
     }
 
@@ -289,6 +362,8 @@ struct KickGameView: View {
         if kicksLeft == 0 {
             store.awardStar("Bonus star from kicking for goal", key: bonusKey)
             finished = true
+            cheerTick += 1
+            SoundCue.finish.play(effects)
             return
         }
         withAnimation(.spring(response: 0.4, dampingFraction: 0.8)) {

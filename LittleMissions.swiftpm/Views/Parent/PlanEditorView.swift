@@ -40,7 +40,8 @@ struct PlanEditorView: View {
 
             if case .date(let key) = target {
                 Section {
-                    Button("Start this day again from the usual \(DateKey.dayName(for: key)) plan") {
+                    Button(store.board(for: key) == .holiday ? "Start this day again from the usual holiday plan"
+                           : "Start this day again from the usual \(DateKey.dayName(for: key)) plan") {
                         confirmReset = true
                     }
                 }
@@ -240,7 +241,7 @@ struct CopyPlanSheet: View {
     var body: some View {
         NavigationStack {
             List {
-                ForEach(DateKey.weekdayNames.filter { $0.key != sourceKey }, id: \.key) { day in
+                ForEach(DateKey.usualPlanNames.filter { $0.key != sourceKey }, id: \.key) { day in
                     Button {
                         if chosen.contains(day.key) { chosen.remove(day.key) } else { chosen.insert(day.key) }
                     } label: {

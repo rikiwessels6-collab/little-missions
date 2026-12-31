@@ -53,6 +53,8 @@ struct BoardView: View {
                     .padding()
                 }
             }
+            // Pull down to fetch the latest from the family's phones.
+            .refreshable { await CloudSync.shared.refresh() }
         }
         .celebration(trigger: celebrate, confetti: confettiOn)
         .softHaptic(.success, trigger: doneTick, enabled: effects.hapticsOn)

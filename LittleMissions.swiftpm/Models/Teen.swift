@@ -217,13 +217,13 @@ extension MissionStore {
     func addMoney(_ cents: Int, reason: String, key: String? = nil) {
         guard cents > 0 else { return }
         if let key, data.moneyEvents.contains(where: { $0.key == key }) { return }
-        change { $0.moneyEvents.append(MoneyEvent(date: Date(), reason: reason, cents: cents, key: key)) }
+        change(isEdit: false) { $0.moneyEvents.append(MoneyEvent(date: Date(), reason: reason, cents: cents, key: key)) }
     }
 
     /// Takes back money for a tick she undid herself the same day.
     func removeMoney(key: String) {
         guard data.moneyEvents.contains(where: { $0.key == key }) else { return }
-        change { $0.moneyEvents.removeAll { $0.key == key } }
+        change(isEdit: false) { $0.moneyEvents.removeAll { $0.key == key } }
     }
 
     var recentMoney: [MoneyEvent] {
