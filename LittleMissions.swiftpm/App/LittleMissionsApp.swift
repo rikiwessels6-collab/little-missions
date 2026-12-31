@@ -6,6 +6,9 @@ struct LittleMissionsApp: App {
     @StateObject private var store = MissionStore()
     @ObservedObject private var sync = CloudSync.shared
     @Environment(\.scenePhase) private var scenePhase
+    /// While the app is open, check for changes from the family's phones every few
+    /// minutes, in case iCloud's "something changed" ping is late or never comes.
+    private let checkTimer = Timer.publish(every: 180, on: .main, in: .common).autoconnect()
 
     private var isScreenshotCheck: Bool {
         let args = ProcessInfo.processInfo.arguments
@@ -26,12 +29,16 @@ struct LittleMissionsApp: App {
                     TeenDemo.seed(store)
                     WakeAlarm.shared.reschedule(store)
                 }
+                .onReceive(checkTimer) { _ in
+                    guard scenePhase == .active else { return }
+                    store.ensureUpcomingPlans()
+                    sync.syncNow()
+                }
                 .onChange(of: scenePhase) { _, phase in
                     if phase == .active {
                         store.ensureUpcomingPlans()
                         sync.syncNow()
                         WakeAlarm.shared.reschedule(store)
-                        store.refreshWidget()
                     } else if phase == .background {
                         // On the shared iPad, a teen's board locks again when the iPad sleeps.
                         if sync.role != .parent && UserDefaults.standard.string(forKey: "device.purpose") != "parent" {
@@ -65,7 +72,10 @@ struct RootView: View {
 
     var body: some View {
         let args = ProcessInfo.processInfo.arguments
-        if args.contains("-sceneDemo") {
+        if args.contains("-juiceDemo") {
+            // Screenshot check for the livelier games: a goal mid-celebration.
+            JuiceDemoView()
+        } else if args.contains("-sceneDemo") {
             // Screenshot check for the job timer scenes.
             JobScenesDemoView()
         } else if let i = args.firstIndex(of: "-fairPlayDemo"), i + 1 < args.count {

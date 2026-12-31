@@ -96,7 +96,7 @@ extension MissionStore {
     @discardableResult
     func doBounty(_ bounty: Bounty, dateKey: String = DateKey.today) -> Bool {
         guard !isBountyDone(bounty.id, dateKey: dateKey) else { return false }
-        change { d in
+        change(isEdit: false) { d in
             var ids = d.bountyDone[dateKey] ?? []
             ids.append(bounty.id)
             d.bountyDone[dateKey] = ids
@@ -146,7 +146,7 @@ extension MissionStore {
     }
 
     func markGoalJarGiven() {
-        change { d in d.goalJar?.givenAt = Date() }
+        change(isEdit: false) { d in d.goalJar?.givenAt = Date() }
     }
 
     // MARK: Routine packs

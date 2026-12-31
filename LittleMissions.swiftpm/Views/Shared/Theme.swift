@@ -157,6 +157,12 @@ enum SoundCue {
     case finish
     /// A soft click for picking something.
     case pop
+    /// Games: a kick, a goal, a friendly miss, a card reveal and the starting whistle.
+    case whoosh
+    case goal
+    case boing
+    case sparkle
+    case whistle
 
     /// Short sounds made in code (see ToneSynth). They play as system sounds,
     /// so the iPad's silent switch and volume mute them, and only when the
@@ -176,6 +182,11 @@ enum SoundCue {
         case .step: return 1057
         case .finish: return 1025
         case .pop: return 1104
+        case .whoosh: return 1104
+        case .goal: return 1025
+        case .boing: return 1057
+        case .sparkle: return 1025
+        case .whistle: return 1057
         }
     }
 
@@ -184,6 +195,11 @@ enum SoundCue {
         case .step: return "lm-tick-v1.wav"
         case .finish: return "lm-cheer-v1.wav"
         case .pop: return "lm-pop-v1.wav"
+        case .whoosh: return "lm-whoosh-v1.wav"
+        case .goal: return "lm-goal-v1.wav"
+        case .boing: return "lm-boing-v1.wav"
+        case .sparkle: return "lm-sparkle-v1.wav"
+        case .whistle: return "lm-whistle-v1.wav"
         }
     }
 
@@ -192,6 +208,11 @@ enum SoundCue {
         case .step: return ToneSynth.tick()
         case .finish: return ToneSynth.cheer()
         case .pop: return ToneSynth.pop()
+        case .whoosh: return ToneSynth.whoosh()
+        case .goal: return ToneSynth.goal()
+        case .boing: return ToneSynth.boing()
+        case .sparkle: return ToneSynth.sparkle()
+        case .whistle: return ToneSynth.whistle()
         }
     }
 }
@@ -224,7 +245,7 @@ final class SoundCueBank: @unchecked Sendable {
     /// Makes the sounds ahead of the first tick, so it is not late.
     func warmUp() {
         DispatchQueue.global(qos: .utility).async {
-            for cue in [SoundCue.step, .finish, .pop] { _ = self.soundID(for: cue) }
+            for cue in [SoundCue.step, .finish, .pop, .whoosh, .goal, .boing, .sparkle, .whistle] { _ = self.soundID(for: cue) }
         }
     }
 }

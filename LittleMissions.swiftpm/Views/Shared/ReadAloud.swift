@@ -374,7 +374,11 @@ enum ReadAloudText {
             return "Everything on today's plan is done."
         }
         var text = "Now: \(now.title), at \(now.timeText)."
-        if now.isChange { text += " This is different today. \(now.changeNote)" }
+        if store.isEventItem(now, on: dateKey) {
+            text += " Something special today!"
+        } else if now.isChange {
+            text += " This is different today. \(now.changeNote)"
+        }
         if let then = store.thenItem(for: dateKey) {
             text += " Then: \(then.title), at \(then.timeText)."
         }
@@ -390,13 +394,15 @@ enum ReadAloudText {
         let boardText = "It's a \(store.board(for: key).dayName). "
         guard !items.isEmpty else { return "Tomorrow is \(day). " + boardText + eventText }
         var text = "Tomorrow is \(day). " + boardText + eventText
-        let changes = items.filter(\.isChange)
+        // Events were said already, in "Coming up".
+        let changes = items.filter { $0.isChange && !store.isEventItem($0, on: key) }
         if changes.isEmpty {
             text += "It is a normal \(day). "
         } else {
             text += "Something is different. " + changes.map { "\($0.title) at \($0.timeText). \($0.changeNote)" }.joined(separator: " ") + " "
         }
-        text += "The plan is: " + list(items.map { "\($0.title) at \($0.timeText)" }) + "."
+        let usual = items.filter { !store.isEventItem($0, on: key) }
+        if !usual.isEmpty { text += "The plan is: " + list(usual.map { "\($0.title) at \($0.timeText)" }) + "." }
         return text
     }
 

@@ -212,9 +212,10 @@ struct ParentHomeView: View {
                 }
 
                 Section {
-                    ForEach(DateKey.weekdayNames, id: \.key) { day in
+                    ForEach(DateKey.usualPlanNames, id: \.key) { day in
                         NavigationLink {
-                            PlanEditorView(target: .weekday(day.key), title: "Every \(day.name)")
+                            PlanEditorView(target: .weekday(day.key),
+                                           title: day.key == AppData.holidayPlanKey ? "Holiday days" : "Every \(day.name)")
                         } label: {
                             HStack {
                                 Text(day.name)
@@ -227,7 +228,7 @@ struct ParentHomeView: View {
                 } header: {
                     Text("Usual week")
                 } footer: {
-                    Text("Each new day starts as a copy of its usual weekday plan.")
+                    Text("Each new day starts as a copy of its usual weekday plan. Days marked as holidays in the planner use the Holidays plan instead, so school never shows on a holiday.")
                 }
 
                 Section("Missions and rewards") {

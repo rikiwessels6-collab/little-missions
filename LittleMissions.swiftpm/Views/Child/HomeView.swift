@@ -90,6 +90,15 @@ struct HomeView: View {
             SoundCueBank.shared.warmUp()
             // Lets the automatic screenshot check open a screen: -startTab today
             let args = ProcessInfo.processInfo.arguments
+            if args.contains("-holidayDemo") {
+                // Screenshot check: today is a holiday with a cricket game in the evening.
+                let today = DateKey.today
+                store.setBoard(.holiday, for: [today])
+                if !store.events(on: today).contains(where: { $0.title == "Cricket game" }) {
+                    store.saveEvent(PlannerEvent(dateKey: today, title: "Cricket game", icon: "🏏",
+                                                 minuteOfDay: 18 * 60, part: .bedtime))
+                }
+            }
             if let i = args.firstIndex(of: "-startTab"), i + 1 < args.count {
                 switch args[i + 1] {
                 case "today": whatsNext = .today

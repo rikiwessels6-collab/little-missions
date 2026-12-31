@@ -122,13 +122,13 @@ struct FlyingStar: View {
             .font(.system(size: size))
             .foregroundStyle(palette.highlight)
             .shadow(color: palette.highlight.opacity(0.6), radius: 10)
-            .scaleEffect(phase == 0 ? 0.2 : (phase == 1 ? 1.2 : 0.5))
-            .rotationEffect(.degrees(phase == 0 ? 0 : (phase == 1 ? 20 : 200)))
+            .scaleEffect(phase == 0 ? 0.2 : (phase == 1 ? 1.45 : 0.5))
+            .rotationEffect(.degrees(phase == 0 ? -40 : (phase == 1 ? 15 : 220)))
             .offset(y: phase == 2 ? -260 : 0)
             .opacity(phase == 2 ? 0 : 1)
             .onAppear {
                 guard effects.animates else { phase = 2; return }
-                withAnimation(.spring(response: 0.4, dampingFraction: 0.5)) { phase = 1 }
+                withAnimation(.spring(response: 0.4, dampingFraction: 0.38)) { phase = 1 }
                 withAnimation(.easeIn(duration: 0.7).delay(0.6)) { phase = 2 }
             }
             .allowsHitTesting(false)
@@ -145,6 +145,7 @@ struct CelebrationOverlay: ViewModifier {
     var withConfetti: Bool = true
     var withStar: Bool = true
     @Environment(\.effects) private var effects
+    @Environment(\.palette) private var palette
     @State private var shownTrigger: Int?
 
     func body(content: Content) -> some View {
@@ -156,6 +157,13 @@ struct CelebrationOverlay: ViewModifier {
                             ConfettiBurst()
                         }
                         if withStar {
+                            if effects.showsConfetti {
+                                // A pop of rings and little stars behind the big star.
+                                GeometryReader { geo in
+                                    ImpactBurst(at: CGPoint(x: geo.size.width / 2, y: geo.size.height / 2),
+                                                colors: [palette.highlight] + palette.confetti, sparkCount: 16, radius: 150)
+                                }
+                            }
                             FlyingStar()
                         }
                     }

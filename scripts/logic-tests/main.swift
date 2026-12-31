@@ -101,7 +101,9 @@ func testWavHeader() {
 }
 
 func testCuesAreShortAndInRange() {
-    for (name, cue) in [("tick", ToneSynth.tick()), ("cheer", ToneSynth.cheer()), ("pop", ToneSynth.pop())] {
+    for (name, cue) in [("tick", ToneSynth.tick()), ("cheer", ToneSynth.cheer()), ("pop", ToneSynth.pop()),
+                        ("whoosh", ToneSynth.whoosh()), ("goal", ToneSynth.goal()), ("boing", ToneSynth.boing()),
+                        ("sparkle", ToneSynth.sparkle()), ("whistle", ToneSynth.whistle())] {
         let seconds = Double(cue.count) / Double(ToneSynth.sampleRate)
         let loudest = cue.reduce(Float(0)) { max($0, abs($1)) }
         check(seconds > 0 && seconds < 2, "testCuesAreShort \(name)", "got \(seconds)s")
