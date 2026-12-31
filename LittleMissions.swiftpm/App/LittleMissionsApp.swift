@@ -39,7 +39,6 @@ struct LittleMissionsApp: App {
                         store.ensureUpcomingPlans()
                         sync.syncNow()
                         WakeAlarm.shared.reschedule(store)
-                        store.refreshWidget()
                     } else if phase == .background {
                         // On the shared iPad, a teen's board locks again when the iPad sleeps.
                         if sync.role != .parent && UserDefaults.standard.string(forKey: "device.purpose") != "parent" {
