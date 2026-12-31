@@ -247,7 +247,7 @@ struct FloatUpText: View {
 // MARK: - Screen shake
 
 /// Shakes a view side to side. Animate `shakes` up by one for one shake.
-struct ShakeEffect: GeometryEffect {
+struct GameShakeEffect: GeometryEffect {
     var amount: CGFloat = 12
     var shakes: CGFloat
 
@@ -266,7 +266,7 @@ struct ShakeEffect: GeometryEffect {
 extension View {
     /// A short shake each time `count` goes up (nothing when effects are off).
     func gameShake(_ count: Int, amount: CGFloat = 12) -> some View {
-        modifier(ShakeEffect(amount: amount, shakes: CGFloat(count)))
+        modifier(GameShakeEffect(amount: amount, shakes: CGFloat(count)))
             .animation(.linear(duration: 0.45), value: count)
     }
 }

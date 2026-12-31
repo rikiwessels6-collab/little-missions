@@ -332,7 +332,7 @@ struct PackOpeningView: View {
                         .foregroundStyle(.white.opacity(0.85))
                 } else {
                     pack
-                        .modifier(ShakeEffect(amount: 5 + CGFloat(taps) * 6, shakes: CGFloat(shakes)))
+                        .modifier(GameShakeEffect(amount: 5 + CGFloat(taps) * 6, shakes: CGFloat(shakes)))
                         .animation(.linear(duration: 0.35), value: shakes)
                         .scaleEffect(stage == .bursting ? 1.3 : 1 + CGFloat(taps) * 0.05)
                         .opacity(stage == .bursting ? 0 : 1)
