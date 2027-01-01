@@ -46,6 +46,8 @@ struct LittleMissionsApp: App {
                             store.handBack()
                         }
                         store.saveNow()
+                        // Send anything changed in the last moments before sleeping.
+                        sync.sendBeforeSleep()
                     }
                 }
         }

@@ -32,6 +32,13 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
     func userNotificationCenter(_ center: UNUserNotificationCenter,
                                 willPresent notification: UNNotification,
                                 withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
+        // iCloud's own plain "something new" alert: while the app is open, fetch instead,
+        // and the detailed alert ("Jackson ticked off…") shows in its place.
+        if notification.request.trigger is UNPushNotificationTrigger {
+            Task { @MainActor in CloudSync.shared.syncNow() }
+            completionHandler([])
+            return
+        }
         completionHandler([.banner, .sound])
     }
 

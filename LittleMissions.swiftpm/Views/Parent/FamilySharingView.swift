@@ -13,6 +13,7 @@ struct FamilySharingView: View {
     var body: some View {
         List {
             statusSection
+            boardsSection
 
             switch sync.role {
             case .off:
@@ -192,6 +193,44 @@ struct FamilySharingView: View {
     private var isWorking: Bool {
         if case .working = sync.status { return true }
         return false
+    }
+
+    /// Each child's board: when this device last sent and fetched it, or what went wrong.
+    @ViewBuilder
+    private var boardsSection: some View {
+        if sync.role != .off {
+            Section {
+                ForEach(store.profiles) { profile in
+                    let info = sync.recordName(forChild: profile.id).flatMap { sync.boardSync[$0] }
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("\(profile.icon) \(profile.name.isEmpty ? "Child" : profile.name)")
+                            .font(.headline)
+                        if let problem = info?.problem {
+                            Label(problem, systemImage: "exclamationmark.triangle.fill")
+                                .font(.footnote)
+                                .foregroundStyle(.orange)
+                        }
+                        Text(Self.timesText(info))
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                    .accessibilityElement(children: .combine)
+                }
+            } header: {
+                Text("Each child's board on this device")
+            } footer: {
+                Text("Sent means this device's changes reached iCloud. Fetched means it has the family's latest copy.")
+            }
+        }
+    }
+
+    static func timesText(_ info: CloudSync.BoardSync?) -> String {
+        func time(_ date: Date?) -> String {
+            guard let date else { return "not yet" }
+            return date.formatted(date: .omitted, time: .shortened)
+        }
+        guard let info else { return "Not synced since the app opened" }
+        return "Sent \(time(info.sent)) · Fetched \(time(info.fetched))"
     }
 
     @ViewBuilder

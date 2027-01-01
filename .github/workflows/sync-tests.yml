@@ -1,11 +1,11 @@
-name: Sync audit
+name: Sync tests
 
-# Runs the two-device sync stories in scripts/sync-tests on an iPad simulator.
-# Read-only: builds nothing for TestFlight and never touches iCloud.
+# Runs the two- and three-device sync stories in scripts/sync-tests on an iPad simulator,
+# with the app's own merge code. Builds nothing for TestFlight and never touches iCloud.
 on:
   push:
-    branches: [claude/project-thread-vst48o]
-    paths: [scripts/sync-tests/**, .github/workflows/sync-tests.yml]
+    branches: ["claude/**", "main"]
+  pull_request:
   workflow_dispatch:
 
 jobs:
@@ -31,5 +31,5 @@ jobs:
           echo "Device: $DEVICE"
           xcrun simctl boot "$DEVICE"
           xcrun simctl bootstatus "$DEVICE" -b
+          set -o pipefail
           xcrun simctl spawn "$DEVICE" "$RUNNER_TEMP/sync-audit" | tee "$RUNNER_TEMP/audit.txt"
-          grep -q "gaps found" "$RUNNER_TEMP/audit.txt"
