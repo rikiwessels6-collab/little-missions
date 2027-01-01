@@ -8,6 +8,10 @@ import WidgetKit
 extension MissionStore {
     /// Today's and tomorrow's jobs, with what's ticked.
     func widgetSnapshot(now: Date = Date()) -> WidgetSnapshot {
+        widgetSnapshot(of: data, now: now)
+    }
+
+    func widgetSnapshot(of data: AppData, now: Date = Date()) -> WidgetSnapshot {
         let tomorrow = Calendar.current.date(byAdding: .day, value: 1, to: now) ?? now
         let days = [now, tomorrow].map { date -> WidgetSnapshot.Day in
             let key = DateKey.key(for: date)
@@ -29,9 +33,16 @@ extension MissionStore {
     func refreshWidget() {
         guard WidgetSnapshot.fileURL != nil else { return }
         // The widget follows the younger child's jobs. While a teen board is
-        // open on the shared iPad, leave the widget showing the last child's.
-        guard !isTeen else { return }
-        let snapshot = widgetSnapshot()
+        // open on the shared iPad, it shows the last child's board, kept up to date
+        // when a phone changes it.
+        let source: AppData
+        if isTeen {
+            guard let id = handBackProfileID, let other = storedData(for: id) else { return }
+            source = other
+        } else {
+            source = data
+        }
+        let snapshot = widgetSnapshot(of: source)
         guard snapshot != WidgetSnapshot.load(), snapshot.save() else { return }
         #if canImport(WidgetKit)
         WidgetCenter.shared.reloadAllTimelines()

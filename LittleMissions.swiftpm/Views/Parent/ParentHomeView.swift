@@ -11,6 +11,7 @@ struct ParentHomeView: View {
     @State private var setupTarget: SetupTarget?
     @State private var confirmParentDevice = false
     @Environment(\.palette) private var palette
+    @ObservedObject private var sync = CloudSync.shared
 
     var body: some View {
         if embedded {
@@ -31,6 +32,21 @@ struct ParentHomeView: View {
     /// waiting for them, and everything else under More.
     private var list: some View {
         List {
+            // Family sync isn't working on this device: say so here, where a grown-up looks.
+            if sync.role != .off, case .failed(let text) = sync.status {
+                Section {
+                    Button { shortcut = .family } label: {
+                        Label {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text("Family sync needs a look").font(.headline)
+                                Text(text).font(.footnote).foregroundStyle(.secondary)
+                            }
+                        } icon: {
+                            Image(systemName: "exclamationmark.icloud.fill").foregroundStyle(.orange)
+                        }
+                    }
+                }
+            }
             Section {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 12)], spacing: 12) {
                     bigLink("Edit board", icon: "square.grid.2x2.fill", color: palette.primary, to: .board)

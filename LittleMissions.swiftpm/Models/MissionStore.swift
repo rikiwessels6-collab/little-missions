@@ -134,14 +134,37 @@ final class MissionStore: ObservableObject {
         }
     }
 
-    /// Removes a child and their board from this device. The first child stays.
+    /// Removes a child. The first child stays. Their board is kept, marked as removed,
+    /// so the removal reaches every device (and the child doesn't come back from iCloud).
     func removeProfile(_ id: String) {
         guard id != ChildProfile.mainID else { return }
         if id == profileID { switchProfile(to: ChildProfile.mainID) }
+        if var board = storedData(for: id) {
+            let before = board
+            board.settings.removedAt = Date()
+            SyncMerge.recordChanges(from: before, to: &board)
+            board.lastEdit = Date()
+            if let raw = try? JSONEncoder.app.encode(board) {
+                try? raw.write(to: Self.fileURL(for: id), options: [.atomic])
+            }
+            inactiveCache[id] = board
+        }
+        forgetProfile(id)
+        onLocalChange?()
+    }
+
+    /// Children removed on any device. Their boards are still sent, so the removal spreads.
+    var removedProfileIDs: [String] {
+        UserDefaults.standard.stringArray(forKey: "profiles.removed") ?? []
+    }
+
+    private func forgetProfile(_ id: String) {
+        var removed = removedProfileIDs
+        if !removed.contains(id) { removed.append(id) }
+        UserDefaults.standard.set(removed, forKey: "profiles.removed")
         profiles.removeAll { $0.id == id }
-        inactiveCache[id] = nil
-        try? FileManager.default.removeItem(at: Self.fileURL(for: id))
         saveProfileList()
+        boardsRevision += 1
     }
 
     /// Another child's saved board (for sync). The active child's comes from `data`.
@@ -162,6 +185,12 @@ final class MissionStore: ObservableObject {
         }
         inactiveCache[id] = merged
         boardsRevision += 1
+        // Removed on some device: remove here too, and never add them back.
+        refreshWidget()
+        if merged.settings.removedAt != nil || removedProfileIDs.contains(id) {
+            if profiles.contains(where: { $0.id == id }) { forgetProfile(id) }
+            return
+        }
         let name = merged.settings.childName
         if let index = profiles.firstIndex(where: { $0.id == id }) {
             let icon = merged.settings.childIcon ?? profiles[index].icon
@@ -174,6 +203,12 @@ final class MissionStore: ObservableObject {
             profiles.append(ChildProfile(id: id, name: name, icon: merged.settings.childIcon ?? "🙂"))
             saveProfileList()
         }
+    }
+
+    /// A photo arrived from another device: redraw anything showing it.
+    func photosArrived() {
+        boardsRevision += 1
+        objectWillChange.send()
     }
 
     /// Keeps the child's name on the profile list in step with settings.
@@ -193,9 +228,18 @@ final class MissionStore: ObservableObject {
     /// anyway, so they never win over a real edit made on another device.
     /// (Before, a tick on the iPad could make the iPad's copy "newer" than a
     /// parent's event added a moment earlier on a phone, and the event was lost.)
-    func change(isEdit: Bool = true, _ edit: (inout AppData) -> Void) {
-        edit(&data)
-        if isEdit { data.lastEdit = Date() }
+    ///
+    /// Every change made here notes when each changed thing changed (see SyncMerge), so
+    /// the newest change to each thing wins when devices sync. `auto` is for changes the
+    /// app makes by itself (making today's plan, tidying old history): those are not
+    /// noted, so they never win over something a person did on another device.
+    func change(isEdit: Bool = true, auto: Bool = false, _ edit: (inout AppData) -> Void) {
+        let before = data
+        var after = data
+        edit(&after)
+        if !auto { SyncMerge.recordChanges(from: before, to: &after) }
+        if isEdit && !auto { after.lastEdit = Date() }
+        data = after
         scheduleSave()
         onLocalChange?()
     }
@@ -207,6 +251,13 @@ final class MissionStore: ObservableObject {
         data = merged
         scheduleSave()
         syncProfileName()
+        // This child was removed on another device: remove them here too.
+        if merged.settings.removedAt != nil && profileID != ChildProfile.mainID {
+            let id = profileID
+            switchProfile(to: ChildProfile.mainID)
+            forgetProfile(id)
+            return
+        }
         // A holiday marked on a phone changes today's plan here too.
         ensureUpcomingPlans()
     }
@@ -310,6 +361,9 @@ final class MissionStore: ObservableObject {
     /// A day already made from the wrong one (say, a Friday later marked as a holiday)
     /// is made again, keeping anything a grown-up added to that day.
     func ensureUpcomingPlans() {
+        // A parent's phone waits for the family's copy before making plans from its own
+        // usual plans, which may be out of date (that made two copies of some items).
+        guard !waitsForFamilyCopy else { return }
         let calendar = Calendar.current
         for offset in 0...1 {
             guard let date = calendar.date(byAdding: .day, value: offset, to: Date()) else { continue }
@@ -317,20 +371,43 @@ final class MissionStore: ObservableObject {
             let source = data.planTemplateKey(for: key)
             if let plan = data.days[key] {
                 if let fixed = replanned(plan, dateKey: key, date: date, to: source) {
-                    change(isEdit: false) { $0.days[key] = fixed }
+                    change(isEdit: false, auto: true) { $0.days[key] = fixed }
                 }
             } else {
                 // Same ids on every device, so ticks match up when syncing.
                 let items = data.planTemplate(forKey: source).map { $0.copy(forDate: key) }
-                change(isEdit: false) { $0.days[key] = DayPlan(dateKey: key, items: Self.sorted(items), source: source) }
+                change(isEdit: false, auto: true) { $0.days[key] = DayPlan(dateKey: key, items: Self.sorted(items), source: source) }
             }
         }
         // Keep the file small: drop plans older than 60 days.
         let cutoff = DateKey.key(for: calendar.date(byAdding: .day, value: -60, to: Date()) ?? Date())
         let old = data.days.keys.filter { $0 < cutoff }
         if !old.isEmpty {
-            change(isEdit: false) { d in old.forEach { d.days.removeValue(forKey: $0) } }
+            change(isEdit: false, auto: true) { d in old.forEach { d.days.removeValue(forKey: $0) } }
         }
+        trimOldHistory()
+    }
+
+    /// Set on a linked parent's phone until the first fetch from the family this launch.
+    var waitsForFamilyCopy = UserDefaults.standard.string(forKey: "sync.role") == "parent"
+
+    /// Keeps the board small: history nobody looks at any more is let go.
+    /// (Stars and ticks stay, so totals and streaks never change.)
+    func trimOldHistory(now: Date = Date()) {
+        let trimmed = Self.trimmingOldHistory(data, now: now)
+        if trimmed != data { change(isEdit: false, auto: true) { $0 = trimmed } }
+    }
+
+    nonisolated static func trimmingOldHistory(_ input: AppData, now: Date = Date()) -> AppData {
+        var d = input
+        let year = now.addingTimeInterval(-365 * 86_400)
+        let halfYear = now.addingTimeInterval(-182 * 86_400)
+        d.feelingChecks.removeAll { $0.date < year }
+        d.braveTries.removeAll { $0.date < year }
+        d.cheers.removeAll { $0.seen && $0.date < halfYear }
+        let proofCutoff = DateKey.key(for: halfYear)
+        d.tileProofs = d.tileProofs.filter { $0.key >= proofCutoff }
+        return d
     }
 
     /// The day's plan, with the planner's one-off events for that day in it.
@@ -462,7 +539,7 @@ final class MissionStore: ObservableObject {
             guard let plan = data.days[key], plan.source == AppData.holidayPlanKey,
                   let fixed = replanned(plan, dateKey: key, date: date, to: AppData.holidayPlanKey, oldTemplate: before),
                   fixed != plan else { continue }
-            change(isEdit: false) { $0.days[key] = fixed }
+            change(isEdit: false, auto: true) { $0.days[key] = fixed }
         }
     }
 

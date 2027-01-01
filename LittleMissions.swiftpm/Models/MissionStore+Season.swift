@@ -13,7 +13,7 @@ extension MissionStore {
     /// Saves this week as the first season's start, so it stays put.
     func ensureSeasonStart() {
         guard data.seasonStarts.isEmpty else { return }
-        change(isEdit: false) { $0.seasonStarts = [SeasonPlay.weekKey(of: Date())] }
+        change(isEdit: false, auto: true) { $0.seasonStarts = [SeasonPlay.weekKey(of: Date())] }
     }
 
     var seasonRounds: Int { data.settings.seasonRounds }

@@ -1,0 +1,35 @@
+name: Sync tests
+
+# Runs the two- and three-device sync stories in scripts/sync-tests on an iPad simulator,
+# with the app's own merge code. Builds nothing for TestFlight and never touches iCloud.
+on:
+  push:
+    branches: ["claude/**", "main"]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  audit:
+    runs-on: macos-15-intel
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build the sync audit with the app's own code
+        shell: bash
+        run: |
+          SDK=$(xcrun --sdk iphonesimulator --show-sdk-path)
+          find LittleMissions.swiftpm -name '*.swift' ! -name Package.swift ! -name LittleMissionsApp.swift -print0 \
+            | xargs -0 xcrun swiftc -parse-as-library -swift-version 5 \
+                -sdk "$SDK" -target x86_64-apple-ios17.0-simulator \
+                scripts/sync-tests/SyncTests.swift -o "$RUNNER_TEMP/sync-audit"
+
+      - name: Run it on a simulator
+        shell: bash
+        run: |
+          DEVICE=$(xcrun simctl list devices available | grep -m1 -E "iPad" | sed -E 's/^ *(.*) \(([0-9A-F-]{36})\).*/\2/')
+          echo "Device: $DEVICE"
+          xcrun simctl boot "$DEVICE"
+          xcrun simctl bootstatus "$DEVICE" -b
+          set -o pipefail
+          xcrun simctl spawn "$DEVICE" "$RUNNER_TEMP/sync-audit" | tee "$RUNNER_TEMP/audit.txt"

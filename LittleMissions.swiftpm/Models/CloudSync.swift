@@ -105,7 +105,7 @@ final class CloudSync: ObservableObject {
         guard Self.isAvailable else { return }
         store.onLocalChange = { [weak self] in self?.schedulePush() }
         store.onTick = { [weak self] title in self?.recordTick(title) }
-        store.onProof = { [weak self] photoID, _ in self?.uploadProof(photoID) }
+        store.onProof = { [weak self] _, _ in Task { await self?.sendNewPhotos() } }
         store.onProfileSwitch = { [weak self] in self?.syncNow() }
         if role != .off {
             UIApplication.shared.registerForRemoteNotifications()
@@ -302,28 +302,45 @@ final class CloudSync: ObservableObject {
 
     // MARK: Syncing
 
-    /// Fetches the latest board, merges it, and sends the merged copy back.
+    /// Fetches the latest boards, merges them, and sends back every board that changed.
+    /// Then sends any waiting tick alerts and photos, and fetches photos this device lacks.
     func syncNow() {
         guard Self.isAvailable, role != .off else { return }
         enqueue(nil) { [self] in
+            self.problems.removeAll()
+            self.accountState = try? await self.container.accountStatus()
             if !self.subscribedThisLaunch {
                 self.subscribedThisLaunch = true
-                if self.mode == .code {
-                    try? await self.codeSubscribe()
-                } else {
-                    try? await self.subscribeToChanges()
+                do {
+                    if self.mode == .code { try await self.codeSubscribe() } else { try await self.subscribeToChanges() }
+                } catch {
+                    self.subscribedThisLaunch = false
+                    self.noteProblem("alerts", error)
                 }
             }
+            do {
+                if self.mode == .code {
+                    try await self.codePull(replaceLocal: false)
+                } else {
+                    try await self.pullAndMerge(replaceLocal: false)
+                }
+            } catch {
+                self.finishedFetch()
+                throw error
+            }
+            self.finishedFetch()
             if self.mode == .code {
-                try await self.codePull(replaceLocal: false)
                 try await self.codePush()
-                return
+            } else {
+                try await self.pushBoards()
+                if self.role == .child && self.shareURL == nil {
+                    try await self.ensureShareLink()
+                }
             }
-            try await self.pullAndMerge(replaceLocal: false)
-            try await self.pushBoard()
-            if self.role == .child && self.shareURL == nil {
-                try await self.ensureShareLink()
-            }
+            await self.sendWaitingTicks()
+            await self.sendNewPhotos()
+            await self.fetchMissingPhotos()
+            if self.problems.isEmpty { self.markSynced() } else { throw SyncError.partly(self.problems) }
         }
     }
 
@@ -333,18 +350,31 @@ final class CloudSync: ObservableObject {
         await queue?.value
     }
 
-    /// Used when a silent push arrives. Returns when the fetch is finished.
+    /// Used when a silent push arrives: fetch, then send anything waiting.
+    /// Returns when finished, so iOS keeps the app awake long enough.
     func handleRemoteNotification() async {
         guard Self.isAvailable, role != .off else { return }
-        do {
-            if mode == .code {
-                try await codePull(replaceLocal: false)
-                return
-            }
-            try await pullAndMerge(replaceLocal: false)
-        } catch {
-            status = .failed(Self.describe(error))
-            lastErrorDetail = Self.detail(error)
+        syncNow()
+        await queue?.value
+    }
+
+    /// Called when the app goes to the background: sends anything changed in the last
+    /// moments (a tick just before the iPad sleeps, a change just before a phone locks),
+    /// asking iOS for a little extra time to finish.
+    func sendBeforeSleep() {
+        guard Self.isAvailable, role != .off else { return }
+        let app = UIApplication.shared
+        var taskID = UIBackgroundTaskIdentifier.invalid
+        taskID = app.beginBackgroundTask(withName: "Little Missions sync") {
+            app.endBackgroundTask(taskID)
+            taskID = .invalid
+        }
+        pushTask?.cancel()
+        syncNow()
+        let waiting = queue
+        Task { @MainActor in
+            await waiting?.value
+            if taskID != .invalid { app.endBackgroundTask(taskID) }
         }
     }
 
@@ -369,8 +399,9 @@ final class CloudSync: ObservableObject {
                 guard case .success(let modification) = result else { continue }
                 let record = modification.record
                 if record.recordType == "Board", let raw = record["json"] as? Data,
-                   let remote = try? JSONDecoder.app.decode(AppData.self, from: raw) {
+                   let remote = try? SyncMerge.board(fromPayload: raw) {
                     noteServerCopy(record, data: remote, name: record.recordID.recordName)
+                    noteFetched(record.recordID.recordName)
                     let owner = profileID(fromBoardRecord: record.recordID.recordName) ?? ChildProfile.mainID
                     if owner != store.profileID {
                         store.mergeInactive(remote, for: owner)
@@ -399,11 +430,28 @@ final class CloudSync: ObservableObject {
         markSynced()
     }
 
-    /// Sends this child's board. If another device saved first, iCloud refuses;
+    /// Sends every child's board that changed (and removed children's boards, so the
+    /// removal spreads). One board failing doesn't stop the others.
+    private func pushBoards() async throws {
+        guard let store else { return }
+        var firstError: Error?
+        for id in boardIDsToSend() {
+            do {
+                try await pushBoard(profileID: id)
+            } catch {
+                firstError = firstError ?? error
+                noteProblem(boardRecordName(for: id), error)
+            }
+        }
+        _ = store
+        if let firstError { throw firstError }
+    }
+
+    /// Sends one child's board. If another device saved first, iCloud refuses;
     /// then the two copies are merged and sent again, so nobody's change is lost.
-    private func pushBoard() async throws {
+    private func pushBoard(profileID id: String) async throws {
         guard let zoneID, let store else { return }
-        let name = boardRecordName(for: store.profileID)
+        let name = boardRecordName(for: id)
         let recordID = CKRecord.ID(recordName: name, zoneID: zoneID)
         // After a launch this device hasn't seen the record yet (only changes are
         // fetched), so get iCloud's copy first rather than have the save refused.
@@ -416,19 +464,16 @@ final class CloudSync: ObservableObject {
             }
         }
         for attempt in 0..<3 {
-            guard boardRecordName(for: store.profileID) == name else { return }
-            let shareable = SyncMerge.shareable(store.data)
-            if serverHasSame(shareable, name: name) {
-                markSynced()
-                return
-            }
+            guard let data = store.storedData(for: id) else { return }
+            let shareable = SyncMerge.shareable(data)
+            if serverHasSame(shareable, name: name) { noteSent(name); return }
             let record = serverBoards[name] ?? CKRecord(recordType: "Board", recordID: recordID)
-            record["json"] = try JSONEncoder.app.encode(shareable) as CKRecordValue
+            record["json"] = try SyncMerge.payload(data) as CKRecordValue
             record["updated"] = Date() as CKRecordValue
             do {
                 let saved = try await Self.save([record], in: database, policy: .ifServerRecordUnchanged)
                 noteServerCopy(saved.first, data: shareable, name: name)
-                markSynced()
+                noteSent(name)
                 return
             } catch let error as CKError where error.code == .serverRecordChanged && attempt < 2 {
                 guard let server = error.serverRecord else { throw error }
@@ -441,7 +486,7 @@ final class CloudSync: ObservableObject {
     /// right child's board on this device.
     private func absorbServerBoard(_ server: CKRecord, name: String) {
         guard let store else { return }
-        let remote = (server["json"] as? Data).flatMap { try? JSONDecoder.app.decode(AppData.self, from: $0) }
+        let remote = (server["json"] as? Data).flatMap { try? SyncMerge.board(fromPayload: $0) }
         noteServerCopy(server, data: remote, name: name)
         guard let remote else { return }
         let owner = profileID(fromBoardRecord: name) ?? ChildProfile.mainID
@@ -456,7 +501,7 @@ final class CloudSync: ObservableObject {
 
     private func boardRecord(from data: AppData, profileID: String, zoneID: CKRecordZone.ID) throws -> CKRecord {
         let record = CKRecord(recordType: "Board", recordID: CKRecord.ID(recordName: boardRecordName(for: profileID), zoneID: zoneID))
-        record["json"] = try JSONEncoder.app.encode(SyncMerge.shareable(data)) as CKRecordValue
+        record["json"] = try SyncMerge.payload(data) as CKRecordValue
         record["updated"] = Date() as CKRecordValue
         return record
     }
@@ -472,20 +517,82 @@ final class CloudSync: ObservableObject {
     // MARK: Ticks and notifications
 
     /// On the child's iPad, each tick is saved so parents' phones can be told.
+    /// It waits in a queue until iCloud has it, so a tick made offline still gets told.
     private func recordTick(_ title: String) {
+        guard role == .child else { return }
+        var waiting = waitingTicks
+        waiting.append(WaitingTick(text: tickText(title), date: Date()))
+        waitingTicks = Array(waiting.suffix(50))
+        Task { await self.sendWaitingTicks() }
+    }
+
+    struct WaitingTick: Codable {
+        var text: String
+        var date: Date
+    }
+
+    private var waitingTicks: [WaitingTick] {
+        get {
+            guard let raw = defaults.data(forKey: "sync.waitingTicks") else { return [] }
+            return (try? JSONDecoder.app.decode([WaitingTick].self, from: raw)) ?? []
+        }
+        set { defaults.set(try? JSONEncoder.app.encode(newValue), forKey: "sync.waitingTicks") }
+    }
+
+    private var sendingTicks = false
+
+    /// Sends queued tick alerts. Ones older than a day are dropped (the news is stale).
+    func sendWaitingTicks() async {
+        guard !sendingTicks, role == .child else { return }
+        let fresh = waitingTicks.filter { Date().timeIntervalSince($0.date) < 86_400 }
+        guard !fresh.isEmpty else { waitingTicks = []; return }
+        sendingTicks = true
+        defer { sendingTicks = false }
+        var records: [CKRecord] = []
+        let db: CKDatabase
         if mode == .code {
-            codeRecordTick(title)
-            return
+            guard let code = familyCode else { return }
+            db = publicDB
+            for tick in fresh {
+                guard let blob = try? Self.lock(Data(tick.text.utf8), code: code) else { continue }
+                let record = CKRecord(recordType: "FamilyTick")
+                record["family"] = Self.familyID(for: code) as CKRecordValue
+                record["date"] = tick.date as CKRecordValue
+                record["blob"] = blob as CKRecordValue
+                records.append(record)
+            }
+        } else {
+            guard let zoneID else { return }
+            db = container.privateCloudDatabase
+            for tick in fresh {
+                let record = CKRecord(recordType: "Tick", recordID: CKRecord.ID(recordName: UUID().uuidString, zoneID: zoneID))
+                record["title"] = tick.text as CKRecordValue
+                record["date"] = tick.date as CKRecordValue
+                records.append(record)
+            }
         }
-        guard role == .child, let zoneID else { return }
-        let record = CKRecord(recordType: "Tick", recordID: CKRecord.ID(recordName: UUID().uuidString, zoneID: zoneID))
-        record["title"] = tickText(title) as CKRecordValue
-        record["date"] = Date() as CKRecordValue
-        let db = container.privateCloudDatabase
-        Task {
-            _ = try? await db.modifyRecords(saving: [record], deleting: [], savePolicy: .allKeys)
-            await self.removeOldTicks()
+        do {
+            try await Self.save(records, in: db, policy: .allKeys)
+            let sent = Set(fresh.map(\.date))
+            waitingTicks = waitingTicks.filter { !sent.contains($0.date) }
+        } catch {
+            noteProblem("alerts", error)
         }
+        if mode == .code { await removeOldCodeTicks() } else { await removeOldTicks() }
+    }
+
+    /// The iPad clears its own tick alerts after a week, once a day.
+    private func removeOldCodeTicks() async {
+        let key = "sync.lastCodeTickCleanup"
+        if let last = defaults.object(forKey: key) as? Date, Date().timeIntervalSince(last) < 86_400 { return }
+        guard let code = familyCode else { return }
+        defaults.set(Date(), forKey: key)
+        let cutoff = Date().addingTimeInterval(-7 * 86_400)
+        let query = CKQuery(recordType: "FamilyTick",
+                            predicate: NSPredicate(format: "family == %@ AND date < %@", Self.familyID(for: code), cutoff as NSDate))
+        guard let response = try? await publicDB.records(matching: query, desiredKeys: ["date"], resultsLimit: 200) else { return }
+        let ids = response.matchResults.map(\.0)
+        if !ids.isEmpty { _ = try? await publicDB.modifyRecords(saving: [], deleting: ids) }
     }
 
     private func removeOldTicks() async {
@@ -503,7 +610,7 @@ final class CloudSync: ObservableObject {
             guard let changes = try? await container.privateCloudDatabase.recordZoneChanges(
                 inZoneWith: zoneID, since: token, desiredKeys: ["date"]) else { return }
             old += changes.modificationResultsByID.compactMap { id, result -> CKRecord.ID? in
-                guard case .success(let m) = result, m.record.recordType == "Tick" || m.record.recordType == "Proof",
+                guard case .success(let m) = result, m.record.recordType == "Tick",
                       let date = m.record["date"] as? Date, date < cutoff else { return nil }
                 return id
             }
@@ -521,6 +628,10 @@ final class CloudSync: ObservableObject {
         let fresh = ticks.filter { $0.1 > lastSeen }.sorted { $0.1 < $1.1 }
         guard let newest = fresh.last else { return }
         defaults.set(newest.1, forKey: "sync.lastTickSeen")
+        // With a family code, iCloud itself shows an alert on the phone for each tick, even
+        // when the app is closed. The detailed one is only added while the app is open,
+        // so nothing shows twice.
+        if mode == .code && UIApplication.shared.applicationState != .active { return }
         for raw in fresh.suffix(5) {
             // Ticks carry the child's name as "Name|what", so phones know which child.
             let parts = raw.0.split(separator: "|", maxSplits: 1).map(String.init)
@@ -656,7 +767,7 @@ final class CloudSync: ObservableObject {
             try await self.checkAccount()
             // Check the code finds a board before linking.
             self.forgetServerCopies()
-            _ = try await self.fetchCodeBoard(code: code)
+            guard try await self.fetchCodeBoard(code: code) != nil else { throw SyncError.wrongCode }
             self.familyCode = code
             self.defaults.set(code, forKey: "sync.familyCode")
             self.defaults.set(Date(), forKey: "sync.lastTickSeen")
@@ -676,7 +787,7 @@ final class CloudSync: ObservableObject {
             if self.role == .child, let code = self.familyCode {
                 _ = try? await self.publicDB.modifyRecords(saving: [], deleting: [self.boardID(for: code)])
             }
-            let ids = ["code-board", "code-ticks"]
+            let ids = ["code-board", "code-ticks", "code-ticks-alert"]
             _ = try? await self.publicDB.modifySubscriptions(saving: [], deleting: ids)
             self.familyCode = nil
             self.defaults.removeObject(forKey: "sync.familyCode")
@@ -685,17 +796,19 @@ final class CloudSync: ObservableObject {
         }
     }
 
-    private func fetchCodeBoard(code: String, profileID: String = ChildProfile.mainID) async throws -> AppData {
+    /// A board from iCloud, or nil when it hasn't been saved yet.
+    private func fetchCodeBoard(code: String, profileID: String = ChildProfile.mainID) async throws -> AppData? {
         let record: CKRecord
         do {
             record = try await publicDB.record(for: boardID(for: code, profileID: profileID))
         } catch let error as CKError where error.code == .unknownItem {
-            throw SyncError.wrongCode
+            return nil
         }
         guard let blob = record["blob"] as? Data else { throw SyncError.wrongCode }
         let raw = try Self.unlock(blob, code: code)
-        let data = try JSONDecoder.app.decode(AppData.self, from: raw)
+        let data = try SyncMerge.board(fromPayload: raw)
         noteServerCopy(record, data: data, name: record.recordID.recordName)
+        noteFetched(record.recordID.recordName)
         return data
     }
 
@@ -707,12 +820,9 @@ final class CloudSync: ObservableObject {
         for attempt in 0..<3 {
             guard let data = store.storedData(for: id) else { return }
             let shareable = SyncMerge.shareable(data)
-            if serverHasSame(shareable, name: name) {
-                markSynced()
-                return
-            }
+            if serverHasSame(shareable, name: name) { noteSent(name); return }
             let record = serverBoards[name] ?? CKRecord(recordType: "FamilyBoard", recordID: recordID)
-            let raw = try JSONEncoder.app.encode(shareable)
+            let raw = try SyncMerge.payload(data)
             record["family"] = Self.familyID(for: code) as CKRecordValue
             record["blob"] = try Self.lock(raw, code: code) as CKRecordValue
             record["updated"] = Date() as CKRecordValue
@@ -720,13 +830,13 @@ final class CloudSync: ObservableObject {
                 // Only saves if nobody else saved since this device last looked.
                 let saved = try await Self.save([record], in: publicDB, policy: .ifServerRecordUnchanged)
                 noteServerCopy(saved.first, data: shareable, name: name)
-                markSynced()
+                noteSent(name)
                 return
             } catch let error as CKError where error.code == .serverRecordChanged && attempt < 2 {
                 guard let server = error.serverRecord else { throw error }
                 let remote = (server["blob"] as? Data)
                     .flatMap { try? Self.unlock($0, code: code) }
-                    .flatMap { try? JSONDecoder.app.decode(AppData.self, from: $0) }
+                    .flatMap { try? SyncMerge.board(fromPayload: $0) }
                 noteServerCopy(server, data: remote, name: name)
                 guard let remote else { return }
                 if id == store.profileID {
@@ -745,57 +855,75 @@ final class CloudSync: ObservableObject {
         // Other children's boards (found by the family name), then this child's.
         let base = "board-" + Self.familyID(for: code)
         let query = CKQuery(recordType: "FamilyBoard", predicate: NSPredicate(format: "family == %@", Self.familyID(for: code)))
-        if let response = try? await publicDB.records(matching: query, resultsLimit: 20) {
+        do {
+            let response = try await publicDB.records(matching: query, resultsLimit: 50)
             for (id, result) in response.matchResults {
-                guard id.recordName.hasPrefix(base + "-"), case .success(let record) = result,
-                      let blob = record["blob"] as? Data,
-                      let raw = try? Self.unlock(blob, code: code),
-                      let other = try? JSONDecoder.app.decode(AppData.self, from: raw) else { continue }
-                noteServerCopy(record, data: other, name: id.recordName)
-                let owner = String(id.recordName.dropFirst(base.count + 1))
-                if owner != store.profileID { store.mergeInactive(other, for: owner) }
+                guard id.recordName.hasPrefix(base + "-") else { continue }
+                do {
+                    let record = try result.get()
+                    guard let blob = record["blob"] as? Data else { continue }
+                    let other = try SyncMerge.board(fromPayload: try Self.unlock(blob, code: code))
+                    noteServerCopy(record, data: other, name: id.recordName)
+                    noteFetched(id.recordName)
+                    let owner = String(id.recordName.dropFirst(base.count + 1))
+                    if owner != store.profileID { store.mergeInactive(other, for: owner) }
+                } catch {
+                    noteProblem(id.recordName, error)
+                }
             }
+        } catch {
+            // The other children's boards couldn't be looked up this time. Say so, but carry on.
+            noteProblem("other-boards", error)
         }
-        let remote = try await fetchCodeBoard(code: code, profileID: store.profileID)
-        let merged = replaceLocal
-            ? SyncMerge.merge(local: Self.keepingLocalSettings(store.data, into: remote), remote: remote)
-            : SyncMerge.merge(local: store.data, remote: remote)
-        isApplyingRemote = true
-        store.applySynced(merged)
-        isApplyingRemote = false
-        if role == .parent { try? await codeFetchTicks(code: code) }
-        markSynced()
+        // This child's board. Not saved yet (a child just added here): the push makes it.
+        if let remote = try await fetchCodeBoard(code: code, profileID: store.profileID) {
+            let merged = replaceLocal
+                ? SyncMerge.merge(local: Self.keepingLocalSettings(store.data, into: remote), remote: remote)
+                : SyncMerge.merge(local: store.data, remote: remote)
+            isApplyingRemote = true
+            store.applySynced(merged)
+            isApplyingRemote = false
+        }
+        if role == .parent {
+            do { try await codeFetchTicks(code: code) } catch { noteProblem("alerts", error) }
+        }
     }
 
+    /// Sends every child's board that changed. One board failing doesn't stop the others.
     private func codePush() async throws {
         guard let code = familyCode else { return }
-        try await saveCodeBoard(code: code)
-    }
-
-    private func codeRecordTick(_ title: String) {
-        guard role == .child, let code = familyCode else { return }
-        let record = CKRecord(recordType: "FamilyTick")
-        record["family"] = Self.familyID(for: code) as CKRecordValue
-        record["date"] = Date() as CKRecordValue
-        guard let blob = try? Self.lock(Data(tickText(title).utf8), code: code) else { return }
-        record["blob"] = blob as CKRecordValue
-        let db = publicDB
-        Task { _ = try? await db.modifyRecords(saving: [record], deleting: [], savePolicy: .allKeys) }
+        var firstError: Error?
+        for id in boardIDsToSend() {
+            do {
+                try await saveCodeBoard(code: code, profileID: id)
+            } catch {
+                firstError = firstError ?? error
+                noteProblem(boardID(for: code, profileID: id).recordName, error)
+            }
+        }
+        if let firstError { throw firstError }
     }
 
     private func codeFetchTicks(code: String) async throws {
         let lastSeen = defaults.object(forKey: "sync.lastTickSeen") as? Date ?? Date().addingTimeInterval(-3600)
         let predicate = NSPredicate(format: "family == %@ AND date > %@", Self.familyID(for: code), lastSeen as NSDate)
         let query = CKQuery(recordType: "FamilyTick", predicate: predicate)
-        let (results, _) = try await publicDB.records(matching: query, resultsLimit: 20)
+        query.sortDescriptors = [NSSortDescriptor(key: "date", ascending: true)]
         var ticks: [(String, Date)] = []
-        for (_, result) in results {
-            guard case .success(let record) = result,
-                  let blob = record["blob"] as? Data,
-                  let date = record["date"] as? Date,
-                  let raw = try? Self.unlock(blob, code: code),
-                  let title = String(data: raw, encoding: .utf8) else { continue }
-            ticks.append((title, date))
+        var (results, cursor) = try await publicDB.records(matching: query, resultsLimit: 50)
+        var pages = 0
+        while true {
+            for (_, result) in results {
+                guard case .success(let record) = result,
+                      let blob = record["blob"] as? Data,
+                      let date = record["date"] as? Date,
+                      let raw = try? Self.unlock(blob, code: code),
+                      let title = String(data: raw, encoding: .utf8) else { continue }
+                ticks.append((title, date))
+            }
+            pages += 1
+            guard let next = cursor, pages < 4 else { break }
+            (results, cursor) = try await publicDB.records(continuingMatchFrom: next, resultsLimit: 50)
         }
         notifyAboutTicks(ticks)
     }
@@ -812,34 +940,101 @@ final class CloudSync: ObservableObject {
         board.notificationInfo = info
         subs.append(board)
         if role == .parent {
+            // A visible alert, so parents hear about a tick even when the app is closed or
+            // iOS is saving battery (quiet pings can arrive late or not at all).
+            let tickInfo = CKSubscription.NotificationInfo()
+            tickInfo.title = "Little Missions"
+            tickInfo.alertBody = "Something new on the family iPad. Open Little Missions to see it."
+            tickInfo.soundName = "default"
+            tickInfo.shouldSendContentAvailable = false
             let ticks = CKQuerySubscription(recordType: "FamilyTick", predicate: NSPredicate(format: "family == %@", family),
-                                            subscriptionID: "code-ticks", options: [.firesOnRecordCreation])
-            ticks.notificationInfo = info
+                                            subscriptionID: "code-ticks-alert", options: [.firesOnRecordCreation])
+            ticks.notificationInfo = tickInfo
             subs.append(ticks)
         }
-        _ = try await publicDB.modifySubscriptions(saving: subs, deleting: [])
+        // The old quiet tick ping is replaced by the visible one.
+        _ = try await publicDB.modifySubscriptions(saving: subs, deleting: role == .parent ? ["code-ticks"] : [])
     }
 
     // MARK: Photo proof
 
-    /// Sends a job's proof photo so linked phones can see it.
-    private func uploadProof(_ photoID: String) {
-        guard Self.isAvailable, role == .child, let jpeg = PhotoStore.jpegData(photoID) else { return }
-        if mode == .code {
-            guard let code = familyCode, let blob = try? Self.lock(jpeg, code: code) else { return }
-            let record = CKRecord(recordType: "FamilyProof", recordID: CKRecord.ID(recordName: "proof-\(Self.familyID(for: code))-\(photoID)"))
-            record["family"] = Self.familyID(for: code) as CKRecordValue
-            record["blob"] = blob as CKRecordValue
-            record["date"] = Date() as CKRecordValue
-            let db = publicDB
-            Task { _ = try? await db.modifyRecords(saving: [record], deleting: [], savePolicy: .allKeys) }
-        } else if let zoneID {
-            let record = CKRecord(recordType: "Proof", recordID: CKRecord.ID(recordName: "proof-\(photoID)", zoneID: zoneID))
-            record["photo"] = jpeg as CKRecordValue
-            record["date"] = Date() as CKRecordValue
-            let db = container.privateCloudDatabase
-            Task { _ = try? await db.modifyRecords(saving: [record], deleting: [], savePolicy: .allKeys) }
+    /// Photos used on any board (job pictures, mission step pictures, photo proof).
+    private func photosInUse() -> Set<String> {
+        guard let store else { return [] }
+        var ids = Set<String>()
+        for id in store.profiles.map(\.id) {
+            guard let board = store.storedData(for: id) else { continue }
+            ids.formUnion(board.tiles.compactMap(\.photoID))
+            ids.formUnion(board.missions.flatMap { $0.steps.compactMap(\.photoID) })
+            ids.formUnion(board.tileProofs.values.flatMap { $0.values })
         }
+        return ids
+    }
+
+    private var sentPhotos: Set<String> {
+        get { Set(defaults.stringArray(forKey: "sync.sentPhotos") ?? []) }
+        set { defaults.set(Array(newValue), forKey: "sync.sentPhotos") }
+    }
+
+    private func photoRecordID(_ photoID: String) -> CKRecord.ID? {
+        if mode == .code {
+            guard let code = familyCode else { return nil }
+            return CKRecord.ID(recordName: "proof-\(Self.familyID(for: code))-\(photoID)")
+        }
+        guard let zoneID else { return nil }
+        return CKRecord.ID(recordName: "proof-\(photoID)", zoneID: zoneID)
+    }
+
+    /// Sends photos taken or picked on this device (any device, not just the iPad), a few
+    /// at a time. Ones that fail are tried again next time.
+    func sendNewPhotos() async {
+        var sent = sentPhotos
+        let waiting = photosInUse().subtracting(sent).filter { PhotoStore.exists($0) }
+        for photoID in waiting.prefix(5) {
+            guard let jpeg = PhotoStore.jpegData(photoID), let recordID = photoRecordID(photoID) else { continue }
+            let record: CKRecord
+            let db: CKDatabase
+            if mode == .code {
+                guard let code = familyCode, let blob = try? Self.lock(jpeg, code: code) else { continue }
+                record = CKRecord(recordType: "FamilyProof", recordID: recordID)
+                record["family"] = Self.familyID(for: code) as CKRecordValue
+                record["blob"] = blob as CKRecordValue
+                db = publicDB
+            } else {
+                record = CKRecord(recordType: "Proof", recordID: recordID)
+                record["photo"] = jpeg as CKRecordValue
+                db = database
+            }
+            record["date"] = Date() as CKRecordValue
+            do {
+                try await Self.save([record], in: db, policy: .ifServerRecordUnchanged)
+                sent.insert(photoID)
+            } catch let error as CKError where error.code == .serverRecordChanged {
+                sent.insert(photoID)  // Already in iCloud.
+            } catch {
+                if (try? await db.record(for: recordID)) != nil {
+                    sent.insert(photoID)  // Another device already sent it.
+                } else {
+                    noteProblem("photos", error)
+                    break
+                }
+            }
+        }
+        sentPhotos = sent
+    }
+
+    /// Fetches photos this device doesn't have yet, a few at a time.
+    func fetchMissingPhotos() async {
+        let missing = photosInUse().filter { !PhotoStore.exists($0) }
+        var got = false
+        var sent = sentPhotos
+        for photoID in missing.prefix(8) {
+            guard await fetchProof(photoID) else { continue }
+            got = true
+            sent.insert(photoID)  // It came from iCloud, so it never needs sending.
+        }
+        sentPhotos = sent
+        if got { store?.photosArrived() }
     }
 
     /// Gets a proof photo from iCloud when this device doesn't have it yet.
@@ -862,6 +1057,79 @@ final class CloudSync: ObservableObject {
         } catch {
             return false
         }
+    }
+
+    // MARK: What happened, per board
+
+    /// When each board was last sent and fetched, and any problem, by iCloud record name.
+    struct BoardSync: Equatable {
+        var sent: Date?
+        var fetched: Date?
+        var problem: String?
+    }
+
+    @Published private(set) var boardSync: [String: BoardSync] = [:]
+    /// Problems in the current sync, by board (or "alerts", "photos", "other-boards").
+    private var problems: [String: String] = [:]
+    /// This device's iCloud account, checked at each sync, to explain refusals plainly.
+    private var accountState: CKAccountStatus?
+
+    /// The iCloud record name for a child's board on this device's link.
+    func recordName(forChild id: String) -> String? {
+        switch mode {
+        case .code: return familyCode.map { boardID(for: $0, profileID: id).recordName }
+        case .share: return role == .off ? nil : boardRecordName(for: id)
+        }
+    }
+
+    private func noteFetched(_ name: String) {
+        boardSync[name, default: BoardSync()].fetched = Date()
+    }
+
+    private func noteSent(_ name: String) {
+        boardSync[name, default: BoardSync()].sent = Date()
+        boardSync[name]?.problem = nil
+    }
+
+    private func noteProblem(_ name: String, _ error: Error) {
+        let text = explain(error)
+        problems[name] = text
+        boardSync[name, default: BoardSync()].problem = text
+        lastErrorDetail = Self.detail(error)
+    }
+
+    /// After the first fetch this launch, a parent's phone may make today's plans.
+    private func finishedFetch() {
+        guard let store else { return }
+        if store.waitsForFamilyCopy {
+            store.waitsForFamilyCopy = false
+            store.ensureUpcomingPlans()
+        }
+    }
+
+    /// Every child's board, and removed children's boards (so the removal reaches everyone).
+    private func boardIDsToSend() -> [String] {
+        guard let store else { return [] }
+        var ids = [store.profileID] + store.profiles.map(\.id).filter { $0 != store.profileID }
+        ids += store.removedProfileIDs.filter { !ids.contains($0) && store.storedData(for: $0) != nil }
+        return ids
+    }
+
+    /// Plain words for an error, using what is known about this device's iCloud account.
+    func explain(_ error: Error) -> String {
+        if let ck = error as? CKError, ck.code == .permissionFailure || ck.code == .notAuthenticated {
+            switch accountState {
+            case .noAccount?:
+                return "This device isn't signed in to iCloud, so its changes can't be sent. Sign in under Settings, then tap Try again."
+            case .restricted?:
+                return "iCloud is restricted on this device (often Screen Time on a child's account), so its changes can't be sent."
+            case .temporarilyUnavailable?:
+                return "iCloud isn't ready on this device yet. Open Settings and check the iCloud account, then tap Try again."
+            default:
+                return "iCloud won't let this device save. In Settings, tap the name at the top, then iCloud, and check Little Missions is switched on. Then tap Try again."
+            }
+        }
+        return Self.describe(error)
     }
 
     // MARK: Helpers
@@ -919,8 +1187,8 @@ final class CloudSync: ObservableObject {
                 self.status = .idle
                 self.lastErrorDetail = nil
             } catch {
-                self.status = .failed(Self.describe(error))
-                self.lastErrorDetail = Self.detail(error)
+                self.status = .failed(self.explain(error))
+                if case SyncError.partly = error {} else { self.lastErrorDetail = Self.detail(error) }
             }
         }
     }
@@ -947,9 +1215,14 @@ final class CloudSync: ObservableObject {
         case noAccount
         case noShareLink
         case wrongCode
+        /// Some boards, alerts or photos didn't go (what, in plain words).
+        case partly([String: String])
 
         var errorDescription: String? {
             switch self {
+            case .partly(let problems):
+                let first = problems.sorted { $0.key < $1.key }.first?.value ?? ""
+                return problems.count == 1 ? first : "Some changes didn't go. " + first
             case .noAccount: return "Sign in to iCloud in the Settings app on this device, then try again."
             case .noShareLink: return "iCloud saved the share but did not send back a link. Try again in a moment."
             case .wrongCode: return "That code didn't find a board. Check the code on the child's iPad and try again."

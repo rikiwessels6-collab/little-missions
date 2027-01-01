@@ -114,6 +114,11 @@ jobs:
             sleep 6
             xcrun simctl io "$DEVICE" screenshot "../screenshots/teen-$page.png"
           done
+          # Family sync: the warning in parent mode and each child's board.
+          xcrun simctl terminate "$DEVICE" com.boundaryline.littlemissions || true
+          xcrun simctl launch "$DEVICE" com.boundaryline.littlemissions -syncDemo
+          sleep 6
+          xcrun simctl io "$DEVICE" screenshot "../screenshots/sync-family.png"
           # Shut the iPad down so the iPhone simulator has the Mac to itself.
           xcrun simctl shutdown "$DEVICE" || true
           # The parent app, on an iPhone.

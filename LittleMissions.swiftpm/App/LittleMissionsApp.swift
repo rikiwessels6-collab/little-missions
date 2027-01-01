@@ -46,6 +46,8 @@ struct LittleMissionsApp: App {
                             store.handBack()
                         }
                         store.saveNow()
+                        // Send anything changed in the last moments before sleeping.
+                        sync.sendBeforeSleep()
                     }
                 }
         }
@@ -73,7 +75,10 @@ struct RootView: View {
 
     var body: some View {
         let args = ProcessInfo.processInfo.arguments
-        if args.contains("-juiceDemo") {
+        if args.contains("-syncDemo") {
+            // Screenshot check for the sync screens.
+            SyncDemoView()
+        } else if args.contains("-juiceDemo") {
             // Screenshot check for the livelier games: a goal mid-celebration.
             JuiceDemoView()
         } else if args.contains("-sceneDemo") {

@@ -949,6 +949,8 @@ struct AppSettings: Codable, Hashable {
     var teenPIN: String? = nil
     /// Teen mode: her accent colour.
     var teenAccent: TeenAccent = .ocean
+    /// Set when this child was removed on some device, so every device removes them too.
+    var removedAt: Date? = nil
 
     /// The name as typed, without stray spaces. Empty when none is set.
     var trimmedName: String { childName.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -1016,6 +1018,7 @@ struct AppSettings: Codable, Hashable {
         teenMode = try c.decodeIfPresent(Bool.self, forKey: .teenMode) ?? false
         teenPIN = try c.decodeIfPresent(String.self, forKey: .teenPIN)
         teenAccent = try c.decodeIfPresent(TeenAccent.self, forKey: .teenAccent) ?? d.teenAccent
+        removedAt = try c.decodeIfPresent(Date.self, forKey: .removedAt)
     }
 }
 
@@ -1073,6 +1076,9 @@ struct AppData: Codable, Equatable {
     var moneyEvents: [MoneyEvent] = []
     /// Teen mode: what she is saving her money for.
     var savingsGoal: SavingsGoal? = nil
+    /// When each thing on the board was last changed or removed on any device
+    /// (seconds since 1970, by path like "/tiles/<id>"). Used when syncing; see SyncMerge.
+    var stamps: [String: Double] = [:]
 
     init() {}
 
@@ -1108,6 +1114,7 @@ struct AppData: Codable, Equatable {
         goalJar = try c.decodeIfPresent(GoalJar.self, forKey: .goalJar)
         moneyEvents = try c.decodeIfPresent([MoneyEvent].self, forKey: .moneyEvents) ?? []
         savingsGoal = try c.decodeIfPresent(SavingsGoal.self, forKey: .savingsGoal)
+        stamps = try c.decodeIfPresent([String: Double].self, forKey: .stamps) ?? [:]
     }
 }
 
