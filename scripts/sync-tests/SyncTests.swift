@@ -146,6 +146,26 @@ struct SyncAudit {
               "the phone's later job is lost because its clock is slow")
     }
 
+    /// Both copies carry the same edit time but different plans for today (the iPad's own
+    /// automatic replan doesn't move the edit time). Each device keeps its own plan for ever.
+    static func sameEditTimeNeverConverges() {
+        var (iPad, phone) = twin()
+        let key = "2027-01-01"
+        let dinner = PlanItem(kind: .activity, title: "Dinner", icon: "🍝", minuteOfDay: 17 * 60 + 45)
+        iPad.days[key] = DayPlan(dateKey: key, items: [dinner], source: "holiday")
+        var cricket = PlanItem(kind: .activity, title: "Cricket", icon: "🏏", minuteOfDay: 18 * 60 + 15)
+        cricket.isChange = true
+        cricket.changeNote = "A trip to the Cricket"
+        phone.days[key] = DayPlan(dateKey: key, items: [dinner, cricket], source: "holiday")
+        iPad.lastEdit = at(500)
+        phone.lastEdit = at(500)
+        let (onIPad, onPhone) = bothWays(iPad, phone)
+        let same = onIPad.days[key] == onPhone.days[key]
+        let hasCricket = onIPad.days[key]?.items.contains { $0.title == "Cricket" } == true
+        check(same && hasCricket, "phone and iPad end up with the same day plan",
+              "the phone keeps Cricket and the iPad never gets it, because a tie keeps each device's own copy")
+    }
+
     /// Ticks, stars and swaps made on the iPad are never lost to a parent's edit (the 281 fix).
     static func ticksSurviveParentEdit() {
         var (iPad, phone) = twin()
@@ -220,6 +240,7 @@ struct SyncAudit {
         simultaneousEditsLoseOne()
         twoParentsAtOnce()
         clockSkew()
+        sameEditTimeNeverConverges()
         ticksSurviveParentEdit()
         holidayReachesIPad()
         sizeOverTime()
