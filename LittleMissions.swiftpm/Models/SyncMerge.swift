@@ -405,6 +405,11 @@ enum SyncMerge {
     }
 
     private static func diffList<T: Identifiable & Equatable>(_ path: String, _ a: [T], _ b: [T], into changed: inout [String]) {
+        // The usual case (a star or a tick added at the end): only the new ones changed.
+        if b.count >= a.count && b.starts(with: a) {
+            for item in b.dropFirst(a.count) { changed.append(path + "/" + escape("\(item.id)")) }
+            return
+        }
         var ma: [String: T] = [:], mb: [String: T] = [:]
         for item in a { ma["\(item.id)"] = item }
         for item in b { mb["\(item.id)"] = item }

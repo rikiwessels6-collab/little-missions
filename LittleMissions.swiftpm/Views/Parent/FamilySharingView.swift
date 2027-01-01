@@ -199,38 +199,11 @@ struct FamilySharingView: View {
     @ViewBuilder
     private var boardsSection: some View {
         if sync.role != .off {
-            Section {
-                ForEach(store.profiles) { profile in
-                    let info = sync.recordName(forChild: profile.id).flatMap { sync.boardSync[$0] }
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("\(profile.icon) \(profile.name.isEmpty ? "Child" : profile.name)")
-                            .font(.headline)
-                        if let problem = info?.problem {
-                            Label(problem, systemImage: "exclamationmark.triangle.fill")
-                                .font(.footnote)
-                                .foregroundStyle(.orange)
-                        }
-                        Text(Self.timesText(info))
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                    }
-                    .accessibilityElement(children: .combine)
-                }
-            } header: {
-                Text("Each child's board on this device")
-            } footer: {
-                Text("Sent means this device's changes reached iCloud. Fetched means it has the family's latest copy.")
-            }
+            BoardSyncSection(rows: store.profiles.map { profile in
+                BoardSyncSection.Row(id: profile.id, title: "\(profile.icon) \(profile.name.isEmpty ? "Child" : profile.name)",
+                                     info: sync.recordName(forChild: profile.id).flatMap { sync.boardSync[$0] })
+            })
         }
-    }
-
-    static func timesText(_ info: CloudSync.BoardSync?) -> String {
-        func time(_ date: Date?) -> String {
-            guard let date else { return "not yet" }
-            return date.formatted(date: .omitted, time: .shortened)
-        }
-        guard let info else { return "Not synced since the app opened" }
-        return "Sent \(time(info.sent)) · Fetched \(time(info.fetched))"
     }
 
     @ViewBuilder
@@ -295,5 +268,77 @@ struct QRCodeView: View {
         guard let output = filter.outputImage?.transformed(by: CGAffineTransform(scaleX: 10, y: 10)),
               let cg = CIContext().createCGImage(output, from: output.extent) else { return nil }
         return UIImage(cgImage: cg)
+    }
+}
+
+/// Each child's board on this device: when it was last sent and fetched, or what went wrong.
+struct BoardSyncSection: View {
+    struct Row: Identifiable {
+        let id: String
+        let title: String
+        let info: CloudSync.BoardSync?
+    }
+
+    let rows: [Row]
+
+    var body: some View {
+        Section {
+            ForEach(rows) { row in
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(row.title).font(.headline)
+                    if let problem = row.info?.problem {
+                        Label(problem, systemImage: "exclamationmark.triangle.fill")
+                            .font(.footnote)
+                            .foregroundStyle(.orange)
+                    }
+                    Text(Self.timesText(row.info))
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+                .accessibilityElement(children: .combine)
+            }
+        } header: {
+            Text("Each child's board on this device")
+        } footer: {
+            Text("Sent means this device's changes reached iCloud. Fetched means it has the family's latest copy.")
+        }
+    }
+
+    static func timesText(_ info: CloudSync.BoardSync?) -> String {
+        func time(_ date: Date?) -> String {
+            guard let date else { return "not yet" }
+            return date.formatted(date: .omitted, time: .shortened)
+        }
+        guard let info else { return "Not synced since the app opened" }
+        return "Sent \(time(info.sent)) · Fetched \(time(info.fetched))"
+    }
+}
+
+/// Screenshot check for the sync screens: the warning in parent mode and each child's board.
+struct SyncDemoView: View {
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    Label {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("Family sync needs a look").font(.headline)
+                            Text("iCloud won't let this device save. In Settings, tap the name at the top, then iCloud, and check Little Missions is switched on. Then tap Try again.")
+                                .font(.footnote).foregroundStyle(.secondary)
+                        }
+                    } icon: {
+                        Image(systemName: "exclamationmark.icloud.fill").foregroundStyle(.orange)
+                    }
+                }
+                BoardSyncSection(rows: [
+                    .init(id: "a", title: "⚽️ Jackson", info: CloudSync.BoardSync(
+                        sent: nil, fetched: Date().addingTimeInterval(-60),
+                        problem: "iCloud won't let this device save. In Settings, tap the name at the top, then iCloud, and check Little Missions is switched on. Then tap Try again.")),
+                    .init(id: "b", title: "🎧 Sister", info: CloudSync.BoardSync(
+                        sent: Date().addingTimeInterval(-120), fetched: Date().addingTimeInterval(-60), problem: nil)),
+                ])
+            }
+            .navigationTitle("Family sharing")
+        }
     }
 }
