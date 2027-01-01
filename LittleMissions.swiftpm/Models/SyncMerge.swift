@@ -75,6 +75,18 @@ enum SyncMerge {
     // MARK: Joining
 
     static func merge(local: AppData, remote: AppData) -> AppData {
+        // Nothing to join: keep this copy, with both sets of times.
+        var plainLocal = shareable(local), plainRemote = shareable(remote)
+        plainLocal.stamps = [:]
+        plainRemote.stamps = [:]
+        restoreDeviceSettings(&plainRemote.settings, from: plainLocal.settings)
+        plainRemote.lastEdit = plainLocal.lastEdit
+        if plainLocal == plainRemote {
+            var result = local
+            result.lastEdit = max(local.lastEdit, remote.lastEdit)
+            result.stamps = local.stamps.merging(remote.stamps, uniquingKeysWith: max)
+            return result
+        }
         guard let a = tree(local), let b = tree(remote) else {
             return local.lastEdit >= remote.lastEdit ? local : remote
         }
@@ -165,6 +177,7 @@ enum SyncMerge {
             default:
                 guard let a else { return b }
                 guard let b else { return a }
+                if let na = a as? NSObject, let nb = b as? NSObject, na.isEqual(nb) { return a }
                 let ca = canon(a), cb = canon(b)
                 if ca == cb { return a }
                 if ta == nil, let newer { return newer ? a : b }
@@ -266,12 +279,13 @@ enum SyncMerge {
         let newest = new.stamps.values.max() ?? 0
         let time = max(now.timeIntervalSince1970, newest + 0.001)
         var stamps = new.stamps
-        let changedKeys = changedTopLevelKeys(old, new)
-        if !changedKeys.isEmpty, let a = tree(old, only: changedKeys), let b = tree(new, only: changedKeys) {
-            var changed: [String] = []
+        var changed: [String] = []
+        // The big parts are compared directly (fast, even with a year of stars); the rest as JSON.
+        let jsonKeys = diffTyped(old, new, into: &changed)
+        if !jsonKeys.isEmpty, let a = tree(old, only: jsonKeys), let b = tree(new, only: jsonKeys) {
             diff("", a, b, boardShape, into: &changed)
-            for path in changed { stamps[path] = time }
         }
+        for path in changed { stamps[path] = time }
         // Forget old times, so the board stays small.
         let cutoff = now.timeIntervalSince1970 - stampLifetime
         new.stamps = stamps.filter { $0.value >= cutoff }
@@ -324,6 +338,81 @@ enum SyncMerge {
             let ka = Set(la.map(canon)), kb = Set(lb.map(canon))
             for key in ka.symmetricDifference(kb) { changed.append(path + "/=" + escape(key)) }
         }
+    }
+
+    /// Notes changes in the parts that grow (lists of things, ticks by date, day plans)
+    /// without JSON. Returns the other changed parts, to be compared as JSON.
+    private static func diffTyped(_ a: AppData, _ b: AppData, into changed: inout [String]) -> Set<String> {
+        var rest = changedTopLevelKeys(a, b)
+        func list<T: Identifiable & Equatable>(_ key: String, _ x: [T], _ y: [T]) {
+            guard rest.remove(key) != nil else { return }
+            diffList("/" + key, x, y, into: &changed)
+        }
+        list("missions", a.missions, b.missions)
+        list("starEvents", a.starEvents, b.starEvents)
+        list("rewards", a.rewards, b.rewards)
+        list("claims", a.claims, b.claims)
+        list("tiles", a.tiles, b.tiles)
+        list("events", a.events, b.events)
+        list("braveTries", a.braveTries, b.braveTries)
+        list("feelingChecks", a.feelingChecks, b.feelingChecks)
+        list("cheers", a.cheers, b.cheers)
+        list("kitLists", a.kitLists, b.kitLists)
+        list("moneyPaid", a.moneyPaid, b.moneyPaid)
+        list("seasonCards", a.seasonCards, b.seasonCards)
+        list("bounties", a.bounties, b.bounties)
+        list("moneyEvents", a.moneyEvents, b.moneyEvents)
+        func setMap(_ key: String, _ x: [String: [String]], _ y: [String: [String]]) {
+            guard rest.remove(key) != nil else { return }
+            for date in Set(x.keys).union(y.keys) where x[date] != y[date] {
+                let path = "/" + key + "/" + escape(date)
+                guard let after = y[date] else { changed.append(path); continue }
+                let before = Set(x[date] ?? []), now = Set(after)
+                for value in before.symmetricDifference(now) { changed.append(path + "/=" + escape("\"" + value + "\"")) }
+            }
+        }
+        setMap("tilesDone", a.tilesDone.mapValues { $0.map(\.uuidString) }, b.tilesDone.mapValues { $0.map(\.uuidString) })
+        setMap("bountyDone", a.bountyDone.mapValues { $0.map(\.uuidString) }, b.bountyDone.mapValues { $0.map(\.uuidString) })
+        setMap("kitPacked", a.kitPacked, b.kitPacked)
+        if rest.remove("tileProofs") != nil {
+            for date in Set(a.tileProofs.keys).union(b.tileProofs.keys) where a.tileProofs[date] != b.tileProofs[date] {
+                let path = "/tileProofs/" + escape(date)
+                guard let after = b.tileProofs[date] else { changed.append(path); continue }
+                let before = a.tileProofs[date] ?? [:]
+                for tile in Set(before.keys).union(after.keys) where before[tile] != after[tile] {
+                    changed.append(path + "/" + escape(tile))
+                }
+            }
+        }
+        if rest.remove("days") != nil {
+            for date in Set(a.days.keys).union(b.days.keys) where a.days[date] != b.days[date] {
+                let path = "/days/" + escape(date)
+                guard let after = b.days[date] else { changed.append(path); continue }
+                let before = a.days[date]
+                if before?.dateKey != after.dateKey { changed.append(path + "/dateKey") }
+                if before?.source != after.source { changed.append(path + "/source") }
+                diffList(path + "/items", before?.items ?? [], after.items, into: &changed)
+            }
+        }
+        if rest.remove("templates") != nil {
+            for day in Set(a.templates.keys).union(b.templates.keys) where a.templates[day] != b.templates[day] {
+                let path = "/templates/" + escape(day)
+                guard let after = b.templates[day] else { changed.append(path); continue }
+                diffList(path, a.templates[day] ?? [], after, into: &changed)
+            }
+        }
+        return rest
+    }
+
+    private static func diffList<T: Identifiable & Equatable>(_ path: String, _ a: [T], _ b: [T], into changed: inout [String]) {
+        var ma: [String: T] = [:], mb: [String: T] = [:]
+        for item in a { ma["\(item.id)"] = item }
+        for item in b { mb["\(item.id)"] = item }
+        for (id, item) in mb where ma[id] != item { changed.append(path + "/" + escape(id)) }
+        for id in ma.keys where mb[id] == nil { changed.append(path + "/" + escape(id)) }
+        let ia = a.map { "\($0.id)" }.filter { mb[$0] != nil }
+        let ib = b.map { "\($0.id)" }.filter { ma[$0] != nil }
+        if ia != ib { changed.append(path + "/@order") }
     }
 
     /// Top-level parts that differ, so a tick doesn't mean turning the whole board into JSON.
